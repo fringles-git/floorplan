@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Save answers:** Save on an answer card keeps it in a list at the left of the map, in this browser, one list per map, up to 30, each with its own delete (upstream [#182](https://github.com/haydenschmitty/floorplan/pull/182)).
 - **Minimize an answer:** a button on the Ask answer card folds it to its question line and back, keeping the answer and its board (upstream [#181](https://github.com/haydenschmitty/floorplan/pull/181)).
 - **Refreshed descriptions stay put:** a worksheet points at the description file that already holds each file or endpoint, so a refresh no longer writes a second copy elsewhere (upstream [#238](https://github.com/haydenschmitty/floorplan/pull/238)).
 - **Recent work says when:** both templates `recent.mjs` prints carry the same `updatedAt`, and the map shows it as a local date and time (upstream [#239](https://github.com/haydenschmitty/floorplan/pull/239)).
