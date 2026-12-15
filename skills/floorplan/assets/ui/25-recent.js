@@ -57,10 +57,17 @@
   b.textContent = String(items.length);
   btn.appendChild(b);
 
+  // when the highlights were written: the exact time for a machine, the local date and time for a person
+  function updatedHtml(iso) {
+    const at = new Date(iso);
+    if (Number.isNaN(at.getTime())) return '';
+    return `<div class="rw-when">Updated <time datetime="${h(at.toISOString())}">${h(at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))}</time> (${h(ago(iso))})</div>`;
+  }
+
   // codebase panel: each task, what was asked, what was done, and a way to see its cards
   SC.addPanelSection('overview', () => ({
     top: true,
-    html: `<div class="sec"><h3>Recent work <span class="c">${items.length}</span></h3>${R.updatedAt ? `<div class="rw-when">Updated ${h(ago(R.updatedAt))}</div>` : ''}<div style="margin-top:10px">${tasks.map((t, i) => itemsOf(i).length ? `
+    html: `<div class="sec"><h3>Recent work <span class="c">${items.length}</span></h3>${R.updatedAt ? updatedHtml(R.updatedAt) : ''}<div style="margin-top:10px">${tasks.map((t, i) => itemsOf(i).length ? `
       <div class="rw-task"><div class="rw-tt">${h(t.title)}</div>
         ${t.request ? `<div class="rw-q"><b>You asked:</b> ${h(t.request)}</div>` : ''}
         ${t.summary ? `<div class="rw-s">${h(t.summary)}</div>` : ''}
