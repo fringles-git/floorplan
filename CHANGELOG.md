@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Refreshed descriptions stay put:** a worksheet points at the description file that already holds each file or endpoint, so a refresh no longer writes a second copy elsewhere (upstream [#238](https://github.com/haydenschmitty/floorplan/pull/238)).
 - **Recent work says when:** both templates `recent.mjs` prints carry the same `updatedAt`, and the map shows it as a local date and time (upstream [#239](https://github.com/haydenschmitty/floorplan/pull/239)).
 - **Outside services say what they are:** a database, file storage, sign-in, payments and scheduled jobs each have their own icon and colour instead of the same globe.
 - **Typing is typing:** letters and Backspace typed into any text box, such as a Health dismissal note or a flow request, no longer move the map or switch its style (upstream [#242](https://github.com/haydenschmitty/floorplan/pull/242) and [#233](https://github.com/haydenschmitty/floorplan/pull/233)).
