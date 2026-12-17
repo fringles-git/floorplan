@@ -14,7 +14,7 @@ Claude or Codex reads your codebase and draws an interactive map of it. Every pa
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757?style=flat-square)](https://code.claude.com/docs/en/overview)
 [![Codex plugin](https://img.shields.io/badge/Codex-plugin-111?style=flat-square)](docs/codex.md)
 [![Tests](https://img.shields.io/github/actions/workflow/status/haydenschmitty/floorplan/test.yml?branch=main&style=flat-square&label=tests)](https://github.com/haydenschmitty/floorplan/actions/workflows/test.yml)
-[![Version](https://img.shields.io/badge/version-0.11.0-111?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.12.0-111?style=flat-square)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111?style=flat-square)](LICENSE)
 [![Node 18+](https://img.shields.io/badge/node-%E2%89%A518-111?style=flat-square)](https://nodejs.org)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-0-111?style=flat-square)](#how-it-works)
@@ -117,6 +117,16 @@ Updates re-read only what changed, and an open map reloads itself. Everything ru
 </td>
 </tr>
 </table>
+
+New in 0.12:
+
+- **See what a change touches:** `build.mjs --diff` marks the files you changed and everything that imports or calls them, hop by hop.
+- **Architecture findings:** dependency cycles, coupling hubs and your own `layerRules` show up in Health, next to the security checks.
+- **Export and explore:** share cards and PNG, JPEG, WebP and SVG export; Lens (`L`), Route and Reach (`R`), Radar (`M`) and four map styles (`S`).
+- **Three views and a Domain view:** Overview, Learn and Deep Dive, plus a Structural / Domain switch that lays the app out by what it does. `--language fr` (es, de, ja, zh) translates the viewer.
+- **Walkthroughs:** `--pr-walkthrough` writes a paste-ready summary of a branch, and `--explainer` writes one offline page that walks through each flow.
+- **Notes as a map:** `--knowledge <folder>` maps Markdown notes, an Obsidian vault or an LLM wiki, with broken links and orphan notes in Health.
+- **More tools:** Cursor, GitHub Copilot, Gemini CLI and OpenCode use the same skill.
 
 Plus guided **flows** you can request in plain words, a one-minute **Start here** tour, **Export** to send a copy to anyone as one HTML file, a layout for **phones and tablets** with drag and pinch, search, keyboard shortcuts, and right-click actions on every card.
 
