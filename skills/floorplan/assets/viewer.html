@@ -135,7 +135,7 @@ header > * { pointer-events: auto; }
 .rel { position: relative; }
 
 /* ---------- canvas ---------- */
-#stage { position: fixed; inset: 0; overflow: hidden; background-color: var(--bg); background-image: radial-gradient(var(--grid) 1px, transparent 1px); background-size: 24px 24px; }
+#stage { position: fixed; inset: 0; overflow: hidden; background-color: var(--bg); background-image: var(--map-grid-image, radial-gradient(var(--grid) 1px, transparent 1px)); background-size: var(--map-grid-size, 24px) var(--map-grid-size, 24px); }
 #svg { width: 100%; height: 100%; display: block; cursor: grab; user-select: none; }
 #svg.panning { cursor: grabbing; }
 #svg { touch-action: none; } /* a finger drags the map instead of the browser taking the touch; only affects touch */
@@ -205,6 +205,16 @@ svg.lod-low .foot .meta { visibility: hidden; }
 body.no-recent .rw { display: none; }
 body.no-recent .card.recent, body.no-recent .card.recent-in { box-shadow: var(--shadow-card); }
 svg.lod-low .rw { font-size: 18px; padding: 6px 12px; }
+.diff-depth { flex: none; color: var(--k-http); background: color-mix(in srgb, var(--k-http) 14%, transparent); border-radius: 999px; padding: 4px 7px; font-size: 10px; font-weight: 650; line-height: 1; }
+.foot-badges { display: inline-flex; align-items: center; gap: 5px; }
+.arch-count { flex: none; display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; color: var(--on-sev-text); background: var(--sev-medium); font-size: 9px; font-weight: 700; line-height: 1; }
+body.no-diff .diff-depth { display: none; }
+body:not(.no-diff) .card.diff-changed { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--k-http) 72%, transparent), var(--shadow-card); }
+body:not(.no-diff) .card.diff-impacted { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k-http) 38%, transparent), var(--shadow-card); }
+svg.diff .node:not(.diff-hit) .card { opacity: .2; }
+svg.diff .node:not(.diff-hit) .card > * { opacity: .55; }
+html.wk svg.diff .node:not(.diff-hit) foreignObject { opacity: .2; }
+html.wk svg.diff .node:not(.diff-hit) .card > * { opacity: 1; }
 .card.has-note .title::after { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--sev-medium); margin-left: 8px; vertical-align: middle; }
 .card.connector { flex-direction: row; align-items: center; gap: 10px; padding: 0 14px 0 10px; border-radius: var(--r-card); background: var(--raise); }
 .card.connector .ico { width: 26px; height: 26px; border-radius: 9px; }
@@ -836,11 +846,54 @@ const recentBy = new Map();
 for (const it of G.recent?.items || []) { if (!parentOf.has(it.id)) continue; if (!recentBy.has(it.id)) recentBy.set(it.id, []); recentBy.get(it.id).push(it); }
 const recentIn = new Map();
 for (const id of recentBy.keys()) for (const a of chain(id).slice(1)) if (a !== 'root') { if (!recentIn.has(a)) recentIn.set(a, []); recentIn.get(a).push(id); }
+const architectureIssues = [
+  ...(G.health?.architecture?.cycles || []),
+  ...(G.health?.architecture?.hotspots || []),
+  ...(G.health?.architecture?.violations || []),
+];
+const architectureIssueIds = new Map();
+for (const [index, issue] of architectureIssues.entries()) {
+  for (const item of issue.items || []) {
+    for (const ancestor of chain(item)) {
+      if (ancestor === 'root') continue;
+      if (!architectureIssueIds.has(ancestor)) architectureIssueIds.set(ancestor, new Set());
+      architectureIssueIds.get(ancestor).add(index);
+    }
+  }
+}
+const architectureCount = (item) => architectureIssueIds.get(item)?.size || 0;
 const recentOf = (item) => recentBy.get(item.startsWith('m:') ? 'f:' + item.slice(2) : item);
 const recentLabel = (list) => (list.some((x) => x.change === 'new') ? 'New' : 'Changed');
 let recentShown = !!store.get('recent-hl', true);
 const setRecentShown = (on) => { recentShown = on; store.set('recent-hl', on); document.body.classList.toggle('no-recent', !on); };
 document.body.classList.toggle('no-recent', !recentShown);
+const diffOverlay = G.diffOverlay || null;
+const diffDepthBy = new Map();
+const addDiffDepth = (item) => { if (item?.id && Number.isInteger(item.depth)) diffDepthBy.set(item.id, Math.min(diffDepthBy.get(item.id) ?? Infinity, item.depth)); };
+for (const item of [...(diffOverlay?.changedNodes || []), ...(diffOverlay?.impactedNodes || []), ...(diffOverlay?.affectedEndpoints || [])]) addDiffDepth(item);
+const diffDepth = (item) => {
+  if (item.startsWith('x:')) item = connEntity(item);
+  if (item.startsWith('m:')) item = 'f:' + item.slice(2);
+  if (item.startsWith('s:')) {
+    const symbol = /^s:(.*)#\d+$/.exec(item);
+    if (symbol) item = 'f:' + symbol[1];
+  }
+  if (diffDepthBy.has(item)) return diffDepthBy.get(item);
+  if (item.startsWith('d:')) {
+    const dir = dirs.get(item);
+    let best = Infinity;
+    for (const f of dir?.files || []) {
+      const depth = diffDepthBy.get('f:' + f.p);
+      if (Number.isInteger(depth)) best = Math.min(best, depth);
+    }
+    return Number.isFinite(best) ? best : null;
+  }
+  return null;
+};
+let diffShown = !!diffOverlay && !!store.get('diff-hl', true);
+const setDiffShown = (on) => { diffShown = on; store.set('diff-hl', on); document.body.classList.toggle('no-diff', !on); svg.classList.toggle('diff', on); };
+document.body.classList.toggle('no-diff', !diffShown);
+svg.classList.toggle('diff', diffShown);
 const symOf = (item) => { const m = /^s:(.*)#(\d+)$/.exec(item); const f = files.get(m[1]); return { f, s: f.s[+m[2]] }; };
 function humanize(s) { s = s.replace(/[_\-.]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim(); return s.charAt(0).toUpperCase() + s.slice(1); }
 
@@ -1012,7 +1065,12 @@ function cardFoot(item) {
   else if (i.type === 'file') { const nr = (routesByFile.get(i.f.p) || []).length; size = nr ? plural(nr, 'endpoint') : ''; }
   const rec = recentOf(item), inside = recentIn.get(item.startsWith('m:') ? 'f:' + item.slice(2) : item);
   const pill = rec ? `<span class="rw">${recentLabel(rec)}</span>` : inside ? `<span class="rw soft">${inside.length} changed</span>` : '';
-  return size || pill ? `<div class="foot">${size ? `<span class="meta">${size}</span>` : '<span></span>'}${pill}</div>` : '';
+  const depth = diffDepth(item);
+  const diffPill = depth === null ? '' : `<span class="diff-depth" title="Blast radius depth ${depth}">D${depth}</span>`;
+  const archCount = architectureCount(item);
+  const archPill = archCount ? `<span class="arch-count" title="${archCount} architecture finding${archCount === 1 ? '' : 's'}">!${archCount > 9 ? '9+' : archCount}</span>` : '';
+  const badges = [diffPill, archPill, pill].filter(Boolean).join('');
+  return size || badges ? `<div class="foot">${size ? `<span class="meta">${size}</span>` : '<span></span>'}<span class="foot-badges">${badges}</span></div>` : '';
 }
 /** Extra height a card needs beyond its base size: a footer, and a title long enough to wrap. */
 function cardExtraH(item) {
@@ -1052,6 +1110,8 @@ function cardHTML(item) {
   const noteHTML = note ? `<div class="anote"><b>${note.n}</b><span>${h(note.text)}</span></div>` : '';
   if (recentOf(item)) cls += ' recent';
   else if (recentIn.get(item.startsWith('m:') ? 'f:' + item.slice(2) : item)) cls += ' recent-in';
+  const depth = diffDepth(item);
+  if (depth !== null) cls += depth === 0 ? ' diff-changed' : ' diff-impacted';
   return `<div class="card ${cls}" style="--c:${colorOf(i)}"><div class="head">${head}</div>${title}${desc}${noteHTML}${cardFoot(item)}</div>`;
 }
 function connectorHTML(c) {
@@ -1171,7 +1231,13 @@ function draw(view, res) {
     if (!s) continue;
     const pts = [s.startPoint, ...(s.bendPoints || []), s.endPoint];
     const d = roundedPath(pts, 14);
-    const g = el('g', { class: `edge k-${e.k}`, style: `color:var(--k-${e.k})` }, gEdges);
+    const g = el('g', {
+      class: `edge k-${e.k}`,
+      'data-map-edge': e.id,
+      'data-map-from': e.a,
+      'data-map-to': e.b,
+      style: `color:var(--k-${e.k})`,
+    }, gEdges);
     const width = 1.3 + Math.min(4, Math.log2(e.w + 1)) * 0.5;
     el('path', { class: 'trace', d, 'stroke-width': width.toFixed(2) }, g);
     el('path', { class: 'flow', d }, g);
@@ -1190,7 +1256,12 @@ function draw(view, res) {
   const order = res.children.slice().sort((a, b) => a.x - b.x || a.y - b.y);
   const delay = new Map(order.map((c, i) => [c.id, Math.min(i * 18, 360)]));
   for (const c of res.children) {
-    const g = el('g', { class: 'node', transform: `translate(${c.x},${c.y})` }, gNodes);
+    const hit = diffDepth(c.id) !== null;
+    const g = el('g', {
+      class: `node${hit ? ' diff-hit' : ''}`,
+      'data-map-item': c.id,
+      transform: `translate(${c.x},${c.y})`,
+    }, gNodes);
     const fo = el('foreignObject', { x: -GUTTER, y: -GUTTER, width: c.width + GUTTER * 2, height: c.height + GUTTER * 2 }, g);
     fo.innerHTML = `<div class="fo-pad">${c.id.startsWith('x:') ? connectorHTML(view.connectors.find((x) => x.id === c.id)) : cardHTML(c.id)}</div>`;
     fo.querySelector('.card')?.style.setProperty('--d', `${delay.get(c.id)}ms`);
@@ -1335,6 +1406,7 @@ function applyTransform() {
   vp.style.transform = `translate(${x}px,${y}px) scale(${k})`;
   svg.classList.toggle('lod-low', k < 0.42);
   svg.classList.toggle('lod-mid', k >= 0.42 && k < 0.65);
+  emit('transform', state.t);
 }
 const stageRect = () => svg.getBoundingClientRect();
 function setT(t, animate) {
@@ -1584,6 +1656,13 @@ function renderLegend(view) {
     const lab = document.createElement('label'); lab.className = 'tech' + (recentShown ? '' : ' off');
     lab.innerHTML = `<input type="checkbox" ${recentShown ? 'checked' : ''}><span>Highlight recent work</span><span class="tog" style="margin-left:auto"></span>`;
     lab.querySelector('input').onchange = (ev) => { setRecentShown(ev.target.checked); lab.classList.toggle('off', !ev.target.checked); };
+    L.appendChild(lab);
+  }
+  if (diffOverlay) {
+    const lab = document.createElement('label'); lab.className = 'tech' + (diffShown ? '' : ' off');
+    const count = diffOverlay.changedFiles?.length || 0;
+    lab.innerHTML = `<input type="checkbox" ${diffShown ? 'checked' : ''}><span>Diff overlay</span><span class="n">${count || ''}</span><span class="tog"></span>`;
+    lab.querySelector('input').onchange = (ev) => { setDiffShown(ev.target.checked); lab.classList.toggle('off', !ev.target.checked); };
     L.appendChild(lab);
   }
   const fb = $('#filters-btn');
@@ -1966,8 +2045,8 @@ $('#flows-btn').onclick = (ev) => { ev.stopPropagation(); legendEl.classList.rem
 $('#filters-btn').onclick = (ev) => { ev.stopPropagation(); fm.classList.remove('open'); legendEl.classList.toggle('open'); };
 legendEl.addEventListener('click', (ev) => ev.stopPropagation());
 window.addEventListener('click', () => { fm.classList.remove('open'); legendEl.classList.remove('open'); });
-function startFlow(id) { const f = G.flows.find((x) => x.id === id); if (!f) return; state.flow = { f, i: 0 }; flowStep(); }
-function stopFlow() { state.flow = null; document.body.classList.remove('in-flow'); $('#flowbar').hidden = true; vp.querySelectorAll('.flowfx').forEach((x) => x.remove()); select(null); }
+function startFlow(id) { const f = G.flows.find((x) => x.id === id); if (!f) return; state.flow = { f, i: 0 }; flowStep(); emit('flow', state.flow); }
+function stopFlow() { state.flow = null; document.body.classList.remove('in-flow'); $('#flowbar').hidden = true; vp.querySelectorAll('.flowfx').forEach((x) => x.remove()); select(null); emit('flow', null); }
 function lcaContainer(a, b) {
   const cb = new Set(chain(b));
   for (const x of chain(a)) if (cb.has(x)) return (x === a || x === b) ? (parentOf.get(x) || 'root') : x;
@@ -2414,6 +2493,7 @@ window.addEventListener('keydown', (ev) => {
   }
   else if (ev.key === 'f' || ev.key === 'F') fit(true);
   else if (ev.key === 'p' || ev.key === 'P') $('#btn-panel').click();
+  else if ((ev.key === 'e' || ev.key === 'E') && !ev.altKey && !ev.ctrlKey && !ev.metaKey && ev.target.tagName !== 'TEXTAREA' && !ev.target.isContentEditable) { ev.preventDefault(); $('#btn-export')?.click(); }
   else if (ev.key === 'Enter' && typeof state.selected === 'string') open(state.selected);
   else if (state.flow && ev.key === 'ArrowRight') $('#fl-next')?.click();
   else if (state.flow && ev.key === 'ArrowLeft') $('#fl-prev')?.click();
@@ -2453,6 +2533,7 @@ function playFlow({ title = 'Tour', description = '', steps = [], inPlace = fals
   if (!st.length) return;
   state.flow = { f: { id: 'tmp-' + Date.now(), title, description, steps: st }, i: 0, inPlace };
   flowStep();
+  emit('flow', state.flow);
 }
 const ext = { sections: { overview: [], item: [] }, listeners: {} };
 const custom = { panel: null };
@@ -2469,6 +2550,11 @@ window.Floorplan = Object.freeze({
   go, reveal, select, open, up, fit, render: (o) => render({ keepTransform: true, ...o }), refreshPanel: () => renderPanel(),
   showBoard, playFlow, startFlow, stopFlow: () => { if (state.flow) stopFlow(); },
   freeArea: () => freeArea(),
+  panTo(x, y) {
+    if (![x, y].every(Number.isFinite)) return;
+    const area = freeArea();
+    setT({ ...state.t, x: area.x + area.w / 2 - x * state.t.k, y: area.y + area.h / 2 - y * state.t.k }, false);
+  },
   closeMenus: () => { closeMenu(); fm.classList.remove('open'); legendEl.classList.remove('open'); },
   // asking
   addAskContext, ask: (text) => { closeSheet(); askInput.value = text; submitAsk(); }, askEngine: () => askState.engine,

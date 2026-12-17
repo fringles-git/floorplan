@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **See what a change touches:** `build.mjs --diff` (or `--diff --base <ref>`) marks the files you changed and everything that imports or calls them, with how many hops away each one is, plus the screens and endpoints affected. Toggle it under Filters. Deleted files and the old side of a rename are listed as not on the map. It is written to the self-ignored `floorplan/diff-overlay.json` and left out of copies you share.
+- **Architecture findings in Health:** dependency cycles between files and modules, coupling hubs (5 or more modules in and 5 or more out) and your own `layerRules` (path-glob layers, or rules between nodes), each with file and line references and a prompt to copy.
+- **Export the map as a picture:** Export (E) has Route and Reach share cards (1200×630), Copy PNG, 2× PNG, JPEG and WebP, and SVG in auto, light or dark. The single-HTML copy is still there.
+- **Explore the map:** Semantic Lens (L), Route and Reach tracer (R), Semantic Radar (M) and four map styles (S): Classic, Blueprint, Editorial and Signal. T cycles the theme.
+- **Import line numbers are right:** an import below the first line of a JavaScript or TypeScript file was recorded one line too high.
+
 ## 0.11.0 (2026-11-16)
 
 - **Serverless Framework endpoints are on the map:** a backend whose endpoints are declared in `serverless.yml` rather than in code showed none, so the website's requests to it weren't connected and Health skipped its sign-in check. Endpoints now come from each function's `http` and `httpApi` events (`path` and `method`, `any` and `*`, and the short `http: GET /orders` form) in `serverless.yml`, `serverless-*.yml` and `serverless_*.yml`, including function lists split across files included with `${file(./functions.yml)}`. Each endpoint sits in the file its `handler:` names (`src/orders.create` is `create` in `src/orders.ts`), followed through a file that re-exports it, or into another file's function when the handler only passes the request on to it (`(event) => withEvent(event, options, orders.create)`). Health counts an `authorizer`, `private: true` (an API key) or a sign-in check handed to the wrapper as protecting an endpoint, and still reads the handler for a check of its own. CloudFormation tags (`!Ref`, `!GetAtt`, `!Sub`), `${opt:…}` and `${self:…}` variables and anchors are read without trouble, and the scan summary lists schedules, queues, streams and other background functions for a worker node. Sample configs in test folders add no endpoints. Reported and fixed by @ShehanEk in #131 and #132.

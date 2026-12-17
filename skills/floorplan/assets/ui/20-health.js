@@ -9,6 +9,8 @@
   const { h } = SC;
   const A = SC.agent || { name: 'Claude', app: 'Claude Code' };
   const issues = (SC.graph.health && SC.graph.health.issues) || [];
+  const architecture = SC.graph.health?.architecture || {};
+  const architectureIssues = [...(architecture.cycles || []), ...(architecture.hotspots || []), ...(architecture.violations || [])];
   // a blueprint (planned, not built) gets a design review of the plan instead of a code check
   const PLAN = !!SC.graph.meta.blueprint;
   const FIX = PLAN ? 'Resolve' : 'Fix';
@@ -93,6 +95,11 @@
     .hc-chk .k .dot { margin-top: 6px; flex: none; }
     .hc-chk .k b { color: var(--text); font-weight: 500; }
     .hc-chk .k.loud { padding: 10px 12px; border-radius: 14px; background: rgba(var(--ink), .05); color: var(--text); }
+    .hc-tabs { display: flex; gap: 6px; margin: 0 0 14px; padding: 4px; background: rgba(var(--ink), .04); border-radius: 999px; }
+    .hc-tabs button { flex: 1; min-height: 34px; border: 0; border-radius: 999px; background: transparent; color: var(--text-2); cursor: pointer; font: inherit; }
+    .hc-tabs button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow-card); }
+    .hc-tabs .c { margin-left: 5px; }
+    .hc-arch-loc { margin: 7px 0 0 17px; color: var(--text-3); font: 10.5px/1.5 var(--mono); overflow-wrap: anywhere; }
     #btn-health .badge { background: var(--hc-badge, var(--on)); color: var(--hc-badge-text, var(--on-text)); }
     #btn-health.calm svg.i { color: var(--ok); }
     #modal .hc-hint { margin: 0; }
@@ -128,6 +135,13 @@
     SC.modal({
       title: `${FIX} with ${A.name}`,
       html: `<p class="hc-hint">Copy this request and paste it into <b>${A.app}</b>, opened in your project folder. It explains what to change and asks before anything risky.</p><pre>${h(issue.fix)}</pre>`,
+      actions: [{ label: 'Copy prompt', primary: true, icon: 'copy', onClick: () => { SC.copy(issue.fix).then((ok) => { if (ok) SC.toast(`Copied. Paste it into ${A.app}.`); }); } }],
+    });
+  }
+  function fixArchitecture(issue) {
+    SC.modal({
+      title: `Fix with ${A.name}`,
+      html: `<p class="hc-hint">Copy this focused request and paste it into <b>${A.app}</b>, opened in your project folder. It contains paths and line references only, not source text or secret values.</p><pre>${h(issue.fix)}</pre>`,
       actions: [{ label: 'Copy prompt', primary: true, icon: 'copy', onClick: () => { SC.copy(issue.fix).then((ok) => { if (ok) SC.toast(`Copied. Paste it into ${A.app}.`); }); } }],
     });
   }
@@ -200,9 +214,9 @@
     const on = (attr, fn) => el.querySelectorAll(`[data-hc-${attr}]`).forEach((b) => b.addEventListener('click', (ev) => { ev.stopPropagation(); fn(issues[+b.getAttribute(`data-hc-${attr}`)]); }));
     on('show', showOnMap); on('fix', fixWith); on('here', resolveHere); on('dismiss', notAProblem); on('undo', undoDismissal);
   };
-  const headline = () => urgent() ? `${SC.plural(urgent(), 'thing')} need${urgent() === 1 ? 's' : ''} attention` : active().length ? 'Nothing urgent' : 'No problems found';
+  const headline = () => urgent() ? `${SC.plural(urgent(), 'thing')} need${urgent() === 1 ? 's' : ''} attention` : architectureIssues.length ? `${SC.plural(architectureIssues.length, 'architecture finding')} to review` : active().length ? 'Nothing urgent' : 'No problems found';
   const breakdown = () => `<div class="hc-sub">${ORDER.filter(count).map((s) => `<span><i class="dot" style="background:${SEV[s].color}"></i>${count(s)} ${SEV[s].word}</span>`).join('')}</div>`;
-  const headColor = () => urgent() ? SEV[count('high') ? 'high' : 'medium'].color : 'var(--ok)';
+  const headColor = () => urgent() ? SEV[count('high') ? 'high' : 'medium'].color : architectureIssues.length ? SEV.medium.color : 'var(--ok)';
 
   // ---------- what was checked ----------
   // One line per check: what it read, or that it found nothing to read, so a clean list isn't taken for
@@ -215,14 +229,15 @@
   const appWide = (!PLAN && SC.graph.health && SC.graph.health.appWide) || [];
   const appWideHtml = () => appWide.length ? `<p class="pd">${appWide.map((g) => `${SC.plural(g.endpoints, 'endpoint')} ${g.endpoints === 1 ? 'counts' : 'count'} as protected only because of <b>${h(g.name)}</b>, a check in ${h(g.file)} (line ${h(String(g.line))}) that runs before every request.`).join(' ')} If it lets some requests through, those endpoints are open to anyone.</p>` : '';
 
-  function listHtml() {
+  let activeTab = 'health';
+  function healthListHtml() {
     const live = active(), off = issues.filter(dismissalOf);
     const top = `<div class="sec">
         <div class="ph"><span class="ico" style="--c:${headColor()}">${SC.icon('health')}</span><span class="kindlabel">${PLAN ? 'Design review' : 'Health check'}</span></div>
         <h2 class="pt">${h(headline())}</h2>
         <p class="pd">${PLAN ? 'We checked the plan for parts anyone on the internet could use, decisions the PRD leaves open, and pieces nothing connects to. Settling these now is cheaper than after it’s built.' : 'We looked for keys left in the code or sent to the browser, data and parts of your app anyone on the internet can reach (Supabase tables, Firebase rules, Stripe webhooks, endpoints), leftover files and files too big to edit safely. It’s a quick check, not a security audit.'}</p>
         ${appWideHtml()}
-        ${live.length ? breakdown() : `<div class="hc-calm">${off.length ? `Nothing left to look at: you marked ${SC.plural(off.length, 'item')} as not a problem.` : `Nothing stood out${gaps.length ? `, but ${gaps.length === 1 ? 'one check' : `${gaps.length} checks`} had nothing to look at (below)` : ''}.`} This is a quick automatic check, not a full ${PLAN ? 'design' : 'security'} review.</div>`}
+        ${live.length ? breakdown() : `<div class="hc-calm">${off.length ? `Nothing left to look at: you marked ${SC.plural(off.length, 'item')} as not a problem.` : `Nothing stood out${gaps.length ? `, but ${gaps.length === 1 ? 'one check' : `${gaps.length} checks`} had nothing to look at (below)` : ''}.`} ${architectureIssues.length ? `The Architecture tab has ${SC.plural(architectureIssues.length, 'deterministic finding')} to review.` : `This is a quick automatic check, not a full ${PLAN ? 'design' : 'security'} review.`}</div>`}
         <div class="actions"><button class="btn soft" data-hc-back>${SC.iconI('left')}Back</button></div>
       </div>` + checkedHtml();
     const groups = ORDER.map((sev) => {
@@ -235,13 +250,62 @@
       : `“${FIX} with ${A.name}” gives you a request to paste into ${A.app}; ${PLAN ? 'it explains the choice and updates the plan once you decide' : 'it checks the code before changing anything'}.`} If one is wrong, “Not a problem” sets it aside.</div>`;
     return top + groups + offHtml + foot;
   }
+  const architectureIssueHtml = (issue, index) => {
+    const locations = (issue.locations || []).slice(0, 4);
+    const remaining = (issue.locations || []).slice(4);
+    const locationHtml = (list) => list.map((loc) => `${h(loc.file)}:${h(String(loc.line))}${loc.target ? ` → ${h(loc.target)}` : ''}`).join('<br>');
+    return `<div class="hc-issue">
+      <div class="hc-t"><span class="dot" style="background:var(--sev-medium)"></span><span>${h(issue.title)}</span></div>
+      <div class="hc-d">${h(issue.detail)}</div>
+      ${locations.length ? `<div class="hc-arch-loc">${locationHtml(locations)}${remaining.length ? `<details><summary>Show ${remaining.length} more references</summary>${locationHtml(remaining)}</details>` : ''}</div>` : ''}
+      <div class="hc-a">
+        ${(issue.items || []).some((id) => SC.exists(id)) ? `<button class="btn soft" data-arch-show="${index}">${SC.iconI('search')}Show on map</button>` : ''}
+        ${SC.exported ? '' : `<button class="btn soft" data-arch-fix="${index}">${SC.iconI('spark')}Fix with ${A.name}</button>`}
+      </div>
+    </div>`;
+  };
+  function architectureListHtml() {
+    const sections = [
+      ['Dependency cycles', architecture.cycles || []],
+      ['Coupling hotspots', architecture.hotspots || []],
+      ['Layer-rule violations', architecture.violations || []],
+    ].map(([label, list]) => list.length
+      ? `<div class="sec"><h3>${h(label)} <span class="c">${list.length}</span></h3>${list.map((issue) => architectureIssueHtml(issue, architectureIssues.indexOf(issue))).join('')}</div>`
+      : '').join('');
+    const thresholds = architecture.thresholds || { fanIn: 5, fanOut: 5 };
+    return `<div class="sec">
+      <div class="ph"><span class="ico" style="--c:var(--sev-medium)">${SC.icon('health')}</span><span class="kindlabel">Architecture</span></div>
+      <h2 class="pt">${architectureIssues.length ? `${SC.plural(architectureIssues.length, 'finding')} to review` : 'No structural findings'}</h2>
+      <p class="pd">Deterministic checks for import and matched-request cycles, module coupling hubs (fan-in and fan-out ≥ ${thresholds.fanIn}/${thresholds.fanOut}) and configured layer rules. This does not inspect source contents for secrets.</p>
+      <div class="actions"><button class="btn soft" data-hc-back>${SC.iconI('left')}Back</button></div>
+    </div>${sections || '<div class="sec"><div class="hc-calm">No dependency cycles, threshold-level coupling hotspots, or layer-rule violations were found.</div></div>'}`;
+  }
+  function panelHtml() {
+    return `<div class="sec hc-tabs" role="tablist">
+      <button type="button" class="${activeTab === 'health' ? 'on' : ''}" role="tab" aria-selected="${activeTab === 'health'}" data-hc-tab="health">Health</button>
+      <button type="button" class="${activeTab === 'architecture' ? 'on' : ''}" role="tab" aria-selected="${activeTab === 'architecture'}" data-hc-tab="architecture">Architecture <span class="c">${architectureIssues.length}</span></button>
+    </div>${activeTab === 'architecture' ? architectureListHtml() : healthListHtml()}`;
+  }
+  function bindPanel(panel) {
+    panel.querySelector('[data-hc-back]')?.addEventListener('click', closeList);
+    bindIssues(panel);
+    panel.querySelectorAll('[data-hc-tab]').forEach((button) => button.addEventListener('click', () => {
+      activeTab = button.getAttribute('data-hc-tab');
+      SC.showPanel(panelHtml(), bindPanel);
+    }));
+    panel.querySelectorAll('[data-arch-show]').forEach((button) => button.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      showOnMap(architectureIssues[+button.getAttribute('data-arch-show')]);
+    }));
+    panel.querySelectorAll('[data-arch-fix]').forEach((button) => button.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      fixArchitecture(architectureIssues[+button.getAttribute('data-arch-fix')]);
+    }));
+  }
   function openList() {
     isOpen = true;
     openedAt = where();
-    SC.showPanel(listHtml(), (panel) => {
-      panel.querySelector('[data-hc-back]')?.addEventListener('click', closeList);
-      bindIssues(panel);
-    });
+    SC.showPanel(panelHtml(), bindPanel);
   }
 
   // ---------- chrome ----------
@@ -252,7 +316,7 @@
   const badge = document.createElement('span');
   badge.className = 'badge';
   function updateButton() {
-    const n = urgent();
+    const n = urgent() + architectureIssues.length;
     btn.title = `${PLAN ? 'Design review' : 'Health check'}: ${n ? headline() : 'nothing urgent'}`;
     btn.querySelector('svg.i').innerHTML = SC.icons[n ? 'health' : 'check'];
     if (n) {
@@ -278,7 +342,7 @@
   SC.addPanelSection('overview', () => ({
     html: `<div class="sec"><h3>${PLAN ? 'Design review' : 'Health'}</h3><div class="list"><a class="row" data-hc-open>
         <span class="dot" style="background:${headColor()}"></span>
-        <span class="rt"><div class="rn">${h(headline())}</div><div class="rd">${active().length ? ORDER.filter(count).map((s) => `${count(s)} ${SEV[s].word}`).join(' · ') : PLAN ? 'Quick automatic check of the plan' : gaps.length ? `${h(gaps.map((c) => c.label).join(' and '))}: nothing found to check` : 'Quick automatic check of secrets, open endpoints and leftover files'}</div></span>
+        <span class="rt"><div class="rn">${h(headline())}</div><div class="rd">${architectureIssues.length ? `${architectureIssues.length} architecture finding${architectureIssues.length === 1 ? '' : 's'}${active().length ? ' · ' : ''}` : ''}${active().length ? ORDER.filter(count).map((s) => `${count(s)} ${SEV[s].word}`).join(' · ') : PLAN ? 'Quick automatic check of the plan' : gaps.length ? `${h(gaps.map((c) => c.label).join(' and '))}: nothing found to check` : 'Quick automatic check of secrets, open endpoints and leftover files'}</div></span>
         <span class="rc">${SC.iconI('right')}</span></a></div></div>`,
     bind: (el) => el.querySelector('[data-hc-open]')?.addEventListener('click', (ev) => { ev.preventDefault(); openList(); }),
   }));

@@ -257,7 +257,11 @@ test('when the clipboard API is refused or missing, the older copy command is tr
 
 test('every copy in the page goes through copy(), and nothing says "Copied" unless it was', () => {
   const rest = html.replace(helpersSource(), '');
-  assert.doesNotMatch(rest, /navigator\.clipboard/, 'use copy() (SC.copy in ui/*.js), which only reports success when the text was really copied');
+  // the one exception: Export > Copy PNG writes an image, which copy() can't do
+  const imageWrite = "navigator.clipboard.write([new ClipboardItem({ 'image/png': pending })])";
+  assert.equal(rest.split(imageWrite).length, 2, 'the image clipboard write appears exactly once');
+  const nonImageCopyCode = rest.replace(imageWrite, '').replace('!navigator.clipboard?.write ||', '');
+  assert.doesNotMatch(nonImageCopyCode, /navigator\.clipboard/, 'use copy() (SC.copy in ui/*.js) for text, which only reports success when it was really copied');
   assert.doesNotMatch(rest, /SC\.copy\([^;]*\);\s*SC\.toast/, 'show "Copied" only after SC.copy(...) resolves true: SC.copy(x).then((ok) => { if (ok) SC.toast(...) })');
   assert.match(rest, /copy\(a\.dataset\.copy, \{ select: a\.previousElementSibling \}\)\.then\(\(ok\) => \{ if \(ok\) a\.textContent = '✓'; \}\)/, 'the panel\'s copy button shows its tick only after a real copy');
   assert.match(rest, /copy\('node floorplan\/serve\.mjs', \{ select: warn\.querySelector\('code'\) \}\)\.then\(\(ok\) => \{ if \(ok\) b\.textContent = 'Copied'; \}\)/);

@@ -47,6 +47,7 @@
     btn.title = text;
     btn.setAttribute('aria-label', text);
   };
+  btn.setAttribute('aria-keyshortcuts', 'T');
   // Enter and Space press this button; they must not also run the page's own "open the selected box" key
   btn.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation(); });
   window.addEventListener('floorplan-theme-change', show);

@@ -163,7 +163,11 @@ const edgeMap = new Map();
 for (const e of edges) {
   const k = e.from + '\u0000' + e.to;
   const prev = edgeMap.get(k);
-  if (prev) { prev.names = [...new Set([...prev.names, ...e.names])]; prev.count++; }
+  if (prev) {
+    prev.names = [...new Set([...prev.names, ...e.names])];
+    if (Number.isInteger(e.line)) prev.lines = [...new Set([...(prev.lines || [prev.line].filter(Number.isInteger)), e.line])].sort((a, b) => a - b);
+    prev.count++;
+  }
   else edgeMap.set(k, { ...e, count: 1 });
 }
 
@@ -217,7 +221,13 @@ const scan = {
     ...(f.screens ? { screens: f.screens } : {}),
     ...(f.triggers ? { triggers: f.triggers } : {}),
   })),
-  edges: [...edgeMap.values()].map(({ from, to, names, count, dynamic }) => ({ from, to, ...(names.length ? { names } : {}), ...(count > 1 ? { count } : {}), ...(dynamic ? { dynamic } : {}) })),
+  edges: [...edgeMap.values()].map(({ from, to, names, count, dynamic, line, lines }) => ({
+    from, to, ...(names.length ? { names } : {}),
+    ...(Number.isInteger(line) ? { line } : {}),
+    ...(lines?.length ? { lines } : {}),
+    ...(count > 1 ? { count } : {}),
+    ...(dynamic ? { dynamic } : {}),
+  })),
   externals: [...externals.values()].map((e) => ({ id: `${e.eco}:${e.name}`, eco: e.eco, name: e.name, imports: e.count, files: e.files.size })),
   extEdges: dedupeExt(extEdges),
   routes,
