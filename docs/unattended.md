@@ -114,6 +114,7 @@ The NEXT codes are stable, so a program can act on them:
 | `first_map` | there's no map yet; make one | |
 | `fix_scan` | the scan stopped (unattended mode only); see `errors` | |
 | `fix_plan`, `blueprint` | blueprints only (see [How it works](how-it-works.md#blueprints)) | |
+| `knowledge` | a map of Markdown notes (`build.mjs --knowledge`): the refresh read the notes again, and there is nothing for a model to do | |
 
 ### recent.mjs: `floorplan/recent-result@1`
 
