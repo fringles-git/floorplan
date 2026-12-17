@@ -81,14 +81,27 @@ If an issue is wrong, press **Not a problem** and add a reason if you like. It m
 
 You can also tick the box to tell the Floorplan developer. That opens a GitHub issue for you to read, edit and send yourself, with the check's name and title, the kinds of files involved and your note. A title can name a file or an endpoint, and the preview shows you exactly what will go. It never includes your code or any values, and nothing is sent unless you send it.
 
+### Architecture
+The **Architecture** tab beside Health shows import and matched-request dependency cycles, coupling hubs with at least 5 incoming and 5 outgoing module dependencies, and violations of optional path-based `layerRules` in `floorplan/architecture.json`. Each finding links to files and line numbers and offers a focused **Fix with Claude/Codex** prompt. Small `!N` badges mark affected map cards; the separate Health checks for secrets and authentication are unchanged.
+
 ### Recent work
 Appears when Claude or Codex has just changed things. It lays the changed cards out on one board, with what you asked for, a summary of what was done, and a note on every card. Elsewhere on the map, changed cards have a green ring and a **Changed** or **New** tag, and the parts that contain them show **N changed**, so you can follow the green down from the top level.
+
+### Diff overlay
+Build with `--diff` to compare staged and unstaged changes with `HEAD`, or use `--base <ref>` to compare with another git ref. The map highlights changed cards at depth 0, direct callers at depth 1, and indirect callers at higher depths; unaffected cards are dimmed. The ignored `floorplan/diff-overlay.json` records affected files, screens and endpoints separately from **Recent work**.
+
+### Explore the map
+Open **Explore** or use **L** for the Semantic Lens. One selected part kind highlights all its incoming and outgoing connections; two kinds show only direct connections between those kinds. Press **R** to trace a shortest directed path by clicking its start and end cards, or use **Upstream**/**Downstream** to follow the authored links from a selected card. These are static map relationships, not runtime traces or impact claims. With a route or reach active, the Export menu offers the matching Route or Reach Share Card.
+
+Press **M** for the Semantic Radar: click its overview to jump, drag the viewport box to pan, or select a small card to navigate directly. **S** cycles the Classic, Blueprint, Editorial and Signal visual styles; **T** toggles light and dark. Both choices are saved in this browser.
 
 ### Screens
 Every page of your app that Floorplan detected. Pick one to see everything behind it: its components, the requests it makes, the server code that answers them, the data they touch, and outside services.
 
 ### Export
 Saves a copy of the map to send to anyone, such as a teammate, a client, or someone without Claude or Codex. It's one HTML file that opens in any browser with nothing to install. The copy has the whole map, search, screens, the tour and flows, but no Ask bar, no **Fix with Claude** or **Build this** requests, no editor links, and nothing about your computer, like its folder path. An **Exported** label beside the title shows the date, and a small **Made with Floorplan** link at the bottom leads here.
+
+The **Export** menu (or **E**) also saves static images locally in your browser: PNG, JPEG and WebP at 2× resolution, or SVG in Auto, Light or Dark themes. **Copy PNG to clipboard** uses the browser clipboard when available and downloads the image otherwise. While a guided flow is active, **Route Share Card** frames its path; with **Diff overlay** on, **Reach Share Card** highlights the static dependency reach. Both cards are 1200×630 PNGs with the full diagram retained as context; they describe the map, not runtime impact. These exports use browser-native APIs and load no external assets.
 
 You choose what goes in:
 - **Flows and the tour**, and **notes pinned to files**, on by default;
