@@ -24,6 +24,18 @@ export function parseFrontmatter(text) {
   const data = {};
   let key = null;
   const scalar = (s) => s.trim().replace(/^(["'])(.*)\1$/, '$2');
+  const split = (s) => {
+    const parts = [];
+    let cur = '', q = null;
+    for (const c of s) {
+      if (q) { cur += c; if (c === q) q = null; }
+      else if (c === '"' || c === "'") { q = c; cur += c; }
+      else if (c === ',') { parts.push(cur); cur = ''; }
+      else cur += c;
+    }
+    parts.push(cur);
+    return parts.map(scalar).filter(Boolean);
+  };
   for (const raw of m[1].split('\n')) {
     if (!raw.trim() || raw.trim().startsWith('#')) continue;
     const item = /^\s+-\s+(.*)$/.exec(raw) || /^-\s+(.*)$/.exec(raw);
@@ -33,8 +45,8 @@ export function parseFrontmatter(text) {
     key = kv[1].toLowerCase();
     const v = kv[2].trim();
     if (!v) data[key] = [];
-    else if (v.startsWith('[') && v.endsWith(']')) data[key] = v.slice(1, -1).split(',').map(scalar).filter(Boolean);
-    else data[key] = v.includes(',') && /^(tags?|categories|category|aliases)$/.test(key) ? v.split(',').map(scalar).filter(Boolean) : scalar(v);
+    else if (v.startsWith('[') && v.endsWith(']')) data[key] = split(v.slice(1, -1));
+    else data[key] = v.includes(',') && /^(tags?|categories|category|aliases)$/.test(key) && !/^(["']).*\1$/.test(v) ? split(v) : scalar(v);
   }
   return { data, body: text.slice(m[0].length), lines: m[0].split('\n').length - 1 };
 }
@@ -44,7 +56,7 @@ export function parseNote(text) {
   const src = String(text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const { data, body, lines: skip } = parseFrontmatter(src);
   const out = { frontmatter: data, headings: [], wikilinks: [], links: [], summary: '' };
-  let fence = null, inComment = false;
+  let fence = null, inComment = false, inCode = false, inList = false, afterBlank = true;
   // <!-- hidden text --> is not part of the note, however many lines it runs; its length is kept so columns and lines hold
   const uncomment = (s) => {
     let rest = s, kept = '';
@@ -60,6 +72,13 @@ export function parseNote(text) {
     const f = /^\s{0,3}(`{3,}|~{3,})/.exec(raw);
     if (f) { fence = fence ? (f[1][0] === fence[0] && f[1].length >= fence.length ? null : fence) : f[1]; return; }
     if (fence) return;
+    // a line indented four spaces or a tab, after a blank line and outside a list, is code
+    const blank = !raw.trim(), indented = /^( {4}|\t)/.test(raw);
+    if (!blank && !indented && !inComment) { inList = /^\s{0,3}([-*+]|\d+[.)])\s/.test(raw); inCode = false; }
+    const code = indented && !inComment && !inList && (afterBlank || inCode);
+    if (code) inCode = true;
+    if (blank) afterBlank = true; else afterBlank = false;
+    if (code) return;
     // code spans are not links
     const text = uncomment(raw).replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (c) => ' '.repeat(c.length));
     const h = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(text);

@@ -251,3 +251,11 @@ test('links inside an HTML comment are not links, and Health stays quick with ma
   assert.equal(health.issues[0].items.length, 24);
   assert.ok(Date.now() - started < 2000, `took ${Date.now() - started} ms`);
 });
+
+test('indented code is not part of the note, and quoted commas stay in a frontmatter value', async () => {
+  const { parseNote, parseFrontmatter } = await lib('knowledge.mjs');
+  const n = parseNote('# T\n\nreal [[A]]\n\n    [[Shown]] [Old](Old.md)\n\n    still code [[Shown2]]\n\n\t[[Tab]]\n\nback [[B]]\n\n- item\n\n    [[In list]]\n');
+  assert.deepEqual(n.wikilinks.map((w) => w.target), ['A', 'B', 'In list']);
+  assert.deepEqual(n.links, []);
+  assert.deepEqual(parseFrontmatter('---\naliases: ["Doe, Jane", plain]\ntags: "a, b"\ncategory: x, y\nother: "Doe, Jane"\n---\n').data, { aliases: ['Doe, Jane', 'plain'], tags: 'a, b', category: ['x', 'y'], other: 'Doe, Jane' });
+});
