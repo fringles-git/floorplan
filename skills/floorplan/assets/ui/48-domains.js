@@ -6,7 +6,7 @@
   const G = SC.graph;
   const domains = Array.isArray(G.domains) ? G.domains.filter((d) => d && Array.isArray(d.flows)) : [];
   if (!domains.length) return;
-  const { h } = SC;
+  const { h, hk } = SC;
   const t = window.FloorplanI18n?.t || ((s) => s);
 
   const style = document.createElement('style');
@@ -65,7 +65,7 @@ body:not(.no-panel) #domains { padding-right: calc(var(--panel-w, 340px) + 36px)
   root.innerHTML = '<h2 class="dv-h">Business domains</h2>' + domains.map((d) => `<section class="dv-domain">
     <h3>${h(d.title)}</h3>${d.description ? `<p class="dv-d">${h(d.description)}</p>` : ''}
     ${d.flows.map((f) => `<div class="dv-lane"><div class="dv-flow"><h4>${h(f.title)}</h4>${f.description ? `<p class="dv-d">${h(f.description)}</p>` : ''}</div>
-      <ol class="dv-steps">${(f.steps || []).map((s, i) => `<li><button type="button" class="dv-step" data-ref="${h(s.ref)}"><i>${i + 1}</i><b>${h(s.title || nameOf(s.ref))}</b>${s.note ? `<small>${h(s.note)}</small>` : ''}</button></li>`).join('')}</ol></div>`).join('')}
+      <ol class="dv-steps">${(f.steps || []).map((s, i) => `<li><button type="button" class="dv-step" data-ref="${hk(s.ref)}"><i>${i + 1}</i><b>${h(s.title || nameOf(s.ref))}</b>${s.note ? `<small>${h(s.note)}</small>` : ''}</button></li>`).join('')}</ol></div>`).join('')}
   </section>`).join('');
   document.body.appendChild(root);
 
