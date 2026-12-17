@@ -122,6 +122,8 @@ Guided walkthroughs of the app's main jobs, like "Checkout" or "Sign up". A flow
 - **Show connections:** turn kinds of lines on or off (Uses, Web requests, Background jobs and so on).
 - **Structural / Domain** (header, on maps whose architecture.json has `domains`): Domain shows what the app does for the business, one lane per flow with its steps in order. Click a step to open the part, file or endpoint behind it; Back returns.
 - **Language:** build with `--language fr` (or `es`, `de`, `ja`, `zh`, `en`) for the map's main controls and explanations in that language. It is remembered in `floorplan/config.json`. Text without a translation stays in English.
+- **Pull request walkthrough:** `node <skill>/scripts/build.mjs . --pr-walkthrough` writes a Markdown summary of what your branch adds, changes and removes on the map, plus a light and a dark diagram, into `floorplan/`. `--base <ref>` picks another base than main. It reads commits, so commit first. A renamed file counts as one deleted and one added.
+- **Explainer:** `node <skill>/scripts/build.mjs . --explainer` writes `floorplan/explainer.html`, one offline page that explains the app flow by flow, with a diagram and source excerpts from the current commit. It prints cleanly to PDF. It includes code, so check it before sharing.
 - **View as** (under Filters) sets how much the map shows, and is remembered in this browser:
   - **Overview:** the big picture, without endpoints, metrics, architecture badges or the diff overlay.
   - **Learn:** plain words, with common terms explained on hover and patterns found in the code (webhooks, sign-in checks, retries and so on) explained in the details panel.
