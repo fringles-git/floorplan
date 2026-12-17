@@ -70,7 +70,9 @@
   }
   function buildSteps() {
     const own = (G.tour || []).filter((s) => s && s.ref && (s.ref === 'root' || SC.exists(s.ref))).map((s) => ({ ref: s.ref, title: s.title || SC.info(s.ref).name, note: s.note || SC.info(s.ref).desc || '', kicker: '' }));
-    const steps = own.length >= 2 ? own : autoSteps();
+    // written by hand first, then the one the build worked out from the dependencies; older maps have neither
+    const ordered = (G.autoTour || []).filter((s) => s && s.ref && (s.ref === 'root' || SC.exists(s.ref)));
+    const steps = own.length >= 2 ? own : ordered.length >= 2 ? ordered.map((s) => ({ ...s })) : autoSteps();
     const fl = flowStep();
     if (fl && !steps.some((s) => s.flow) && steps.length < 9) steps.push(fl);
     return steps.filter((s) => s.ref === 'root' || SC.exists(s.ref)).slice(0, 9);
@@ -84,7 +86,7 @@
   card.setAttribute('role', 'dialog');
   card.setAttribute('aria-label', 'Start here tour');
   document.body.appendChild(card);
-  let steps = [], at = -1;
+  let steps = [], at = -1, settle = 0;
   const active = () => at >= 0;
 
   function go(s) {
@@ -97,10 +99,10 @@
     const s = steps[at], last = at === steps.length - 1;
     const tip = last ? `Replay this tour any time from <b>Start here</b> at the top.${window.FloorplanScreens ? ' <b>Screens</b> shows everything behind any page.' : ''}` : '';
     card.innerHTML = `<button class="btn icon tx" data-x title="Close (Esc)">${SC.iconI('x')}</button>
-      <div class="tk"><span>Start here</span><i></i><span>${at + 1} of ${steps.length}</span>${s.kicker ? `<i></i><span>${h(s.kicker)}</span>` : ''}</div>
+      <div class="tk"><span>Start here</span><i></i><span>${at + 1}/${steps.length}</span>${s.kicker ? `<i></i><span>${h(s.kicker)}</span>` : ''}</div>
       <div class="tt">${h(s.title)}</div>${s.note ? `<div class="tn">${h(s.note)}</div>` : ''}${tip ? `<div class="tip">${tip}</div>` : ''}
-      <div class="tf"><div class="dots">${steps.map((_, k) => `<i class="${k <= at ? 'on' : ''}"></i>`).join('')}</div>
-        ${at > 0 ? `<button class="btn icon soft" data-back title="Back (←)">${SC.iconI('left')}</button>` : `<button class="btn" data-x>Skip</button>`}
+      <div class="tf"><div class="dots" role="progressbar" aria-label="Tour progress" aria-valuemin="1" aria-valuemax="${steps.length}" aria-valuenow="${at + 1}">${steps.map((_, k) => `<i class="${k <= at ? 'on' : ''}"></i>`).join('')}</div>
+        ${at > 0 ? `<button class="btn icon soft" data-back title="Previous (←)" aria-label="Previous step">${SC.iconI('left')}</button>` : `<button class="btn" data-x>Skip</button>`}
         ${s.flow ? `<button class="btn primary" data-play>${SC.iconI('right')}Play it</button>${last ? '' : '<button class="btn soft" data-next>Next</button>'}` : `<button class="btn primary" data-next>${last ? 'Done' : 'Next'}</button>`}
       </div>`;
     card.querySelectorAll('[data-x]').forEach((b) => b.onclick = end);
@@ -126,13 +128,16 @@
     render();
     place();
     go(steps[at]);
-    if (at === 0) setTimeout(() => SC.fit(true), 450);
+    // once the view has settled: close in on this stop's card, or show the whole map for a stop that has none
+    clearTimeout(settle);
+    settle = setTimeout(() => { if (!active()) return; const s = steps[at]; if (s.ref === 'root' || !SC.spotlight(s.ref)) SC.fit(true); }, 450);
   }
   function next() { if (at >= steps.length - 1) end(); else show(at + 1); }
   function back() { if (at > 0) show(at - 1); }
   function end() {
     if (!active()) return;
     at = -1;
+    clearTimeout(settle);
     card.hidden = true;
     SC.store.set(SEEN, true);
     if (SC.state.container === 'root') SC.select(null);

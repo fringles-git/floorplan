@@ -1,7 +1,7 @@
 // floorplan glossary: explains the technical words a non-developer meets on the map.
 // The first time a known term appears in a description (details panel, board title area), it gets a
 // dotted underline; hovering or focusing it shows a one-sentence explanation. Off while
-// "Show technical detail" is on. Talks to the viewer only through window.Floorplan.
+// the Deep Dive view is on. Talks to the viewer only through window.Floorplan.
 (() => {
   const SC = window.Floorplan;
   if (!SC) return;

@@ -288,6 +288,13 @@ svg.dim .edge:not(.hl) { opacity: .1; }
 #legend label.off { color: var(--text-4); }
 #legend label.off .sw { opacity: .25; }
 #legend input { display: none; }
+#legend .persona { border: 0; border-top: 1px solid var(--hair); margin: 4px 0 0; padding: 4px 0 0; min-width: 0; }
+#legend .persona legend { padding: 8px 12px 4px; font-size: 12px; color: var(--text-3); }
+#legend .persona input { display: block; flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent, var(--on)); cursor: pointer; }
+#legend .persona label:has(input:checked) { background: rgba(var(--ink), .055); }
+#legend .persona small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--text-3); max-width: 230px; }
+#legend label:has(input:disabled) { cursor: default; }
+html[data-persona="overview"] .arch-count, html[data-persona="overview"] #panel .stats { display: none; }
 #legend .sw { width: 16px; height: 3px; border-radius: 2px; }
 #legend .n { margin-left: auto; color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 12px; }
 #legend .tog { width: 28px; height: 16px; border-radius: 999px; background: rgba(var(--ink), .12); position: relative; transition: background .2s var(--ease); flex: none; }
@@ -656,12 +663,14 @@ const $ = (s) => document.querySelector(s);
 const svg = $('#svg'), vp = $('#viewport'), panel = $('#panel');
 const elk = new ELK();
 const KINDS = ['import', 'http', 'call', 'rpc', 'event', 'queue', 'data', 'config'];
-// connection names: plain by default, developer terms when "Show technical detail" is on
+// connection names: plain by default, developer terms in the Deep Dive view
 const KIND_TECH = { contains: 'Contains', import: 'Imports', http: 'HTTP', call: 'Calls', rpc: 'RPC', event: 'Events', queue: 'Queues', data: 'Data', config: 'Config' };
 const KIND_PLAIN = { contains: 'Contains', import: 'Uses', http: 'Web requests', call: 'Calls', rpc: 'Calls', event: 'Events', queue: 'Background jobs', data: 'Reads & writes data', config: 'Settings' };
 const KIND_LABEL = new Proxy({}, { get: (_, k) => (technical() ? KIND_TECH : KIND_PLAIN)[k] || k });
-let technicalFlag = false;
-const technical = () => technicalFlag;
+// who the map is for right now: Overview (no code detail), Learn (plain words, with patterns explained), Deep Dive (everything)
+const PERSONAS = [['overview', 'Overview', 'The big picture, no code detail'], ['learn', 'Learn', 'Plain words, with patterns explained'], ['deep', 'Deep Dive', 'Endpoints, imports and developer terms']];
+let persona = 'learn';
+const technical = () => persona === 'deep';
 const METHODS = { GET: 1, POST: 1, PUT: 1, PATCH: 1, DELETE: 1, CALL: 1 };
 /** Text for HTML, as shown to people (see revealHidden below). */
 const h = (s) => esc(revealHidden(s));
@@ -890,10 +899,11 @@ const diffDepth = (item) => {
   }
   return null;
 };
-let diffShown = !!diffOverlay && !!store.get('diff-hl', true);
-const setDiffShown = (on) => { diffShown = on; store.set('diff-hl', on); document.body.classList.toggle('no-diff', !on); svg.classList.toggle('diff', on); };
-document.body.classList.toggle('no-diff', !diffShown);
-svg.classList.toggle('diff', diffShown);
+let diffWanted = !!diffOverlay && !!store.get('diff-hl', true);
+let diffShown = false;
+const syncDiff = () => { diffShown = diffWanted && persona !== 'overview'; document.body.classList.toggle('no-diff', !diffShown); svg.classList.toggle('diff', diffShown); };
+const setDiffShown = (on) => { diffWanted = on; store.set('diff-hl', on); syncDiff(); };
+syncDiff();
 const symOf = (item) => { const m = /^s:(.*)#(\d+)$/.exec(item); const f = files.get(m[1]); return { f, s: f.s[+m[2]] }; };
 function humanize(s) { s = s.replace(/[_\-.]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim(); return s.charAt(0).toUpperCase() + s.slice(1); }
 
@@ -912,7 +922,7 @@ function info(item) {
 const connEntity = (id) => id.replace(/^x:(in|out):/, '');
 const nameOf = (item) => info(item.startsWith('x:') ? connEntity(item) : item).name;
 // in plain mode a file opens only when it has endpoints to show (its exports are developer detail)
-const visibleKids = (item) => (kids.get(item) || []).filter((k) => technical() || !k.startsWith('s:'));
+const visibleKids = (item) => (kids.get(item) || []).filter((k) => (technical() || !k.startsWith('s:')) && !(persona === 'overview' && k.startsWith('r:')));
 const drillable = (item) => /^(n:|d:|f:)/.test(item) && visibleKids(item).length > 0;
 const methodVar = (m) => `var(--m-${m in METHODS ? m : 'ANY'})`;
 const colorOf = (i) => i.type === 'route' ? methodVar(i.r.m) : `var(--n-${i.type === 'node' ? i.kind : i.type === 'symbol' ? 'symbol' : i.type})`;
@@ -1640,7 +1650,12 @@ function renderLegend(view) {
   const total = {}; for (const l of G.links) total[l.k] = (total[l.k] || 0) + 1;
   const here = {}; for (const e of view.edges) here[e.k] = (here[e.k] || 0) + 1;
   const L = $('#legend'); L.innerHTML = '<div class="lh">Show connections</div>';
-  const techRow = () => { const lab = document.createElement('label'); lab.className = 'tech' + (technical() ? '' : ' off'); lab.innerHTML = `<input type="checkbox" ${technical() ? 'checked' : ''}><span>Show technical detail</span><span class="tog" style="margin-left:auto"></span>`; lab.querySelector('input').onchange = (ev) => setTechnical(ev.target.checked); return lab; };
+  const personaRow = () => {
+    const set = document.createElement('fieldset'); set.className = 'persona';
+    set.innerHTML = '<legend>View as</legend>' + PERSONAS.map(([id, name, hint]) => `<label><input type="radio" name="floorplan-persona" value="${id}"${id === persona ? ' checked' : ''}><span>${name}<small>${hint}</small></span></label>`).join('');
+    set.onchange = (ev) => setPersona(ev.target.value);
+    return set;
+  };
   let off = 0;
   for (const k of KINDS) {
     if (!total[k]) continue;
@@ -1651,7 +1666,7 @@ function renderLegend(view) {
     lab.querySelector('input').onchange = (ev) => { state.kinds[k] = ev.target.checked; store.set('kinds', state.kinds); render({ keepTransform: true }); };
     L.appendChild(lab);
   }
-  L.appendChild(techRow());
+  L.appendChild(personaRow());
   if (recentBy.size) {
     const lab = document.createElement('label'); lab.className = 'tech' + (recentShown ? '' : ' off');
     lab.innerHTML = `<input type="checkbox" ${recentShown ? 'checked' : ''}><span>Highlight recent work</span><span class="tog" style="margin-left:auto"></span>`;
@@ -1661,7 +1676,8 @@ function renderLegend(view) {
   if (diffOverlay) {
     const lab = document.createElement('label'); lab.className = 'tech' + (diffShown ? '' : ' off');
     const count = diffOverlay.changedFiles?.length || 0;
-    lab.innerHTML = `<input type="checkbox" ${diffShown ? 'checked' : ''}><span>Diff overlay</span><span class="n">${count || ''}</span><span class="tog"></span>`;
+    const away = persona === 'overview';
+    lab.innerHTML = `<input type="checkbox" ${diffShown ? 'checked' : ''}${away ? ' disabled' : ''}><span>Diff overlay${away ? ' (in Learn and Deep Dive)' : ''}</span><span class="n">${count || ''}</span><span class="tog"></span>`;
     lab.querySelector('input').onchange = (ev) => { setDiffShown(ev.target.checked); lab.classList.toggle('off', !ev.target.checked); };
     L.appendChild(lab);
   }
@@ -1842,7 +1858,7 @@ function itemPanel(item, viaConnector) {
     const owner = nodes.get(f.n);
     html += `</div><div class="sec"><div class="stats">${PLAN ? `<div><b>${fmt(G.links.filter((l) => l.a === fid).length)}</b><span>uses</span></div>` : `<div><b>${fmt(f.loc)}</b><span>lines</span></div>`}<div><b>${(routesByFile.get(f.p) || []).length}</b><span>endpoints</span></div><div><b>${technical() ? (f.s || []).length : fmt(G.links.filter((l) => l.b === 'f:' + f.p).length)}</b><span>${technical() ? 'exports' : 'used by'}</span></div></div>
       ${owner ? `<div class="list" style="margin-top:12px">${rowFor('n:' + owner.id, 'module')}</div>` : ''}</div>`;
-    html += listSec('Endpoints', (routesByFile.get(f.p) || []).map((ri) => routeRow(ri)), undefined, 60);
+    if (persona !== 'overview') html += listSec('Endpoints', (routesByFile.get(f.p) || []).map((ri) => routeRow(ri)), undefined, 60);
     const inL = G.links.filter((l) => l.b === fid), outL = G.links.filter((l) => l.a === fid);
     const rowL = (l, other) => rowFor(other, l.calls?.length ? plural(l.calls.length, 'call') : KIND_LABEL[l.k], `var(--k-${l.k})`);
     html += listSec('Used by', inL.map((l) => rowL(l, l.a)));
@@ -1883,7 +1899,7 @@ function edgePanel(e) {
       <h2 class="pt">${h(nameOf(e.a))} → ${h(nameOf(e.b))}</h2>
       <p class="pd">${desc.length ? h(desc.join(' ')) : `${plural(e.w, 'connection')}${eps.length ? ` across ${plural(eps.length, 'endpoint')}` : ''}${e.k === 'http' && eps.length ? ', matched from call sites to route definitions' : ''}.`}</p>
       <div class="actions"><button class="btn soft" data-go="${hk(ep(e.a))}">Go to source</button><button class="btn soft" data-go="${hk(ep(e.b))}">Go to target</button></div></div>
-    ${listSec('Endpoints', eps.map((x) => routeRow(x.i, plural(x.n, 'call'))), eps.length, 40)}
+    ${persona === 'overview' ? '' : listSec('Endpoints', eps.map((x) => routeRow(x.i, plural(x.n, 'call'))), eps.length, 40)}
     ${names.length && technical() ? `<div class="sec"><h3>Imported names <span class="c">${names.length}</span></h3><div class="tags">${names.slice(0, 60).map((x) => `<span class="tag">${h(x)}</span>`).join('')}</div></div>` : ''}
     ${listSec('Files involved', pairs.map((l) => { const a = l.a.startsWith('f:') ? files.get(l.a.slice(2)) : null, b = l.b.startsWith('f:') ? files.get(l.b.slice(2)) : null;
       return `<a class="row" data-go="${hk(l.a)}"><span class="dot" style="background:var(--k-${l.k})"></span><span class="rt"><div class="rn">${h(a ? a.name : nameOf(l.a))} → ${h(b ? b.name : nameOf(l.b))}</div><div class="rp">${h(a ? a.p : '')}</div></span><span class="rc">${l.w}</span></a>`; }), pairs.length, 40)}`;
@@ -2503,12 +2519,20 @@ window.addEventListener('keydown', (ev) => {
 // ======================= extension API =======================
 // Features in assets/ui/*.js are inlined after this script and talk to the viewer only through
 // window.Floorplan. Keep this surface small and stable.
-function setTechnical(on) {
-  technicalFlag = !!on; store.set('technical', technicalFlag);
+function applyPersona() { document.documentElement.dataset.persona = persona; syncDiff(); }
+function setPersona(next) {
+  if (next === persona || !PERSONAS.some(([id]) => id === next)) return;
+  const hadFocus = document.activeElement?.name === 'floorplan-persona';
+  persona = next;
+  store.set('persona', persona);
+  store.set('technical', technical());
   chainCache.clear();
-  render({ keepTransform: true, after: renderPanel });
-  emit('technical', technicalFlag);
+  applyPersona();
+  render({ keepTransform: true, after: () => { renderPanel(); if (hadFocus) legendEl.querySelector('.persona input:checked')?.focus(); } });
+  emit('technical', technical());
+  emit('persona', persona);
 }
+function setTechnical(on) { setPersona(on ? 'deep' : persona === 'deep' ? 'learn' : persona); }
 function showModal({ title = '', html = '', actions = [] } = {}) {
   const m = $('#modal'), box = m.querySelector('.box');
   box.innerHTML = `<h2>${h(title)}</h2><div class="mb">${html}</div><div class="ma">${actions.map((a, i) => `<button class="btn ${a.primary ? 'primary' : 'soft'}" data-mi="${i}">${a.icon ? iconI(a.icon) : ''}${h(a.label)}</button>`).join('')}<button class="btn" data-close>Close</button></div>`;
@@ -2584,11 +2608,24 @@ window.Floorplan = Object.freeze({
   closePanel() { custom.panel = null; renderPanel(); },
   modal: showModal, toast, copy: (text, o) => copy(text, o), openWindow: (url, o) => openWindow(url, o), showAddress: (url) => showAddress(url),
   icons: P,
-  technical, setTechnical,
+  technical, setTechnical, persona: () => persona, setPersona,
+  // bring one card of the current view to the middle, close enough to read
+  spotlight(id) {
+    const c = (state.layout?.children || []).find((n) => n.id === id);
+    if (!c) return false;
+    const a = freeArea();
+    const k = clamp(Math.min(a.w / (c.width * 2.2), a.h / (c.height * 2.4)), 0.45, 1.25);
+    setT({ k, x: a.x + a.w / 2 - (c.x + c.width / 2) * k, y: a.y + a.h / 2 - (c.y + c.height / 2) * k }, !matchMedia('(prefers-reduced-motion: reduce)').matches);
+    return true;
+  },
   store,
   on(event, fn) { (ext.listeners[event] ||= []).push(fn); },
 });
-technicalFlag = !!store.get('technical', false);
+{ // a map opened before there were three views keeps its old choice
+  const saved = store.get('persona', null);
+  persona = PERSONAS.some(([id]) => id === saved) ? saved : store.get('technical', G.meta?.audience === 'developers') ? 'deep' : 'learn';
+  applyPersona();
+}
 
 const init = readHash();
 state.container = init.v; state.selected = init.s;

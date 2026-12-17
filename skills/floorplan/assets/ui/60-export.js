@@ -209,7 +209,7 @@
 svg.fp-export { overflow: visible; color: var(--text); font-family: var(--sans); font-size: 13.5px; }
 svg.fp-export *, svg.fp-export *::before, svg.fp-export *::after { animation: none !important; transition: none !important; }
 svg.fp-export .fp-export-bg { fill: var(--bg); }
-svg.fp-export.fp-no-diff .diff-depth { display: none !important; }
+svg.fp-export.fp-no-diff .diff-depth, svg.fp-export.fp-overview .arch-count { display: none !important; }
 svg.fp-export.fp-no-diff .card.diff-changed, svg.fp-export.fp-no-diff .card.diff-impacted { box-shadow: var(--shadow-card) !important; }
 svg.fp-export:not(.fp-no-diff) .card.diff-changed { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--k-http) 72%, transparent), var(--shadow-card); }
 svg.fp-export:not(.fp-no-diff) .card.diff-impacted { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k-http) 38%, transparent), var(--shadow-card); }
@@ -246,6 +246,7 @@ svg.fp-export [data-share-route-match] .trace, svg.fp-export [data-share-reach-m
     clone.style.height = `${size.height}px`;
     clone.classList.add('fp-export');
     clone.classList.toggle('fp-no-diff', document.body.classList.contains('no-diff'));
+    clone.classList.toggle('fp-overview', document.documentElement.dataset.persona === 'overview'); // the page's own rule needs <html>, which an export leaves behind
     clone.classList.toggle('fp-no-recent', document.body.classList.contains('no-recent'));
 
     const background = document.createElementNS(SVG_NS, 'rect');
