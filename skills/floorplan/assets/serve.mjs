@@ -70,6 +70,7 @@ function exportMap(include, extraFlows = []) {
     files: on.includes('notes') ? g.files : g.files.map(({ note, ...f }) => f),
   };
   delete out.diffOverlay; // which files are changed on this computer right now: not for a copy to share
+  if (!on.includes('flows')) delete out.autoTour; // the generated tour goes with the written one
   if (!on.includes('recent')) delete out.recent;
   if (!on.includes('health')) delete out.health;
   // dismissals made since the last build travel with the copy (the page applies them; no reasons, which are notes to self)
