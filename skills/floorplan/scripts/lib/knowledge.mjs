@@ -45,7 +45,7 @@ export function parseNote(text) {
   const { data, body, lines: skip } = parseFrontmatter(src);
   const out = { frontmatter: data, headings: [], wikilinks: [], links: [], summary: '' };
   let fence = null;
-  const para = [];
+  const para = [], defs = new Map(), uses = [];
   body.split('\n').forEach((raw, i) => {
     const line = skip + i + 1;
     const f = /^\s{0,3}(`{3,}|~{3,})/.exec(raw);
@@ -60,10 +60,17 @@ export function parseNote(text) {
     for (const w of text.matchAll(/!?\[\[([^\]\n|#]*)(?:#([^\]\n|]*))?(?:\|([^\]\n]*))?\]\]/g)) {
       if (out.wikilinks.length < MAX_LINKS_PER_NOTE) out.wikilinks.push({ target: w[1].trim(), heading: (w[2] || '').trim(), alias: (w[3] || '').trim(), line });
     }
+    const def = /^\s{0,3}\[([^\]\n]+)\]:\s*(?:<([^>\n]*)>|(\S+))/.exec(text);
+    if (def) defs.set(norm(def[1]), def[2] ?? def[3]);
+    else for (const r of text.matchAll(/(?<![!\\])\[([^\]\n]+)\](?:\[([^\]\n]*)\])?(?![(:])/g)) uses.push({ text: r[1].trim(), label: r[2] || r[1], line });
     for (const l of text.matchAll(/(?<!!)\[([^\]\n]*)\]\(\s*(?:<([^>\n]*)>|((?:[^()\s]|\([^()\s]*\))+))(?:\s+["'][^)]*["'])?\s*\)/g)) {
       if (out.links.length < MAX_LINKS_PER_NOTE) out.links.push({ text: l[1].trim(), href: l[2] ?? l[3], line });
     }
   });
+  for (const u of uses) {
+    const href = defs.get(norm(u.label));
+    if (href && out.links.length < MAX_LINKS_PER_NOTE) out.links.push({ text: u.text, href, line: u.line });
+  }
   if (!out.summary && para.length) out.summary = para.join(' ');
   out.summary = clip(mask(out.summary).replace(/\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (_, t, a) => a || t).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').trim(), 200);
   return out;
@@ -120,6 +127,7 @@ export function readKnowledge(dir) {
   for (const list of [...byName.values(), ...byTitle.values()]) list.sort((a, b) => a.split('/').length - b.split('/').length || (a < b ? -1 : 1));
   const pagePaths = new Set(pages.map((p) => p.path));
   const have = new Set([...pagePaths, ...omitted]);
+  const lookups = new Map();
   const resolveWiki = (from, target) => {
     if (!target) return from; // [[#Heading]] is this page
     // ./Sibling and ../Other are read from the note's own folder
@@ -130,11 +138,16 @@ export function readKnowledge(dir) {
       target = target.replace(/^(\.\.?\/)+/, '');
     }
     const t = norm(target.replace(NOTE, ''));
+    if (lookups.has(t)) return lookups.get(t);
+    const found = (() => {
     const exact = byName.get(t) || byTitle.get(t);
     if (exact) return exact[0];
     // a path ending in the name: [[notes/idea]] from anywhere
     const tail = [...byName.entries()].filter(([k]) => k.endsWith('/' + t)).flatMap(([, v]) => v).sort();
     return tail[0] || null;
+    })();
+    lookups.set(t, found);
+    return found;
   };
   const resolveHref = (from, href) => {
     if (/^([a-z][a-z0-9+.-]*:|\/\/|#|\/)/i.test(href)) return undefined; // another site, an anchor, an absolute path
@@ -207,7 +220,7 @@ export function communitiesOf(kb) {
       name = clusterName.get(l);
     }
     // People, people and PEOPLE are one group, named as it was first written
-    name = name || 'Notes';
+    name = mask(name || 'Notes');
     if (!canon.has(norm(name))) canon.set(norm(name), name);
     group.set(p.path, canon.get(norm(name)));
   }

@@ -211,3 +211,27 @@ test('parentheses in a link, and a secret with underscores in a summary', async 
   assert.deepEqual(n.links.map((l) => l.href), ['Proposal_(draft).md', 'a(b)c.md']);
   assert.ok(!n.summary.includes('sklive') && !n.summary.includes('a1B2c3D4'), n.summary);
 });
+
+test('reference-style links join notes, and a group named by a secret heading leaks nothing into ids', async () => {
+  const { parseNote } = await lib('knowledge.mjs');
+  const n = parseNote('Read [B][b], [c][] and [d].\n\n[b]: B.md\n[C]: <C note.md>\n[d]: D.md "title"\n[x] not a link\n');
+  assert.deepEqual(n.links.map((l) => l.href), ['B.md', 'C note.md', 'D.md']);
+  withWiki({ 'wiki/A.md': `# ${FAKE_KEY}\n[[B]]\n`, 'wiki/B.md': '# B\n[[A]]\n' }, (root) => {
+    build(root);
+    const text = ['graph.json', 'index.html'].map((f) => fs.readFileSync(mapOf(root, f), 'utf8')).join('').toLowerCase();
+    assert.ok(!text.includes('a1b2c3d4e5f6g7h8'));
+  });
+});
+
+test('a vault full of the same missing links resolves in time', async () => {
+  const { readKnowledge } = await lib('knowledge.mjs');
+  const files = {};
+  const missing = Array.from({ length: 30 }, (_, i) => `[[ghost${i}]]`).join(' ');
+  for (let i = 0; i < 1500; i++) files[`w/n${i}.md`] = `# n${i}\n${missing}\n`;
+  withWiki(files, (root) => {
+    const started = Date.now();
+    const kb = readKnowledge(path.join(root, 'w'));
+    assert.equal(kb.broken.length, 1500 * 30);
+    assert.ok(Date.now() - started < 4000, `took ${Date.now() - started} ms`);
+  });
+});
