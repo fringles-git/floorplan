@@ -131,3 +131,38 @@ test('links resolve the way notes are written: by name, alias, title and relativ
     assert.deepEqual(kb.broken.map((b) => b.link), ['[[../escape]]']);
   });
 });
+
+test('a secret in a heading or a link is masked in the map', () => {
+  withWiki({ 'wiki/A.md': `# Top\n## ${FAKE_KEY}\nSee [[${FAKE_KEY}]] and [${FAKE_KEY}](${FAKE_KEY}.md).\n`, 'wiki/B.md': '# B\n[[A]]\n' }, (root) => {
+    build(root);
+    const text = ['graph.json', 'index.html'].map((f) => fs.readFileSync(path.join(root, 'floorplan', f), 'utf8')).join('');
+    assert.ok(!text.includes(FAKE_KEY));
+  });
+});
+
+test('groups named with other alphabets, or "Unassigned", still make a map', () => {
+  withWiki({ 'wiki/A.md': '---\ncategory: 日本語\n---\n# A\n[[B]]\n', 'wiki/B.md': '---\ncategory: Unassigned\n---\n# B\n[[A]]\n' }, (root) => {
+    build(root);
+    const g = readGraph(root);
+    assert.deepEqual(g.nodes.map((n) => n.label).sort(), ['Unassigned', '日本語']);
+    assert.ok(g.nodes.every((n) => /^[A-Za-z0-9_.-]+$/.test(n.id) && n.id !== 'unassigned'));
+  });
+});
+
+test('attachments are not reported as missing notes, but a missing note still is', async () => {
+  const { readKnowledge } = await lib('knowledge.mjs');
+  withWiki({ 'w/A.md': '![[diagram.png]] [[paper.pdf]] [[Node.js]] [[ghost]]\n', 'w/Node.js.md': 'x\n' }, (root) => {
+    const kb = readKnowledge(path.join(root, 'w'));
+    assert.deepEqual(kb.broken.map((b) => b.link), ['[[ghost]]']);
+    assert.deepEqual(kb.edges.map((e) => e.to), ['Node.js.md']);
+  });
+});
+
+test('./ and ../ wikilinks are read from the note’s own folder', async () => {
+  const { readKnowledge } = await lib('knowledge.mjs');
+  withWiki({ 'w/notes/Home.md': '[[./Sibling]] [[../Other]] [[../../out]] [[./nope]]\n', 'w/notes/Sibling.md': 'x\n', 'w/Other.md': 'x\n', 'w/deep/Sibling.md': 'x\n' }, (root) => {
+    const kb = readKnowledge(path.join(root, 'w'));
+    assert.deepEqual(kb.edges.map((e) => e.to).sort(), ['Other.md', 'notes/Sibling.md']);
+    assert.deepEqual(kb.broken.map((b) => b.link).sort(), ['[[../../out]]', '[[./nope]]']);
+  });
+});

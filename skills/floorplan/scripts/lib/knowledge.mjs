@@ -8,11 +8,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { toPosix } from './common.mjs';
+import { maskSecrets } from './health.mjs';
 
 const NOTE = /\.(md|markdown|mdx)$/i;
 const MAX_NOTES = 5000, MAX_BYTES = 1024 * 1024, MAX_DEPTH = 12, MAX_COMMUNITIES = 24, MAX_LINKS_PER_NOTE = 400;
 const SKIP_DIRS = new Set(['node_modules', 'floorplan', 'show-code']);
 const asList = (v) => (Array.isArray(v) ? v : v === undefined || v === null || v === '' ? [] : [v]).map((x) => String(x).trim().replace(/^#/, '')).filter(Boolean);
+const mask = (s) => maskSecrets(String(s ?? ''));
 const clip = (s, n) => { const c = Array.from(String(s || '')); return c.length <= n ? c.join('') : c.slice(0, n - 1).join('') + '…'; };
 
 /** The small YAML subset notes use: `key: value`, `key: [a, b]` and a `- item` list under a key. */
@@ -89,6 +91,8 @@ export function readNotes(dir) {
   return { notes: found, capped };
 }
 
+// ![[diagram.png]] and [[paper.pdf]] name files that are not notes
+const ATTACHMENT = /\.(png|jpe?g|gif|svg|webp|avif|bmp|pdf|mp3|m4a|wav|ogg|mp4|mov|webm|mkv|csv|tsv|zip|docx?|xlsx?|pptx?|canvas|base|excalidraw)$/i;
 const stem = (p) => p.replace(/^.*\//, '').replace(NOTE, '');
 const norm = (s) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
 
@@ -114,6 +118,13 @@ export function readKnowledge(dir) {
   const have = new Set(pages.map((p) => p.path));
   const resolveWiki = (from, target) => {
     if (!target) return from; // [[#Heading]] is this page
+    // ./Sibling and ../Other are read from the note's own folder
+    if (/^\.\.?\//.test(target)) {
+      const rel = path.posix.normalize(path.posix.join(path.posix.dirname(from), target.replace(NOTE, '')));
+      for (const c of [rel + '.md', rel + '.markdown', rel + '.mdx']) if (have.has(c)) return c;
+      if (rel.startsWith('..')) return null;
+      target = target.replace(/^(\.\.?\/)+/, '');
+    }
     const t = norm(target.replace(NOTE, ''));
     const exact = byName.get(t) || byTitle.get(t);
     if (exact) return exact[0];
@@ -132,16 +143,16 @@ export function readKnowledge(dir) {
   };
   const edges = new Map(), broken = [];
   for (const p of pages) {
-    const add = (to, label) => { if (to === p.path) return; const k = `${p.path}\0${to}`; const e = edges.get(k) || { from: p.path, to, count: 0, names: [] }; e.count++; if (label && e.names.length < 6 && !e.names.includes(label)) e.names.push(label); edges.set(k, e); };
+    const add = (to, label) => { if (to === p.path) return; const k = `${p.path}\0${to}`; const e = edges.get(k) || { from: p.path, to, count: 0, names: [] }; e.count++; if (label && e.names.length < 6 && !e.names.includes(label)) e.names.push(mask(label)); edges.set(k, e); };
     for (const w of p.wikilinks) {
       const to = resolveWiki(p.path, w.target);
       if (to) add(to, w.alias || w.heading || w.target);
-      else broken.push({ page: p.path, line: w.line, link: `[[${w.target}${w.heading ? '#' + w.heading : ''}]]` });
+      else if (!ATTACHMENT.test(w.target)) broken.push({ page: p.path, line: w.line, link: mask(`[[${w.target}${w.heading ? '#' + w.heading : ''}]]`) });
     }
     for (const l of p.links) {
       const to = resolveHref(p.path, l.href);
       if (to) add(to, l.text);
-      else if (to === null) broken.push({ page: p.path, line: l.line, link: `[${clip(l.text, 40)}](${clip(l.href, 80)})` });
+      else if (to === null) broken.push({ page: p.path, line: l.line, link: mask(`[${clip(l.text, 40)}](${clip(l.href, 80)})`) });
     }
   }
   const out = new Map(), inn = new Map();
@@ -150,7 +161,11 @@ export function readKnowledge(dir) {
   return { pages, edges: [...edges.values()].sort((a, b) => (a.from + a.to < b.from + b.to ? -1 : 1)), broken, orphans, inbound: inn, capped };
 }
 
-const slug = (s) => norm(s).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'group';
+// ASCII, as the build requires of a node id; the name as written stays the label
+const slug = (s) => {
+  const id = norm(s).normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'group';
+  return id === 'unassigned' ? 'unassigned-notes' : id;
+};
 
 /**
  * The communities: the category a note names for itself; failing that its top-level folder, if the notes sit in
@@ -222,7 +237,7 @@ export function knowledgeToScan(kb, dir) {
       return {
         path: p.path, repo: null, category: 'code', lang: 'markdown', loc: p.loc, bytes: p.bytes, name: p.title,
         ...(p.summary || tags ? { desc: clip(`${p.summary}${tags}`, 260) } : {}),
-        symbols: p.headings.slice(0, 40).map((h) => ({ name: h.text, kind: 'section', line: h.line, exported: h.level <= 2 })),
+        symbols: p.headings.slice(0, 40).map((h) => ({ name: mask(h.text), kind: 'section', line: h.line, exported: h.level <= 2 })),
       };
     }),
     edges: kb.edges,
