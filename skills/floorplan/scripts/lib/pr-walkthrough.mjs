@@ -25,7 +25,7 @@ if (language.error) await fail(language.error);
 try { arch = readJsonFile(path.join(outDir, 'architecture.json')); } catch { await fail(`there is no ${outRel}/architecture.json here yet: make the map first`); }
 try {
   range = resolveRange(root, args.base === undefined ? null : args.base);
-  changes = changedBetween(root, range.base, range.head).filter((c) => !/^floorplan\//.test(c.path) && !(outRel && c.path.startsWith(outRel + '/')));
+  changes = changedBetween(root, range.base, range.head).filter((c) => !(outRel && c.path.startsWith(outRel + '/')));
 } catch (e) { await fail(e.message); }
 const t = translator(language.lang);
 
@@ -42,7 +42,7 @@ else {
   try {
     const graph = (side) => {
       const dir = path.join(work, side);
-      const count = writeTree(root, range[side], dir);
+      const count = writeTree(root, range[side], dir, outRel);
       indexTree(root, range[side], dir);
       if (!count) return { nodes: [], files: [], links: [], routes: [] };
       return graphOfTree(dir, shape, path.dirname(path.dirname(fileURLToPath(import.meta.url))));
@@ -69,7 +69,7 @@ wrote.push(mdFile);
 const rel = wrote.map((f) => path.relative(root, f).replace(/\\/g, '/'));
 if (args.json) await printJson({ ok: true, base: range.base, head: range.head, diagram: !note, wrote: rel });
 else {
-  console.log(markdown);
+  await new Promise((done) => process.stdout.write(markdown + '\n', done));
   for (const f of rel) console.error(`✓ wrote ${f}`);
 }
 }

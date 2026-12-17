@@ -64,7 +64,7 @@ export function compareGraphs(before, after, changes) {
   });
   // who is reached: from what still exists at head, and, for deletions, from what used them at base
   const present = buildDiffOverlay(after, changes.filter((c) => c.status !== 'D').map((c) => c.path));
-  const gone = buildDiffOverlay(before, changes.filter((c) => c.status === 'D').map((c) => c.path));
+  const gone = buildDiffOverlay(before, changes.filter((c) => c.status !== 'A').map((c) => c.path));
   const uniq = (list) => [...new Set(list)].sort(byText);
   return {
     files: { added: changes.filter((c) => c.status === 'A').length, modified: changes.filter((c) => c.status === 'M').length, deleted: changes.filter((c) => c.status === 'D').length },

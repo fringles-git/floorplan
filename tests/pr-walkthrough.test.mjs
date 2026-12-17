@@ -198,3 +198,31 @@ test('a mapped subfolder is indexed from its own tree, so a tracked file its .gi
     assert.match(fs.readFileSync(path.join(root, 'app', 'floorplan', 'pr-walkthrough.md'), 'utf8'), /\*\*Modified\*\* `Server`/);
   } finally { cleanup(root); }
 });
+
+test('with --out, a floorplan/ folder that is the project’s own code is compared like any other', () => {
+  const root = makeProject({ 'floorplan/app.js': 'export const a = 1;\n' });
+  try {
+    git(root, 'init', '-q', '-b', 'main');
+    git(root, 'add', 'floorplan/app.js');
+    git(root, 'commit', '-qm', 'base');
+    git(root, 'checkout', '-qb', 'feature');
+    write(root, 'floorplan/app.js', 'export const a = 2;\n');
+    commit(root, 'floorplan/app.js');
+    write(root, 'my-map/architecture.json', JSON.stringify({ project: { name: 'Own' }, nodes: [{ id: 'app', label: 'Planner', kind: 'service', summary: 'x', paths: ['floorplan/**'] }] }));
+    const json = JSON.parse(run('build.mjs', root, '--pr-walkthrough', '--out', path.join(root, 'my-map'), '--json'));
+    assert.equal(json.diagram, true);
+    assert.match(fs.readFileSync(path.join(root, 'my-map', 'pr-walkthrough.md'), 'utf8'), /\*\*Modified\*\* `Planner`/);
+  } finally { cleanup(root); }
+});
+
+test('an endpoint removed from a file that stays still names the screen that called it', async () => {
+  const { compareGraphs } = await lib('walkthrough.mjs');
+  const nodes = [{ id: 'web', label: 'Website', kind: 'ui' }, { id: 'api', label: 'Server', kind: 'service' }];
+  const files = [{ p: 'web/app/orders/page.tsx', n: 'web' }, { p: 'api/server.js', n: 'api' }];
+  const meta = { frameworks: ['next'] };
+  const route = { m: 'GET', p: '/api/orders', f: 'api/server.js', l: 1 };
+  const before = { nodes, files, meta, routes: [route], links: [{ a: 'f:web/app/orders/page.tsx', b: 'r:0', k: 'http' }] };
+  const after = { nodes, files, meta, routes: [], links: [] };
+  const diff = compareGraphs(before, after, [{ status: 'M', path: 'api/server.js' }]);
+  assert.ok(diff.screens.some((s) => JSON.stringify(s).includes('orders')), JSON.stringify(diff.screens));
+});

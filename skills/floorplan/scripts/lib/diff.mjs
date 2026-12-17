@@ -195,7 +195,8 @@ const MAX_BLOB = 4 * 1024 * 1024;
  * Writes the files of one commit (the part under cwd) into dest. Blobs are read with cat-file, so no checkout
  * filters or hooks run; links and submodules are left out, as is anything too large for the scan to read.
  */
-export function writeTree(cwd, sha, dest) {
+export function writeTree(cwd, sha, dest, mapFolder = 'floorplan') {
+  const skip = mapFolder.toLowerCase() + '/';
   const entries = gitBytes(cwd, ['ls-tree', '-r', '-l', '-z', sha]).toString('utf8').split('\0').filter(Boolean).flatMap((row) => {
     const tab = row.indexOf('\t');
     const [mode, type, id, size] = row.slice(0, tab).split(/ +/);
@@ -203,7 +204,7 @@ export function writeTree(cwd, sha, dest) {
     if (type !== 'blob' || mode === '120000' || Number(size) > MAX_BLOB) return [];
     const to = path.resolve(dest, p);
     const segments = p.split(/[\\/]/).map((s) => s.toLowerCase());
-    if (!to.startsWith(path.resolve(dest) + path.sep) || segments.includes('.git') || segments[0] === 'floorplan') return [];
+    if (!to.startsWith(path.resolve(dest) + path.sep) || segments.includes('.git') || (segments.join('/') + '/').startsWith(skip)) return [];
     return [{ id, to }];
   });
   fs.mkdirSync(dest, { recursive: true });
@@ -241,7 +242,8 @@ export function indexTree(cwd, sha, dest) {
 
 /** The map of a written-out tree, made with the same scan and build as any other. */
 export function graphOfTree(dir, arch, scriptsDir) {
-  const out = path.join(dir, 'floorplan');
+  // inside .git, so it can't collide with a floorplan/ folder of the project's own code
+  const out = path.join(dir, '.git', 'floorplan-map');
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, 'architecture.json'), JSON.stringify(arch));
   // the folder sits inside the project, where git would answer for the outer repository (which ignores it)
@@ -250,8 +252,8 @@ export function graphOfTree(dir, arch, scriptsDir) {
     try { execFileSync(process.execPath, [path.join(scriptsDir, script), dir, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 }); }
     catch (e) { throw new Error(`${script} could not read the committed files: ${String(e.stderr || e.stdout || e.message).trim().split('\n').slice(0, 6).join('\n')}`); }
   };
-  run('scan.mjs');
-  run('build.mjs', '--no-claude-md');
+  run('scan.mjs', '--out', path.join(out, '.cache', 'scan.json'));
+  run('build.mjs', '--no-claude-md', '--out', out);
   return JSON.parse(fs.readFileSync(path.join(out, 'graph.json'), 'utf8'));
 }
 
