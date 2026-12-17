@@ -15,6 +15,8 @@ const MAX_NOTES = 5000, MAX_OMITTED = 200000, MAX_BYTES = 1024 * 1024, MAX_DEPTH
 const SKIP_DIRS = new Set(['node_modules', 'floorplan', 'show-code']);
 const asList = (v) => (Array.isArray(v) ? v : v === undefined || v === null || v === '' ? [] : [v]).map((x) => String(x).trim().replace(/^#/, '')).filter(Boolean);
 const mask = (s) => maskSecrets(String(s ?? ''));
+const CODE_SPAN = /(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g;
+const MAX_LINE = 2000; // a longer line is cut for parsing: no real note has one, and it keeps hostile ones linear
 const clip = (s, n) => { const c = Array.from(String(s || '')); return c.length <= n ? c.join('') : c.slice(0, n - 1).join('') + '…'; };
 
 /** The small YAML subset notes use: `key: value`, `key: [a, b]` and a `- item` list under a key. */
@@ -59,17 +61,24 @@ export function parseNote(text) {
   let fence = null, inComment = false, inCode = false, inList = false, afterBlank = true;
   // <!-- hidden text --> is not part of the note, however many lines it runs; its length is kept so columns and lines hold
   const uncomment = (s) => {
-    let rest = s, kept = '';
-    while (rest) {
-      if (inComment) { const e = rest.indexOf('-->'); if (e < 0) { kept += ' '.repeat(rest.length); rest = ''; } else { inComment = false; kept += ' '.repeat(e + 3); rest = rest.slice(e + 3); } }
-      else { const b = rest.indexOf('<!--'); if (b < 0) { kept += rest; rest = ''; } else { kept += rest.slice(0, b) + '    '; inComment = true; rest = rest.slice(b + 4); } }
+    const spans = [...s.matchAll(CODE_SPAN)].map((m) => [m.index, m.index + m[0].length]);
+    let pos = 0, kept = '';
+    while (pos < s.length) {
+      if (inComment) { const e = s.indexOf('-->', pos); if (e < 0) { kept += ' '.repeat(s.length - pos); pos = s.length; } else { inComment = false; kept += ' '.repeat(e + 3 - pos); pos = e + 3; } }
+      else {
+        let b = s.indexOf('<!--', pos);
+        while (b >= 0 && spans.some(([x, y]) => b >= x && b < y)) b = s.indexOf('<!--', b + 1);
+        if (b < 0) { kept += s.slice(pos); pos = s.length; } else { kept += s.slice(pos, b) + '    '; inComment = true; pos = b + 4; }
+      }
     }
     return kept;
   };
   const para = [], defs = new Map(), uses = [];
-  body.split('\n').forEach((raw, i) => {
+  body.split('\n').forEach((whole, i) => {
     const line = skip + i + 1;
-    const shown = uncomment(raw);
+    const raw = whole.length > MAX_LINE ? whole.slice(0, MAX_LINE) : whole;
+    // inside a fence nothing is a comment, only the closing fence matters
+    const shown = fence ? raw : uncomment(raw);
     const f = /^\s{0,3}(`{3,}|~{3,})/.exec(shown);
     if (f) { fence = fence ? (f[1][0] === fence[0] && f[1].length >= fence.length ? null : fence) : f[1]; return; }
     if (fence) return;
@@ -81,19 +90,19 @@ export function parseNote(text) {
     if (blank) afterBlank = true; else afterBlank = false;
     if (code) return;
     // code spans are not links
-    const text = shown.replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (c) => ' '.repeat(c.length));
+    const text = shown.replace(CODE_SPAN, (c) => ' '.repeat(c.length));
     // a heading or a summary keeps the words in its code spans: `useAuth` is its name
     const h = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(shown);
     if (h) out.headings.push({ level: h[1].length, text: h[2].trim(), line });
     else if (shown.trim() && !out.summary && !/^\s*([>|]|[-*+]\s|\d+\.\s|<)/.test(shown)) para.push(shown.trim());
     else if (!shown.trim() && para.length && !out.summary) out.summary = para.join(' ');
-    for (const w of text.matchAll(/!?\[\[([^\]\n|#]*)(?:#([^\]\n|]*))?(?:\|([^\]\n]*))?\]\]/g)) {
+    for (const w of text.matchAll(/!?\[\[([^\[\]\n|#]*)(?:#([^\[\]\n|]*))?(?:\|([^\[\]\n]*))?\]\]/g)) {
       if (out.wikilinks.length < MAX_LINKS_PER_NOTE) out.wikilinks.push({ target: w[1].trim(), heading: (w[2] || '').trim(), alias: (w[3] || '').trim(), line });
     }
     const def = /^\s{0,3}\[([^\]\n]+)\]:\s*(?:<([^>\n]*)>|(\S+))/.exec(text);
     if (def) defs.set(norm(def[1]), def[2] ?? def[3]);
-    else for (const r of text.matchAll(/(?<![!\\])\[([^\]\n]+)\](?:\[([^\]\n]*)\])?(?![(:])/g)) uses.push({ text: r[1].trim(), label: r[2] || r[1], line });
-    for (const l of text.matchAll(/(?<![!\\])\[([^\]\n]*)\]\(\s*(?:<([^>\n]*)>|((?:[^()\s]|\([^()\s]*\))+))(?:\s+["'][^)]*["'])?\s*\)/g)) {
+    else for (const r of text.matchAll(/(?<![!\\])\[([^\[\]\n]+)\](?:\[([^\[\]\n]*)\])?(?![(:])/g)) uses.push({ text: r[1].trim(), label: r[2] || r[1], line });
+    for (const l of text.matchAll(/(?<![!\\])\[([^\[\]\n]*)\]\(\s*(?:<([^>\n]*)>|((?:[^()\s]|\([^()\s]*\))+))(?:\s+["'][^)]*["'])?\s*\)/g)) {
       if (out.links.length < MAX_LINKS_PER_NOTE) out.links.push({ text: l[1].trim(), href: l[2] ?? l[3], line });
     }
   });

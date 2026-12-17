@@ -267,3 +267,14 @@ test('comments, escapes and code spans: what stays and what goes', async () => {
   assert.deepEqual(n.links.map((l) => l.href), ['Real.md']);
   assert.deepEqual(n.headings.map((h) => h.text), ['`useAuth`', 'Configuring `useAuth`']);
 });
+
+test('a comment opener in code is text, and a note of unclosed brackets is parsed quickly', async () => {
+  const { parseNote } = await lib('knowledge.mjs');
+  const n = parseNote('```html\n<!-- example\n```\nRead [[B]] and `<!--` then [[C]].\n');
+  assert.deepEqual(n.wikilinks.map((w) => w.target), ['B', 'C']);
+  for (const hostile of ['['.repeat(32000), '[['.repeat(16000), '[a]('.repeat(8000), '`'.repeat(32000), 'a`'.repeat(16000), '(['.repeat(16000), '[x][' .repeat(8000)]) {
+    const started = Date.now();
+    parseNote((hostile + '\n').repeat(Math.ceil(400000 / hostile.length)));
+    assert.ok(Date.now() - started < 3000, `${hostile.slice(0, 6)}… took ${Date.now() - started} ms`);
+  }
+});
