@@ -2,7 +2,7 @@
 
 `floorplan/architecture.json` describes the structure: subsystems, modules, external services, flows. Names and descriptions for individual files and routes go in `floorplan/descriptions/*.json` instead (see [writing-descriptions.md](writing-descriptions.md)). They're kept separate so parallel agents can write them without conflicts. `build.mjs` checks both against the scan and reports problems by field.
 
-Contents: [Top level](#top-level) · [nodes](#nodes) · [Assignment rules](#how-files-get-assigned) · [edges](#edges) · [annotations](#annotations) · [flows](#flows) · [Recent work](#recent-work) · [Full example](#full-example)
+Contents: [Top level](#top-level) · [nodes](#nodes) · [Assignment rules](#how-files-get-assigned) · [edges](#edges) · [Layer rules](#layer-rules) · [annotations](#annotations) · [flows](#flows) · [Recent work](#recent-work) · [Full example](#full-example)
 
 ## Top level
 
@@ -12,6 +12,7 @@ Contents: [Top level](#top-level) · [nodes](#nodes) · [Assignment rules](#how-
 | `project` | object | yes | `name` (string, required), `summary` (1–3 sentences), `entrypoints` (file paths) |
 | `nodes` | array | yes | subsystems and modules. See below |
 | `edges` | array | no | connections the scanner can't see |
+| `layerRules` | object | no | path-based layers and dependency directions that imports or matched HTTP calls must not cross |
 | `annotations` | array | no | notes pinned to specific files |
 | `flows` | array | no | guided walkthroughs through the board |
 | `tour` | array | no | the "Start here" tour shown on first open: 3–8 stops `{ "node": "<node id or file path>", "title": "…", "note": "…" }`, in plain language, in the order a newcomer should see them. The first flow is appended automatically |
@@ -85,6 +86,26 @@ Good candidates:
 - cron/scheduler → job (`call`)
 - Firebase background functions (schedules, Firestore/Storage/Pub/Sub triggers, from the scan's FIREBASE FUNCTIONS list) → a `worker` node; link the collection or topic that triggers them (`event`)
 - calls through env-configured base URLs that the matcher missed (`http`)
+
+## Layer rules
+
+Layer names are assigned to files by the first matching path glob. A rule can forbid selected target layers or allow only selected layers. By default only imports are checked; add `"kinds": ["import", "http"]` to include matched frontend-to-backend requests too. The Architecture tab groups violations by layer pair, shows exact paths and line numbers, and can create a focused fix prompt.
+
+```json
+{ "layerRules": {
+  "layers": {
+    "ui": ["src/ui/**"],
+    "db": ["src/db/**"],
+    "shared": ["src/shared/**"]
+  },
+  "rules": [
+    { "from": "ui", "disallow": ["db"], "reason": "UI must not access the database directly" },
+    { "from": "ui", "allow": ["shared"], "kinds": ["import", "http"] }
+  ]
+} }
+```
+
+The map also reports file- and module-level dependency cycles and coupling hotspots. A hotspot follows Archify's hub criterion: both fan-in and fan-out must be at least **5** distinct neighboring modules. Instability is `fanOut / (fanIn + fanOut)`.
 
 ## annotations
 

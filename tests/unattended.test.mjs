@@ -765,7 +765,9 @@ test('workflow.json handles every NEXT code refresh.mjs can print, and every sta
 test("workflow.json's answers keep their shape: the files a model writes are the ones existing drivers expect", () => {
   const S = WORKFLOW.schemas;
   assert.deepEqual(Object.keys(S).sort(), ['architecture', 'descriptions', 'recent_work']);
-  assert.deepEqual(Object.keys(S.architecture.properties).sort(), ['$schema', 'annotations', 'audience', 'edges', 'flows', 'ignore', 'include', 'nodes', 'project', 'tour']);
+  assert.deepEqual(Object.keys(S.architecture.properties).sort(), ['$schema', 'annotations', 'audience', 'edges', 'flows', 'ignore', 'include', 'layerRules', 'nodes', 'project', 'tour']);
+  assert.deepEqual(Object.keys(S.architecture.properties.layerRules.properties).sort(), ['layers', 'rules']);
+  assert.deepEqual(Object.keys(S.architecture.properties.layerRules.properties.rules.items.properties).sort(), ['allow', 'disallow', 'from', 'kinds', 'reason']);
   assert.deepEqual(Object.keys(S.architecture.properties.nodes.items.properties).sort(), ['details', 'exclude', 'hosts', 'id', 'kind', 'label', 'packages', 'parent', 'paths', 'summary', 'tags']);
   for (const k of ['files', 'routes']) assert.deepEqual(S.descriptions.properties[k].additionalProperties, { type: 'object', required: ['name', 'description'], additionalProperties: false, properties: { name: { type: 'string', minLength: 1 }, description: { type: 'string', minLength: 1 }, review: { type: 'string' } } });
   assert.deepEqual(S.recent_work.properties.tasks.items.required, ['title', 'request', 'summary', 'items']);

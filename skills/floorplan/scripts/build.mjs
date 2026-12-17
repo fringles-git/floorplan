@@ -2,7 +2,7 @@
 // floorplan builder: validate floorplan/architecture.json against the scan, assign every file to a
 // node, attach import/HTTP/external edges, and write floorplan/graph.json + floorplan/index.html.
 //
-// usage: node build.mjs [root] [--arch <file>] [--scan <file>] [--out <dir>] [--check] [--json] [--unattended]
+// usage: node build.mjs [root] [--arch <file>] [--scan <file>] [--out <dir>] [--check] [--diff [--base <ref>]] [--json] [--unattended]
 //
 // --json prints one JSON object (floorplan/build-result@1) instead of the report; the report is in it as
 // "report". Exits 1 on errors either way, and still prints the object if the build stops on something unexpected.
@@ -18,6 +18,8 @@ import { buildPlanHealth } from './lib/blueprint.mjs';
 import { buildScreens } from './lib/screens.mjs';
 import { writeClaudeMd } from './lib/claudemd.mjs';
 import { detectAgent } from './lib/agent.mjs';
+import { buildDiffOverlay, collectChangedFiles, summarizeDiffOverlay } from './lib/diff.mjs';
+import { analyzeArchitecture } from './lib/architecture.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILL_DIR = path.resolve(HERE, '..');
@@ -150,6 +152,7 @@ const nodes = Array.isArray(arch.nodes) ? arch.nodes : [];
 const archEdges = Array.isArray(arch.edges) ? arch.edges : [];
 const flows = Array.isArray(arch.flows) ? arch.flows : [];
 const annotations = Array.isArray(arch.annotations) ? arch.annotations : [];
+const layerRules = arch.layerRules === undefined ? [] : arch.layerRules;
 const include = isStrArr(arch.include) ? arch.include : ['code'];
 const ignoreGlobs = globsAt(isStrArr(arch.ignore) ? arch.ignore : [], 'ignore');
 // who the descriptions are written for: "everyone" (plain language, default) or "developers"
@@ -178,6 +181,45 @@ const ids = [...byId.keys()];
 for (const n of nodes) {
   if (n?.parent === undefined) continue;
   if (!byId.has(n.parent)) err(`node "${n.id}".parent "${n.parent}" does not exist${didYouMean(n.parent, ids)}`);
+}
+const validateRuleKinds = (rule, where) => {
+  if (rule.kinds !== undefined && (!isStrArr(rule.kinds) || !rule.kinds.length || rule.kinds.some((kind) => !['import', 'http'].includes(kind)))) {
+    err(`${where}.kinds must be a non-empty array containing only "import" and "http"`);
+  }
+};
+if (Array.isArray(layerRules)) {
+  layerRules.forEach((rule, i) => {
+    const where = `layerRules[${i}]`;
+    if (!isObj(rule)) return err(`${where} must be an object`);
+    if (!isStr(rule.from)) err(`${where}.from must be a node id or node kind`);
+    if (!isStr(rule.to)) err(`${where}.to must be a node id or node kind`);
+    if (isStr(rule.from) && !nodes.some((node) => node.id === rule.from || node.kind === rule.from)) err(`${where}.from "${rule.from}" does not match a node id or kind`);
+    if (isStr(rule.to) && !nodes.some((node) => node.id === rule.to || node.kind === rule.to)) err(`${where}.to "${rule.to}" does not match a node id or kind`);
+    validateRuleKinds(rule, where);
+  });
+} else if (!isObj(layerRules)) {
+  err('layerRules must be an object with layers and rules, or an array of direct node rules');
+} else {
+  const rawLayers = layerRules.layers;
+  if (!isObj(rawLayers) || !Object.keys(rawLayers).length) err('layerRules.layers must define at least one layer');
+  const layerNames = isObj(rawLayers) ? Object.keys(rawLayers) : [];
+  for (const [name, patterns] of Object.entries(isObj(rawLayers) ? rawLayers : {})) {
+    const list = isStr(patterns) ? [patterns] : patterns;
+    if (!isStrArr(list) || !list.length) err(`layerRules.layers.${name} must be a non-empty string or array of path patterns`);
+    globsAt(isStrArr(list) ? list : [], `layerRules.layers.${name}`);
+  }
+  if (!Array.isArray(layerRules.rules) || !layerRules.rules.length) err('layerRules.rules must contain at least one rule');
+  (Array.isArray(layerRules.rules) ? layerRules.rules : []).forEach((rule, i) => {
+    const where = `layerRules.rules[${i}]`;
+    if (!isObj(rule)) return err(`${where} must be an object`);
+    if (!isStr(rule.from) || !layerNames.includes(rule.from)) err(`${where}.from must name a layer in layerRules.layers`);
+    const hasAllow = rule.allow !== undefined, hasDisallow = rule.disallow !== undefined;
+    if (hasAllow === hasDisallow) err(`${where} must contain exactly one of allow or disallow`);
+    const targets = hasAllow ? rule.allow : rule.disallow;
+    if (!isStrArr(targets) || targets.some((name) => !layerNames.includes(name))) err(`${where}.allow/disallow must contain only known layer names`);
+    if (rule.reason !== undefined && !isStr(rule.reason)) err(`${where}.reason must be text`);
+    validateRuleKinds(rule, where);
+  });
 }
 // cycles + depth
 const depthOf = new Map();
@@ -605,6 +647,18 @@ const graph = {
 if (!scan.blueprint) try { graph.health = buildHealth({ graph, scan, arch, root }); } catch (e) { warn(`health check failed: ${e.message}`); graph.health = { issues: [] }; }
 try { graph.screens = buildScreens({ graph, scan, arch, root }); } catch (e) { warn(`screen detection failed: ${e.message}`); graph.screens = []; }
 if (scan.blueprint) try { graph.health = buildPlanHealth({ graph, scan }); } catch (e) { warn(`design review failed: ${e.message}`); graph.health = { issues: [] }; }
+if (!scan.blueprint) {
+  graph.health ||= { summary: { high: 0, medium: 0, low: 0 }, issues: [] };
+  graph.health.architecture = analyzeArchitecture(graph, scan, { ...arch, layerRules });
+}
+let diffOverlay = null;
+if (args.diff) {
+  try {
+    const base = args.base === undefined ? null : args.base;
+    diffOverlay = buildDiffOverlay(graph, collectChangedFiles(root, graph.meta.repos, base), base);
+    graph.diffOverlay = diffOverlay;
+  } catch (e) { await fail(`diff analysis failed: ${e.message}`); }
+}
 // issues people marked "not a problem" on the map (saved by serve.mjs) stay listed, set apart, and leave the counts
 const dismissedFile = path.join(outDir, 'health-dismissed.json');
 if (graph.health?.issues && fs.existsSync(dismissedFile)) {
@@ -616,6 +670,7 @@ if (graph.health?.issues && fs.existsSync(dismissedFile)) {
 fs.mkdirSync(outDir, { recursive: true });
 const trackedWarning = keepOutOfGit(outDir);
 fs.writeFileSync(path.join(outDir, 'graph.json'), JSON.stringify(graph, null, 0));
+if (diffOverlay) fs.writeFileSync(path.join(outDir, 'diff-overlay.json'), JSON.stringify(diffOverlay, null, 0));
 
 const template = fs.readFileSync(path.join(SKILL_DIR, 'assets', 'viewer.html'), 'utf8');
 // The layout engine (elkjs 0.9.3) and fonts (Inter, JetBrains Mono) are bundled in assets/vendor/ and
@@ -649,7 +704,10 @@ fs.writeFileSync(path.join(outDir, 'index.html'), html);
 // --artifact: a copy to publish to the Claude app, without this machine's absolute path (editor links)
 // (and without the reasons on dismissed health issues, which are notes to self)
 const sharedHealth = graph.health?.dismissed ? { ...graph.health, dismissed: graph.health.dismissed.map(({ reason, ...d }) => d) } : graph.health;
-if (args.artifact) fs.writeFileSync(path.join(outDir, 'artifact.html'), page({ ...graph, ...(sharedHealth ? { health: sharedHealth } : {}), meta: { ...graph.meta, root: null, agent: 'claude' } }));
+if (args.artifact) {
+  const { diffOverlay: _diffOverlay, ...sharedGraph } = graph;
+  fs.writeFileSync(path.join(outDir, 'artifact.html'), page({ ...sharedGraph, ...(sharedHealth ? { health: sharedHealth } : {}), meta: { ...graph.meta, root: null, agent: 'claude' } }));
+}
 // Self-contained helpers next to the map: ask questions through the Claude Code CLI or Codex (serve.mjs)
 // and the graph lookups it hands to them (query.mjs). They need only Node, not this skill.
 fs.writeFileSync(path.join(outDir, 'query.mjs'), `${graphQuery}
@@ -682,6 +740,7 @@ if (healthChecked.length) {
 // what "no open endpoints" rests on, when an app-wide check is all that protects some of them
 for (const g of graph.health?.appWide || []) report.push(`APP-WIDE CHECK  ${g.name} (${g.file}:${g.line}) is the only login check Health saw on ${g.endpoints} endpoint${g.endpoints === 1 ? '' : 's'}`);
 if (graph.screens?.length) report.push(`SCREENS  ${graph.screens.length} detected`);
+if (diffOverlay) report.push(...summarizeDiffOverlay(diffOverlay));
 report.push(graph.recent
   ? `RECENT WORK  ${graph.recent.items.length} card(s) highlighted across ${graph.recent.tasks.length} task(s)`
   : `RECENT WORK  none highlighted${fs.existsSync(recentFile) ? '' : ' (no recent-work.json)'}`);
@@ -697,6 +756,7 @@ else if (agent === 'claude' && !args['no-claude-md']) report.push(`CLAUDE.LOCAL.
 report.push(trackedWarning ? `GIT  ! ${trackedWarning}` : 'GIT  floorplan/ is kept out of git (it ignores itself)');
 report.push('');
 report.push(`✓ wrote ${path.relative(root, path.join(outDir, 'index.html'))} (${fmtNum(Math.round(html.length / 1024))} KB) and graph.json`);
+if (diffOverlay) report.push(`  wrote ${path.relative(root, path.join(outDir, 'diff-overlay.json'))}`);
 if (pct > 10) report.push(`  Unassigned is ${pct.toFixed(0)}%: add nodes or globs for the directories above (or "ignore" them) and rebuild.`);
 if (!args.json) console.log(report.join('\n'));
 else {
@@ -708,11 +768,19 @@ else {
       checked: healthChecked,
     } : null,
     screens: graph.screens?.length || 0,
+    ...(diffOverlay ? { diffImpact: {
+      changedFiles: diffOverlay.changedFiles.length,
+      impactedFiles: diffOverlay.impactedNodes.filter((item) => item.id.startsWith('f:')).length,
+      affectedScreens: diffOverlay.affectedScreens.length,
+      affectedEndpoints: diffOverlay.affectedEndpoints.length,
+      topRiskEntrypoints: diffOverlay.topRiskEntrypoints,
+    } } : {}),
     recentWork: { cards: graph.recent?.items.length || 0, tasks: graph.recent?.tasks.length || 0, file: fs.existsSync(recentFile) },
     notes: { claudeLocalMd: claudeNote, git: trackedWarning || null },
     // files written in the map folder; anything outside it is described in notes.claudeLocalMd (never in unattended mode)
     wrote: [
       path.join(outDir, '.gitignore'), path.join(outDir, 'graph.json'), path.join(outDir, 'index.html'),
+      ...(diffOverlay ? [path.join(outDir, 'diff-overlay.json')] : []),
       ...(args.artifact ? [path.join(outDir, 'artifact.html')] : []),
       path.join(outDir, 'query.mjs'), path.join(outDir, 'serve.mjs'), path.join(outDir, 'page-safety.mjs'),
       ...(scan.blueprint ? [path.join(outDir, '.cache', 'skill.json')] : []),

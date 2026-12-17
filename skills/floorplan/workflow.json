@@ -360,6 +360,33 @@
             }
           }
         },
+        "layerRules": {
+          "type": "object",
+          "required": ["layers", "rules"],
+          "additionalProperties": false,
+          "properties": {
+            "layers": {
+              "type": "object",
+              "additionalProperties": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+              "description": "Ordered layer names mapped to file path globs; the first matching layer owns a file."
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["from"],
+                "additionalProperties": false,
+                "properties": {
+                  "from": { "type": "string", "minLength": 1 },
+                  "allow": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                  "disallow": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                  "reason": { "type": "string" },
+                  "kinds": { "type": "array", "items": { "type": "string", "enum": ["import", "http"] } }
+                }
+              }
+            }
+          }
+        },
         "annotations": {
           "type": "array",
           "items": {
