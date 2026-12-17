@@ -11,7 +11,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseArgs, fmtNum, mapDir, toPosix, unattendedMode, printJson, readJsonFile } from './lib/common.mjs';
+import { parseArgs, fmtNum, mapDir, toPosix, unattendedMode, printJson, readJsonFile, NEVER_QUOTE } from './lib/common.mjs';
 import { writingInstruction } from './lib/i18n.mjs';
 import { fallbackFileName, fallbackRouteName, routeKey } from './lib/names.mjs';
 import { maskSecrets, lineIndex } from './lib/health.mjs';
@@ -76,7 +76,6 @@ for (const f of g.files) {
 // has to guess "run by hand" or "used by the release tools". Tight caps keep worksheets small; values that
 // might be secret are masked (lib/health.mjs), and settings files such as .env are never quoted.
 const CAP = { routeLines: 12, fileLines: 20, lineChars: 160, worksheetLines: 120, paths: 4 };
-const NEVER_QUOTE = /(^|\/)\.env(\.|$)|(^|\/)\.(npmrc|netrc|pgpass|pypirc)$|\.(pem|key|p12|pfx|jks|keystore|crt|cer|tfvars)$|(^|\/)(id_(rsa|dsa|ecdsa|ed25519)|credentials?\.json|client_secret[^/]*\.json|service[-_]?account[^/]*\.json)$|secret/i;
 let scanFiles = [];
 try { scanFiles = readJsonFile(path.join(outDir, '.cache', 'scan.json')).files || []; } catch {}
 const scanInfo = new Map(scanFiles.map((f) => [f.path, f]));

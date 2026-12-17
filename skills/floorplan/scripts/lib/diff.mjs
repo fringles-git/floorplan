@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 
 const posix = (p) => p.replace(/\\/g, '/').replace(/^\.\//, '');
@@ -149,3 +150,94 @@ export function summarizeDiffOverlay(overlay) {
   }
   return lines;
 }
+
+// ---------- committed trees (pr-walkthrough, explainer) ----------
+function gitBytes(cwd, args, input) {
+  try {
+    return execFileSync('git', ['--no-optional-locks', ...args], { cwd, input, maxBuffer: 512 * 1024 * 1024, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+  } catch (e) {
+    if (e.code === 'ENOENT') throw new Error('git is not installed, or not on PATH');
+    const said = String(e.stderr || '').split('\n').map((l) => l.trim()).filter(Boolean);
+    throw new Error(said.find((l) => /^(fatal|error):/.test(l)) || said[0] || `git ${args[0]} failed`);
+  }
+}
+const gitText = (cwd, args) => gitBytes(cwd, args).toString('utf8').trim();
+const tryText = (cwd, args) => { try { return gitText(cwd, args); } catch { return null; } };
+
+/** The commit a pull request from HEAD would be compared with: where HEAD left `base`, or the default branch. */
+export function resolveRange(cwd, base = null) {
+  if (base !== null && (typeof base !== 'string' || !base.trim() || base.startsWith('-'))) throw new Error('--base needs a git ref that does not start with "-"');
+  const head = tryText(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
+  if (!head) throw new Error('this folder is not a git repository with at least one commit');
+  const candidates = base ? [base] : ['origin/HEAD', 'main', 'origin/main', 'master', 'origin/master'];
+  for (const ref of candidates) {
+    if (!tryText(cwd, ['rev-parse', '--verify', '--quiet', ref + '^{commit}'])) continue;
+    const from = tryText(cwd, ['merge-base', ref, 'HEAD']);
+    if (!from) throw new Error(`${ref} and HEAD have no commit in common (a shallow clone needs more history)`);
+    return { base: from, head, ref };
+  }
+  throw new Error(base ? `--base "${base}" is not a commit git knows here` : 'no main or master branch to compare with; pass --base <ref>');
+}
+
+/** [{ status: 'A'|'M'|'D', path }] between two commits, paths relative to cwd. A rename is a delete and an add. */
+export function changedBetween(cwd, base, head) {
+  const parts = gitBytes(cwd, ['diff', '--name-status', '-z', '--no-renames', '--relative', base, head, '--']).toString('utf8').split('\0');
+  const out = [];
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const s = parts[i][0];
+    out.push({ status: s === 'A' || s === 'D' ? s : 'M', path: posix(parts[i + 1]) });
+  }
+  return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+const MAX_BLOB = 4 * 1024 * 1024;
+/**
+ * Writes the files of one commit (the part under cwd) into dest. Blobs are read with cat-file, so no checkout
+ * filters or hooks run; links and submodules are left out, as is anything too large for the scan to read.
+ */
+export function writeTree(cwd, sha, dest) {
+  const entries = gitBytes(cwd, ['ls-tree', '-r', '-l', '-z', sha]).toString('utf8').split('\0').filter(Boolean).flatMap((row) => {
+    const tab = row.indexOf('\t');
+    const [mode, type, id, size] = row.slice(0, tab).split(/ +/);
+    const p = row.slice(tab + 1);
+    if (type !== 'blob' || mode === '120000' || Number(size) > MAX_BLOB) return [];
+    const to = path.resolve(dest, p);
+    const segments = p.split(/[\\/]/).map((s) => s.toLowerCase());
+    if (!to.startsWith(path.resolve(dest) + path.sep) || segments.includes('.git') || segments[0] === 'floorplan') return [];
+    return [{ id, to }];
+  });
+  fs.mkdirSync(dest, { recursive: true });
+  if (!entries.length) return 0;
+  const out = gitBytes(cwd, ['cat-file', '--batch'], entries.map((e) => e.id).join('\n') + '\n');
+  let at = 0;
+  for (const e of entries) {
+    const nl = out.indexOf(10, at);
+    const size = Number(out.toString('utf8', at, nl).split(' ')[2]);
+    fs.mkdirSync(path.dirname(e.to), { recursive: true });
+    fs.writeFileSync(e.to, out.subarray(nl + 1, nl + 1 + size));
+    at = nl + 1 + size + 1;
+  }
+  return entries.length;
+}
+
+/** The map of a written-out tree, made with the same scan and build as any other. */
+export function graphOfTree(dir, arch, scriptsDir) {
+  const out = path.join(dir, 'floorplan');
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(path.join(out, 'architecture.json'), JSON.stringify(arch));
+  // the folder sits inside the project, where git would answer for the outer repository (which ignores it)
+  const env = { ...process.env, GIT_CEILING_DIRECTORIES: path.dirname(dir) };
+  const run = (script, ...args) => {
+    try { execFileSync(process.execPath, [path.join(scriptsDir, script), dir, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 }); }
+    catch (e) { throw new Error(`${script} could not read the committed files: ${String(e.stderr || e.stdout || e.message).trim().split('\n').slice(0, 6).join('\n')}`); }
+  };
+  run('scan.mjs');
+  run('build.mjs', '--no-claude-md');
+  return JSON.parse(fs.readFileSync(path.join(out, 'graph.json'), 'utf8'));
+}
+
+/** A file's text as it is in a commit, or null. */
+export function fileAt(cwd, sha, file) {
+  try { return gitBytes(cwd, ['cat-file', 'blob', `${sha}:./${file}`]).toString('utf8'); } catch { return null; }
+}
+export function headOf(cwd) { return tryText(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']); }
