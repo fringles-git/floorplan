@@ -80,6 +80,7 @@ if (knowledgeDir !== null) {
   kb = readKnowledge(knowledgeDir);
   if (!kb.pages.length) await fail(`no Markdown notes (.md, .markdown, .mdx) found in ${knowledgeDir}`);
   knowledge = knowledgeToScan(kb, knowledgeDir);
+  if (kb.capped) warn(`only the first ${kb.pages.length} notes are mapped; ${kb.omitted} more were left out (the limit keeps the map readable)`);
 }
 if (!kb && !fs.existsSync(scanFile)) await fail(`No scan at ${scanFile}. Run: node ${path.join(SKILL_DIR, 'scripts', 'scan.mjs')} "${root}"`);
 if (!kb && !fs.existsSync(archFile)) await fail(`No architecture file at ${archFile}. Write it first (see references/schema.md).`);
@@ -683,7 +684,7 @@ const graph = {
     generatedAt: new Date().toISOString(), scanAt: scan.generatedAt, rootName: scan.rootName, root: scan.root,
     audience, agent,
     ...(editor.template ? { editor: editor.template } : {}),
-    ...(scan.knowledge ? { knowledge: { pages: scan.knowledge.pages, links: scan.knowledge.links } } : {}),
+    ...(scan.knowledge ? { knowledge: { pages: scan.knowledge.pages, links: scan.knowledge.links, omitted: scan.knowledge.omitted || 0 } } : {}),
     ...(scan.blueprint ? { blueprint: { source: scan.blueprint.source, stack: scan.blueprint.stack, assumptions: scan.blueprint.assumptions } } : {}),
     repos: scan.repos.map(({ path: p, name, branch, head, remote }) => ({ path: p, name, branch, head, remote })),
     counts: { files: included.length, loc: included.reduce((s, f) => s + f.loc, 0), unassigned: unassigned.length },

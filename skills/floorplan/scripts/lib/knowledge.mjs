@@ -11,7 +11,7 @@ import { toPosix } from './common.mjs';
 import { maskSecrets } from './health.mjs';
 
 const NOTE = /\.(md|markdown|mdx)$/i;
-const MAX_NOTES = 5000, MAX_BYTES = 1024 * 1024, MAX_DEPTH = 12, MAX_COMMUNITIES = 24, MAX_LINKS_PER_NOTE = 400;
+const MAX_NOTES = 5000, MAX_OMITTED = 200000, MAX_BYTES = 1024 * 1024, MAX_DEPTH = 12, MAX_COMMUNITIES = 24, MAX_LINKS_PER_NOTE = 400;
 const SKIP_DIRS = new Set(['node_modules', 'floorplan', 'show-code']);
 const asList = (v) => (Array.isArray(v) ? v : v === undefined || v === null || v === '' ? [] : [v]).map((x) => String(x).trim().replace(/^#/, '')).filter(Boolean);
 const mask = (s) => maskSecrets(String(s ?? ''));
@@ -60,19 +60,19 @@ export function parseNote(text) {
     for (const w of text.matchAll(/!?\[\[([^\]\n|#]*)(?:#([^\]\n|]*))?(?:\|([^\]\n]*))?\]\]/g)) {
       if (out.wikilinks.length < MAX_LINKS_PER_NOTE) out.wikilinks.push({ target: w[1].trim(), heading: (w[2] || '').trim(), alias: (w[3] || '').trim(), line });
     }
-    for (const l of text.matchAll(/(?<!!)\[([^\]\n]*)\]\(\s*(?:<([^>\n]*)>|([^)\s>]+))(?:\s+["'][^)]*["'])?\s*\)/g)) {
+    for (const l of text.matchAll(/(?<!!)\[([^\]\n]*)\]\(\s*(?:<([^>\n]*)>|((?:[^()\s]|\([^()\s]*\))+))(?:\s+["'][^)]*["'])?\s*\)/g)) {
       if (out.links.length < MAX_LINKS_PER_NOTE) out.links.push({ text: l[1].trim(), href: l[2] ?? l[3], line });
     }
   });
   if (!out.summary && para.length) out.summary = para.join(' ');
-  out.summary = clip(out.summary.replace(/\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (_, t, a) => a || t).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').trim(), 200);
+  out.summary = clip(mask(out.summary).replace(/\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (_, t, a) => a || t).replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').trim(), 200);
   return out;
 }
 
 /** Every note under dir, sorted, as { path, text }: never through a link out of the folder, never past the limits. */
 export function readNotes(dir) {
   const root = path.resolve(dir);
-  const found = [];
+  const found = [], omitted = [];
   let capped = false;
   const walk = (abs, depth) => {
     let entries;
@@ -81,14 +81,16 @@ export function readNotes(dir) {
       if (e.isSymbolicLink()) continue;
       if (e.isDirectory()) { if (depth < MAX_DEPTH && !e.name.startsWith('.') && !SKIP_DIRS.has(e.name)) walk(path.join(abs, e.name), depth + 1); continue; }
       if (!e.isFile() || !NOTE.test(e.name) || e.name.startsWith('.')) continue;
-      if (found.length >= MAX_NOTES) { capped = true; return; }
       const file = path.join(abs, e.name);
+      // past the limit a note is not read, but its name is kept so links to it are not called broken
+      if (found.length >= MAX_NOTES) { capped = true; if (omitted.length < MAX_OMITTED) omitted.push(toPosix(path.relative(root, file))); continue; }
       try { if (fs.statSync(file).size > MAX_BYTES) continue; found.push({ path: toPosix(path.relative(root, file)), text: fs.readFileSync(file, 'utf8') }); } catch { /* unreadable: left out */ }
     }
   };
   walk(root, 0);
   found.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return { notes: found, capped };
+  omitted.sort();
+  return { notes: found, capped, omitted };
 }
 
 // ![[diagram.png]] and [[paper.pdf]] name files that are not notes
@@ -98,7 +100,7 @@ const norm = (s) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim()
 
 /** Parse the notes and resolve their links: the pages, who links to whom, and what points nowhere. */
 export function readKnowledge(dir) {
-  const { notes, capped } = readNotes(dir);
+  const { notes, capped, omitted } = readNotes(dir);
   const pages = notes.map((n) => {
     const p = parseNote(n.text);
     const fm = p.frontmatter;
@@ -114,8 +116,10 @@ export function readKnowledge(dir) {
   for (const p of pages) { add(stem(p.path), p.path); add(p.path.replace(NOTE, ''), p.path); for (const a of p.aliases) add(a, p.path); }
   // a page is also found by its title, after every file name and alias, which win
   for (const p of pages) addTo(byTitle)(p.title, p.path);
+  for (const o of omitted) { add(stem(o), o); add(o.replace(NOTE, ''), o); }
   for (const list of [...byName.values(), ...byTitle.values()]) list.sort((a, b) => a.split('/').length - b.split('/').length || (a < b ? -1 : 1));
-  const have = new Set(pages.map((p) => p.path));
+  const pagePaths = new Set(pages.map((p) => p.path));
+  const have = new Set([...pagePaths, ...omitted]);
   const resolveWiki = (from, target) => {
     if (!target) return from; // [[#Heading]] is this page
     // ./Sibling and ../Other are read from the note's own folder
@@ -143,7 +147,7 @@ export function readKnowledge(dir) {
   };
   const edges = new Map(), broken = [];
   for (const p of pages) {
-    const add = (to, label) => { if (to === p.path) return; const k = `${p.path}\0${to}`; const e = edges.get(k) || { from: p.path, to, count: 0, names: [] }; e.count++; if (label && e.names.length < 6 && !e.names.includes(label)) e.names.push(mask(label)); edges.set(k, e); };
+    const add = (to, label) => { if (to === p.path || !pagePaths.has(to)) return; const k = `${p.path}\0${to}`; const e = edges.get(k) || { from: p.path, to, count: 0, names: [] }; e.count++; if (label && e.names.length < 6 && !e.names.includes(label)) e.names.push(mask(label)); edges.set(k, e); };
     for (const w of p.wikilinks) {
       const to = resolveWiki(p.path, w.target);
       if (to) add(to, w.alias || w.heading || w.target);
@@ -158,7 +162,7 @@ export function readKnowledge(dir) {
   const out = new Map(), inn = new Map();
   for (const e of edges.values()) { out.set(e.from, (out.get(e.from) || 0) + 1); inn.set(e.to, (inn.get(e.to) || 0) + 1); }
   const orphans = pages.filter((p) => !out.get(p.path) && !inn.get(p.path)).map((p) => p.path);
-  return { pages, edges: [...edges.values()].sort((a, b) => (a.from + a.to < b.from + b.to ? -1 : 1)), broken, orphans, inbound: inn, capped };
+  return { pages, edges: [...edges.values()].sort((a, b) => (a.from + a.to < b.from + b.to ? -1 : 1)), broken, orphans, inbound: inn, capped, omitted: omitted.length };
 }
 
 // ASCII, as the build requires of a node id; the name as written stays the label
@@ -227,7 +231,7 @@ export function knowledgeToScan(kb, dir) {
   const { group, ids } = communitiesOf(kb);
   const scan = {
     version: 1,
-    knowledge: { pages: kb.pages.length, links: kb.edges.length, capped: kb.capped, community: Object.fromEntries([...group].map(([p, g]) => [p, ids.get(g)])) },
+    knowledge: { pages: kb.pages.length, links: kb.edges.length, capped: kb.capped, omitted: kb.omitted, community: Object.fromEntries([...group].map(([p, g]) => [p, ids.get(g)])) },
     generatedAt: new Date().toISOString(),
     root: toPosix(path.resolve(dir)),
     rootName: path.basename(path.resolve(dir)),

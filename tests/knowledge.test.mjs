@@ -190,3 +190,24 @@ test('./ and ../ wikilinks are read from the note’s own folder', async () => {
     assert.deepEqual(kb.broken.map((b) => b.link).sort(), ['[[../../out]]', '[[./nope]]']);
   });
 });
+
+test('a link to a note past the limit is not called broken, and the map says it left notes out', async () => {
+  const { readKnowledge } = await lib('knowledge.mjs');
+  const root = makeProject({ 'w/0000.md': '[[5000]] [[ghost]]\n' });
+  try {
+    for (let i = 1; i <= 5000; i++) fs.writeFileSync(path.join(root, 'w', String(i).padStart(4, '0') + '.md'), '# n\n');
+    const kb = readKnowledge(path.join(root, 'w'));
+    assert.equal(kb.pages.length, 5000);
+    assert.equal(kb.capped, true);
+    assert.equal(kb.omitted, 1);
+    assert.deepEqual(kb.broken.map((b) => b.link), ['[[ghost]]']);
+    assert.deepEqual(kb.edges, []);
+  } finally { cleanup(root); }
+});
+
+test('parentheses in a link, and a secret with underscores in a summary', async () => {
+  const { parseNote } = await lib('knowledge.mjs');
+  const n = parseNote(`[Draft](Proposal_(draft).md) [b](a(b)c.md "t")\n\nThe key is ${FAKE_KEY} for now.\n`);
+  assert.deepEqual(n.links.map((l) => l.href), ['Proposal_(draft).md', 'a(b)c.md']);
+  assert.ok(!n.summary.includes('sklive') && !n.summary.includes('a1B2c3D4'), n.summary);
+});
