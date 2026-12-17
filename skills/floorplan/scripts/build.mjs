@@ -2,7 +2,7 @@
 // floorplan builder: validate floorplan/architecture.json against the scan, assign every file to a
 // node, attach import/HTTP/external edges, and write floorplan/graph.json + floorplan/index.html.
 //
-// usage: node build.mjs [root] [--arch <file>] [--scan <file>] [--out <dir>] [--check] [--diff [--base <ref>]] [--json] [--unattended]
+// usage: node build.mjs [root] [--arch <file>] [--scan <file>] [--out <dir>] [--check] [--language en|fr|es|de|ja|zh] [--diff [--base <ref>]] [--json] [--unattended]
 //
 // --json prints one JSON object (floorplan/build-result@1) instead of the report; the report is in it as
 // "report". Exits 1 on errors either way, and still prints the object if the build stops on something unexpected.
@@ -21,6 +21,7 @@ import { detectAgent } from './lib/agent.mjs';
 import { buildDiffOverlay, collectChangedFiles, summarizeDiffOverlay } from './lib/diff.mjs';
 import { analyzeArchitecture } from './lib/architecture.mjs';
 import { buildAutoTour } from './lib/tour.mjs';
+import { resolveLanguage, translator, writingInstruction, LABELS } from './lib/i18n.mjs';
 import { CONCEPT_IDS } from './lib/concepts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -119,6 +120,13 @@ const scrubFields = (obj, keys, file, where) => {
   if (Array.isArray(arch.nodes)) arch.nodes.forEach((n, i) => scrubFields(n, ['label', 'summary', 'details', 'tags'], A, `nodes[${i}]`));
   if (Array.isArray(arch.edges)) arch.edges.forEach((e, i) => scrubFields(e, ['label', 'description'], A, `edges[${i}]`));
   if (Array.isArray(arch.flows)) arch.flows.forEach((f, i) => { scrubFields(f, ['title', 'description'], A, `flows[${i}]`); if (Array.isArray(f?.steps)) f.steps.forEach((s, j) => scrubFields(s, ['note'], A, `flows[${i}].steps[${j}]`)); });
+  if (Array.isArray(arch.domains)) arch.domains.forEach((d, i) => {
+    scrubFields(d, ['title', 'description'], A, `domains[${i}]`);
+    if (Array.isArray(d?.flows)) d.flows.forEach((f, j) => {
+      scrubFields(f, ['title', 'description'], A, `domains[${i}].flows[${j}]`);
+      if (Array.isArray(f?.steps)) f.steps.forEach((s, k) => scrubFields(s, ['title', 'note'], A, `domains[${i}].flows[${j}].steps[${k}]`));
+    });
+  });
   if (Array.isArray(arch.tour)) arch.tour.forEach((s, i) => scrubFields(s, ['title', 'note'], A, `tour[${i}]`));
   if (Array.isArray(arch.layerRules?.rules)) arch.layerRules.rules.forEach((r, i) => scrubFields(r, ['reason'], A, `layerRules.rules[${i}]`));
   if (Array.isArray(arch.annotations)) arch.annotations.forEach((a, i) => scrubFields(a, ['note', 'tags'], A, `annotations[${i}]`));
@@ -160,6 +168,10 @@ const include = isStrArr(arch.include) ? arch.include : ['code'];
 const ignoreGlobs = globsAt(isStrArr(arch.ignore) ? arch.ignore : [], 'ignore');
 // who the descriptions are written for: "everyone" (plain language, default) or "developers"
 const AUDIENCES = ['everyone', 'developers'];
+// the map's language: --language, else what config.json remembers, else English
+const language = resolveLanguage(args.language, outDir);
+if (language.error) err(language.error);
+const lang = language.lang;
 if (arch.audience !== undefined && !AUDIENCES.includes(arch.audience)) err(`audience "${arch.audience}" must be one of ${AUDIENCES.join(', ')}${didYouMean(String(arch.audience), AUDIENCES)}`);
 const audience = AUDIENCES.includes(arch.audience) ? arch.audience : 'everyone';
 // the editor "Open in editor" opens: a preset's name or a link template (assets/page-safety.mjs); VS Code if unset
@@ -393,6 +405,39 @@ if (arch.tour !== undefined) {
     if (ref) outTour.push({ ref, title: isStr(s.title) ? s.title : '', note: isStr(s.note) ? s.note : '' });
   });
 }
+// business domains: capabilities, each with ordered flows whose steps point at a part, a file or an endpoint
+const outDomains = [];
+if (arch.domains !== undefined) {
+  if (!Array.isArray(arch.domains)) err('domains must be an array of { id, title, flows }');
+  else {
+    const routeAt = new Map(routesIn.map((r, i) => [routeKey(r), i]));
+    const resolveStepRef = (ref, where) => {
+      if (!isStr(ref) || !ref.startsWith('route:')) return resolveEndpoint(ref, where);
+      const i = routeAt.get(ref.slice(6));
+      if (i == null) { err(`${where} "${ref}" is not an endpoint the scan found (write it as "route:GET /api/orders")`); return null; }
+      return `r:${i}`;
+    };
+    const seen = new Set();
+    arch.domains.forEach((d, i) => {
+      const where = `domains[${i}]`;
+      if (!isObj(d)) return err(`${where} must be an object`);
+      if (!isStr(d.id)) err(`${where}.id is required`);
+      else if (seen.has(d.id)) err(`${where}.id "${d.id}" duplicates an earlier domain`);
+      seen.add(d.id);
+      if (!isStr(d.title)) err(`${where}.title is required`);
+      if (!Array.isArray(d.flows) || !d.flows.length) return err(`${where}.flows needs at least 1 flow`);
+      const domainFlows = [];
+      d.flows.forEach((f, j) => {
+        const at = `${where}.flows[${j}]`;
+        if (!isObj(f) || !isStr(f.title)) return err(`${at}.title is required`);
+        if (!Array.isArray(f.steps) || !f.steps.length) return err(`${at}.steps needs at least 1 step`);
+        const steps = f.steps.map((s, k) => ({ ref: resolveStepRef(s?.node, `${at}.steps[${k}].node`), title: isStr(s?.title) ? s.title : '', note: isStr(s?.note) ? s.note : '' })).filter((s) => s.ref);
+        domainFlows.push({ title: f.title, description: isStr(f.description) ? f.description : '', steps });
+      });
+      outDomains.push({ id: String(d.id), title: d.title, description: isStr(d.description) ? d.description : '', flows: domainFlows });
+    });
+  }
+}
 // "Recent work": what Claude just changed, per task, framed against what the user asked for
 // (floorplan/recent-work.json, rewritten on every make/update). Stale refs are warnings, never errors.
 let outRecent = null;
@@ -488,7 +533,7 @@ for (const f of included) {
 // Developer words in a part's label or summary, from the one list in lib/names.mjs. Only ever a warning:
 // whoever writes architecture.json can reword them, and a driver following workflow.json hands them back once.
 const plainItems = [];
-if (audience === 'everyone') {
+if (audience === 'everyone' && lang === 'en') { // the word list is English
   for (const n of nodes) {
     if (!n?.id) continue;
     const found = ['label', 'summary'].flatMap((field) => jargonIn(n[field], { frameworks: n.kind !== 'external', screens: ['ui', 'feature'].includes(n.kind) }).map((j) => ({ node: n.id, field, ...j })));
@@ -497,7 +542,7 @@ if (audience === 'everyone') {
     warn(`plain language: node "${n.id}" uses developer words: ${found.map((f) => `"${f.term}" in its ${f.field} (${f.say})`).join('; ')}. This map is for everyone, so reword them ("Jargon → plain" in references/writing-descriptions.md).`);
   }
 }
-const plainLanguage = { checked: audience === 'everyone', count: new Set(plainItems.map((i) => i.node)).size, items: plainItems };
+const plainLanguage = { checked: audience === 'everyone' && lang === 'en', count: new Set(plainItems.map((i) => i.node)).size, items: plainItems };
 
 // ---------- parts that hold many files in folders of their own ----------
 // A part with no smaller parts and far more files than the 3-12 a card should show, when those files sit in
@@ -655,9 +700,12 @@ const graph = {
   tour: outTour,
   ...(outRecent?.items.length ? { recent: outRecent } : {}),
 };
+if (outDomains.length) graph.domains = outDomains;
+// an English map carries none of this; any other carries its labels, so a shared copy speaks it too
+if (lang !== 'en') Object.assign(graph.meta, { language: lang, labels: LABELS[lang] });
 // no tour written for this map: one is worked out from how its parts depend on each other (never saved to architecture.json)
 if (outTour.length < 2) {
-  const autoTour = buildAutoTour(graph);
+  const autoTour = buildAutoTour(graph, translator(lang));
   if (autoTour.length >= 2) graph.autoTour = autoTour;
 }
 // extension hooks, computed from the finished graph plus the raw scan
@@ -687,6 +735,7 @@ if (graph.health?.issues && fs.existsSync(dismissedFile)) {
 }
 fs.mkdirSync(outDir, { recursive: true });
 const trackedWarning = keepOutOfGit(outDir);
+const configWritten = language.save();
 fs.writeFileSync(path.join(outDir, 'graph.json'), JSON.stringify(graph, null, 0));
 if (diffOverlay) fs.writeFileSync(path.join(outDir, 'diff-overlay.json'), JSON.stringify(diffOverlay, null, 0));
 
@@ -705,6 +754,7 @@ const graphQuery = fs.readFileSync(path.join(SKILL_DIR, 'assets', 'graph-query.j
 // Code goes in through scriptCode and the map's data through scriptJson (assets/page-safety.mjs), and the data
 // goes in last, so nothing in it can be taken for one of the page's own placeholders.
 const page = (g) => template
+  .replace('<html lang="en">', () => `<html lang="${lang}">`)
   .replace('/*__GRAPH_QUERY__*/', () => scriptCode(graphQuery))
   .replace('<!--__ELK_SCRIPT__-->', () => elkTag)
   .replace('/*__FONTS__*/', () => fontCss)
@@ -775,6 +825,7 @@ report.push(trackedWarning ? `GIT  ! ${trackedWarning}` : 'GIT  floorplan/ is ke
 report.push('');
 report.push(`✓ wrote ${path.relative(root, path.join(outDir, 'index.html'))} (${fmtNum(Math.round(html.length / 1024))} KB) and graph.json`);
 if (diffOverlay) report.push(`  wrote ${path.relative(root, path.join(outDir, 'diff-overlay.json'))}`);
+if (lang !== 'en') report.push(`  Language: ${lang}. ${writingInstruction(lang)}`);
 if (pct > 10) report.push(`  Unassigned is ${pct.toFixed(0)}%: add nodes or globs for the directories above (or "ignore" them) and rebuild.`);
 if (!args.json) console.log(report.join('\n'));
 else {
@@ -797,7 +848,7 @@ else {
     notes: { claudeLocalMd: claudeNote, git: trackedWarning || null },
     // files written in the map folder; anything outside it is described in notes.claudeLocalMd (never in unattended mode)
     wrote: [
-      path.join(outDir, '.gitignore'), path.join(outDir, 'graph.json'), path.join(outDir, 'index.html'),
+      path.join(outDir, '.gitignore'), ...(configWritten ? [configWritten] : []), path.join(outDir, 'graph.json'), path.join(outDir, 'index.html'),
       ...(diffOverlay ? [path.join(outDir, 'diff-overlay.json')] : []),
       ...(args.artifact ? [path.join(outDir, 'artifact.html')] : []),
       path.join(outDir, 'query.mjs'), path.join(outDir, 'serve.mjs'), path.join(outDir, 'page-safety.mjs'),

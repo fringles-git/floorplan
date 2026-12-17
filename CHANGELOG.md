@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A Domain view:** add `domains` to architecture.json and the header gets a Structural / Domain switch. Domain lays the app out by what it does for the business, each flow a lane of ordered steps, and each step opens the part, file or endpoint behind it. Maps without `domains` look as they did.
+- **Maps in your language:** `--language fr` (or es, de, ja, zh) on build or refresh translates the viewer's main controls, the generated tour and the concept callouts, and tells the agent to write names and summaries in that language. The choice is kept in `floorplan/config.json`, and anything without a translation stays in English.
 - **Three views of the same map:** Filters → View as switches between Overview (no endpoints, metrics, architecture badges or diff overlay), Learn (the default) and Deep Dive (developer terms, exports, everything). It replaces "Show technical detail"; if you had that on, the map opens in Deep Dive.
 - **A tour in reading order:** when architecture.json has no `tour`, Start here walks the main parts in dependency order, from where the app starts to its data and outside services, and zooms in on each one. A tour or flows you wrote are used as before.
 - **Patterns explained where they appear:** in Learn, a part or file that uses middleware, a webhook, a scheduled job, a sign-in check, row-level security, an optimistic update, caching or retries says so, with a short explanation and the file and line. Found while scanning, with no model calls.

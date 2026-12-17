@@ -36,7 +36,7 @@ const arch = readJsonFile(archFile);
 const node = process.execPath;
 function runBuild(...extra) {
   let out = '', ok = true;
-  try { out = execFileSync(node, [path.join(HERE, 'build.mjs'), root, ...extra, '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }); }
+  try { out = execFileSync(node, [path.join(HERE, 'build.mjs'), root, ...extra, ...(args.language !== undefined ? ['--language', String(args.language)] : []), '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }); }
   catch (e) { out = String(e.stdout || ''); ok = false; }
   try { const result = JSON.parse(out); return { ok, result, text: result.report ?? '' }; }
   catch { return { ok: false, result: null, text: out }; }

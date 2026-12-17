@@ -1641,6 +1641,7 @@ function renderCrumbs() {
     const b = document.createElement('button');
     b.textContent = revealHidden(item === 'root' ? 'Overview' : item === 'q:answer' ? `${state.answer.kind || 'Answer'}: ${state.answer.title}` : info(item).name);
     if (item === state.container) b.className = 'cur';
+    if (item === 'root') b.dataset.root = ''; // the one crumb whose text is the viewer's own
     b.onclick = () => go(item, { select: path[idx + 1] || null });
     c.appendChild(b);
   });

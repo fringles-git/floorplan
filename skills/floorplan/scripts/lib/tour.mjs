@@ -8,7 +8,7 @@ const KICKER = { ui: 'What people use', feature: 'What people use', service: 'Be
 const MAX_PART_STOPS = 6;
 
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-const listOf = (names) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+const listOf = (names) => names.join(', ');
 const clip = (text, max = 200) => {
   const s = String(text || '').trim();
   return s.length <= max ? s : s.slice(0, max).replace(/\s+\S*$/, '') + '…';
@@ -80,7 +80,7 @@ export function orderParts(parts, uses, entries = new Set()) {
   return out;
 }
 
-export function buildAutoTour(graph) {
+export function buildAutoTour(graph, t = (english, vars = {}) => english.replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m)) {
   const { tops, uses, entries } = partGraph(graph);
   const inside = tops.filter((n) => !SKIP.has(n.kind) && n.kind !== 'external');
   if (!inside.length) return [];
@@ -96,20 +96,20 @@ export function buildAutoTour(graph) {
       groups.push({ ids: tail.flatMap((g) => g.ids), depth: tail[0].depth });
     }
   }
-  const steps = [{ ref: 'root', kicker: 'The codebase', title: graph.project?.name || 'This codebase', note: clip(graph.project?.summary, 230) }];
+  const steps = [{ ref: 'root', kicker: t('The codebase'), title: graph.project?.name || t('This codebase'), note: clip(graph.project?.summary, 230) }];
   groups.forEach((g, i) => {
     const first = byId.get(g.ids[0]);
     const rest = g.ids.slice(1).map((id) => byId.get(id).label);
     const needs = [...new Set(uses.filter((e) => e.from === first.id && byId.has(e.to)).map((e) => e.to))].sort(byText).map((id) => byId.get(id).label);
-    const note = [clip(first.summary), rest.length ? `At the same stage: ${listOf(rest)}.` : needs.length ? `It relies on ${listOf(needs.slice(0, 4))}.` : ''].filter(Boolean).join(' ');
-    steps.push({ ref: 'n:' + first.id, kicker: i === 0 ? 'Where it starts' : KICKER[first.kind] || 'Core logic', title: first.label, note });
+    const note = [clip(first.summary), rest.length ? t('At the same stage: {list}.', { list: listOf(rest) }) : needs.length ? t('It relies on {list}.', { list: listOf(needs.slice(0, 4)) }) : ''].filter(Boolean).join(' ');
+    steps.push({ ref: 'n:' + first.id, kicker: t(i === 0 ? 'Where it starts' : KICKER[first.kind] || 'Core logic'), title: first.label, note });
   });
   const outside = tops.filter((n) => n.kind === 'external').sort((a, b) => byText(a.id, b.id));
   if (outside.length) {
     steps.push({
-      ref: outside.length === 1 ? 'n:' + outside[0].id : 'root', kicker: 'Outside services',
-      title: outside.length === 1 ? outside[0].label : `${outside.length} outside services`,
-      note: outside.length === 1 ? clip(outside[0].summary) : `It also relies on ${listOf(outside.slice(0, 6).map((n) => n.label))}${outside.length > 6 ? ` and ${outside.length - 6} more` : ''}.`,
+      ref: outside.length === 1 ? 'n:' + outside[0].id : 'root', kicker: t('Outside services'),
+      title: outside.length === 1 ? outside[0].label : t('{n} outside services', { n: outside.length }),
+      note: outside.length === 1 ? clip(outside[0].summary) : t('It also relies on {list}.', { list: outside.length > 6 ? t('{list} and {n} more', { list: listOf(outside.slice(0, 6).map((n) => n.label)), n: outside.length - 6 }) : listOf(outside.map((n) => n.label)) }),
     });
   }
   return steps;

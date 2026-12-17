@@ -1,0 +1,178 @@
+// The map's language. Chosen with --language, kept in floorplan/config.json (the map folder ignores itself in git),
+// English when neither says. Labels are keyed by their English text, so a missing translation is the English one.
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const LANGUAGES = { en: 'English', fr: 'French', es: 'Spanish', de: 'German', ja: 'Japanese', zh: 'Simplified Chinese' };
+const COLUMNS = ['fr', 'es', 'de', 'ja', 'zh'];
+
+// [English, fr, es, de, ja, zh]
+const TABLE = [
+  // header and views
+  ['Health', 'Santé', 'Salud', 'Zustand', 'ヘルス', '健康'],
+  ['Review', 'Revue', 'Revisión', 'Prüfung', 'レビュー', '评审'],
+  ['Design review', 'Revue de conception', 'Revisión de diseño', 'Entwurfsprüfung', '設計レビュー', '设计评审'],
+  ['Screens', 'Écrans', 'Pantallas', 'Seiten', '画面', '页面'],
+  ['Start here', 'Commencer ici', 'Empezar aquí', 'Hier starten', 'ここから', '从这里开始'],
+  ['Explore', 'Explorer', 'Explorar', 'Erkunden', '探索', '探索'],
+  ['Export', 'Exporter', 'Exportar', 'Export', '書き出し', '导出'],
+  ['Flows', 'Parcours', 'Flujos', 'Abläufe', 'フロー', '流程'],
+  ['Structural', 'Structure', 'Estructura', 'Struktur', '構造', '结构'],
+  ['Domain', 'Métier', 'Dominio', 'Domäne', '業務', '业务'],
+  ['Map view', 'Vue de la carte', 'Vista del mapa', 'Kartenansicht', 'マップ表示', '地图视图'],
+  ['Business domains', 'Domaines métier', 'Dominios de negocio', 'Geschäftsbereiche', '業務ドメイン', '业务领域'],
+  ['Overview', 'Aperçu', 'Resumen', 'Überblick', '概要', '概览'],
+  // search and tooltips
+  ['Search files, routes, modules', 'Rechercher fichiers, routes, modules', 'Buscar archivos, rutas, módulos', 'Dateien, Routen, Module suchen', 'ファイル、ルート、モジュールを検索', '搜索文件、路由、模块'],
+  ['Search by name, description, path or route…', 'Rechercher par nom, description, chemin ou route…', 'Buscar por nombre, descripción, ruta…', 'Nach Name, Beschreibung, Pfad oder Route suchen…', '名前、説明、パス、ルートで検索…', '按名称、描述、路径或路由搜索…'],
+  ['Ask anything about this codebase…', 'Posez une question sur ce code…', 'Pregunta lo que quieras sobre este código…', 'Frag etwas zu diesem Code…', 'このコードについて質問…', '询问有关此代码库的任何问题…'],
+  ['Up one level (Backspace)', 'Remonter d’un niveau (Retour arrière)', 'Subir un nivel (Retroceso)', 'Eine Ebene höher (Rücktaste)', '1つ上へ (Backspace)', '上一级 (Backspace)'],
+  ['Up one level', 'Remonter d’un niveau', 'Subir un nivel', 'Eine Ebene höher', '1つ上へ', '上一级'],
+  ['Connection types', 'Types de liens', 'Tipos de conexión', 'Verbindungsarten', '接続の種類', '连接类型'],
+  ['Toggle details (P)', 'Afficher les détails (P)', 'Mostrar detalles (P)', 'Details umschalten (P)', '詳細の表示切替 (P)', '显示/隐藏详情 (P)'],
+  ['Toggle details', 'Afficher les détails', 'Mostrar detalles', 'Details umschalten', '詳細の表示切替', '显示/隐藏详情'],
+  ['navigate', 'naviguer', 'navegar', 'navigieren', '移動', '导航'],
+  ['open', 'ouvrir', 'abrir', 'öffnen', '開く', '打开'],
+  ['close', 'fermer', 'cerrar', 'schließen', '閉じる', '关闭'],
+  ['Open', 'Ouvrir', 'Abrir', 'Öffnen', '開く', '打开'],
+  ['Drag to resize', 'Glisser pour redimensionner', 'Arrastrar para redimensionar', 'Zum Ändern der Größe ziehen', 'ドラッグしてサイズ変更', '拖动以调整大小'],
+  ['Pick a screen of the app to see everything behind it', 'Choisissez un écran pour voir tout ce qu’il y a derrière', 'Elige una pantalla para ver todo lo que hay detrás', 'Wähle eine Seite, um alles dahinter zu sehen', '画面を選ぶと裏側の全体が見られます', '选择一个页面，查看其背后的一切'],
+  ['A one-minute tour of this codebase', 'Une visite d’une minute de ce code', 'Un recorrido de un minuto por este código', 'Eine einminütige Tour durch diesen Code', '1分でわかるコードのツアー', '一分钟了解此代码库'],
+  // roles and filters
+  ['Show connections', 'Afficher les liens', 'Mostrar conexiones', 'Verbindungen zeigen', '接続を表示', '显示连接'],
+  ['View as', 'Voir en mode', 'Ver como', 'Ansicht als', '表示モード', '查看方式'],
+  ['Learn', 'Apprendre', 'Aprender', 'Lernen', '学習', '学习'],
+  ['Deep Dive', 'Approfondi', 'A fondo', 'Vertiefung', '詳細', '深入'],
+  ['The big picture, no code detail', 'La vue d’ensemble, sans détail de code', 'La visión general, sin detalle de código', 'Das große Ganze, ohne Code-Details', '全体像のみ、コード詳細なし', '整体概况，不含代码细节'],
+  ['Plain words, with patterns explained', 'Mots simples, motifs expliqués', 'Palabras sencillas, con patrones explicados', 'Einfache Worte, Muster erklärt', '平易な言葉とパターン解説', '通俗语言，并解释常见模式'],
+  ['Endpoints, imports and developer terms', 'Endpoints, imports et termes techniques', 'Endpoints, imports y términos técnicos', 'Endpunkte, Importe und Fachbegriffe', 'エンドポイント、import、開発用語', '端点、导入与开发术语'],
+  ['Diff overlay', 'Calque des changements', 'Capa de cambios', 'Änderungs-Overlay', '差分オーバーレイ', '差异叠加层'],
+  ['Diff overlay (in Learn and Deep Dive)', 'Calque des changements (en Apprendre et Approfondi)', 'Capa de cambios (en Aprender y A fondo)', 'Änderungs-Overlay (in Lernen und Vertiefung)', '差分オーバーレイ（学習・詳細のみ）', '差异叠加层（仅限学习和深入）'],
+  ['Uses', 'Utilise', 'Usa', 'Verwendet', '利用', '使用'],
+  ['Web requests', 'Requêtes web', 'Peticiones web', 'Web-Anfragen', 'Webリクエスト', 'Web 请求'],
+  ['Background jobs', 'Tâches de fond', 'Tareas en segundo plano', 'Hintergrundjobs', 'バックグラウンド処理', '后台任务'],
+  // panel
+  ['Depends on', 'Dépend de', 'Depende de', 'Hängt ab von', '依存先', '依赖于'],
+  ['Used by', 'Utilisé par', 'Usado por', 'Verwendet von', '利用元', '被使用于'],
+  ['Files', 'Fichiers', 'Archivos', 'Dateien', 'ファイル', '文件'],
+  ['Endpoints', 'Endpoints', 'Endpoints', 'Endpunkte', 'エンドポイント', '端点'],
+  ['Exports', 'Exports', 'Exportaciones', 'Exporte', 'エクスポート', '导出项'],
+  ['Entrypoints', 'Points d’entrée', 'Puntos de entrada', 'Einstiegspunkte', 'エントリポイント', '入口'],
+  ['Repositories', 'Dépôts', 'Repositorios', 'Repositorys', 'リポジトリ', '仓库'],
+  ['files', 'fichiers', 'archivos', 'Dateien', 'ファイル', '文件'],
+  ['lines', 'lignes', 'líneas', 'Zeilen', '行', '行'],
+  ['endpoints', 'endpoints', 'endpoints', 'Endpunkte', 'エンドポイント', '端点'],
+  // health
+  ['What was checked', 'Ce qui a été vérifié', 'Qué se revisó', 'Was geprüft wurde', 'チェック内容', '检查内容'],
+  ['Marked as not a problem', 'Marqués sans problème', 'Marcados como no problema', 'Als unproblematisch markiert', '問題なしとして記録', '已标记为非问题'],
+  ['Mark as not a problem', 'Marquer sans problème', 'Marcar como no problema', 'Als unproblematisch markieren', '問題なしにする', '标记为非问题'],
+  ['Copy prompt', 'Copier le prompt', 'Copiar prompt', 'Prompt kopieren', 'プロンプトをコピー', '复制提示词'],
+  ['Architecture', 'Architecture', 'Arquitectura', 'Architektur', 'アーキテクチャ', '架构'],
+  // export
+  ['Share', 'Partager', 'Compartir', 'Teilen', '共有', '分享'],
+  ['Image', 'Image', 'Imagen', 'Bild', '画像', '图片'],
+  ['Vector', 'Vectoriel', 'Vectorial', 'Vektor', 'ベクター', '矢量'],
+  ['Download', 'Télécharger', 'Descargar', 'Herunterladen', 'ダウンロード', '下载'],
+  ['Copy command', 'Copier la commande', 'Copiar comando', 'Befehl kopieren', 'コマンドをコピー', '复制命令'],
+  ['Flows and the tour', 'Parcours et visite guidée', 'Flujos y recorrido', 'Abläufe und Tour', 'フローとツアー', '流程与导览'],
+  ['Notes pinned to files', 'Notes épinglées aux fichiers', 'Notas fijadas en archivos', 'An Dateien angeheftete Notizen', 'ファイルのメモ', '文件备注'],
+  ['Recent work', 'Travail récent', 'Trabajo reciente', 'Letzte Arbeiten', '最近の作業', '近期工作'],
+  ['Health check', 'Bilan de santé', 'Revisión de salud', 'Zustandsprüfung', 'ヘルスチェック', '健康检查'],
+  ['The guided walkthroughs, including ones you requested.', 'Les visites guidées, y compris celles que vous avez demandées.', 'Los recorridos guiados, incluidos los que pediste.', 'Die geführten Abläufe, auch die von dir angefragten.', 'ガイド付きの解説（リクエスト分を含む）', '导览说明，包括你请求的内容。'],
+  ['The notes shown on file cards.', 'Les notes affichées sur les fiches de fichiers.', 'Las notas que se ven en las tarjetas de archivo.', 'Die Notizen auf den Dateikarten.', 'ファイルカードに表示されるメモ', '文件卡片上显示的备注。'],
+  ['What was just changed, and why.', 'Ce qui vient de changer, et pourquoi.', 'Qué acaba de cambiar y por qué.', 'Was gerade geändert wurde, und warum.', '直近の変更点と理由', '刚刚改了什么，以及原因。'],
+  // lens / explore
+  ['Semantic Radar', 'Radar sémantique', 'Radar semántico', 'Semantischer Radar', 'セマンティックレーダー', '语义雷达'],
+  ['Click the map or drag the viewport to navigate.', 'Cliquez sur la carte ou glissez le cadre pour naviguer.', 'Haz clic en el mapa o arrastra el marco para navegar.', 'Zum Navigieren Karte anklicken oder Ausschnitt ziehen.', 'クリックまたはドラッグで移動', '点击地图或拖动视窗以导航。'],
+  ['Choose a kind to reveal its traffic.', 'Choisissez un type pour voir son trafic.', 'Elige un tipo para ver su tráfico.', 'Wähle eine Art, um ihren Verkehr zu sehen.', '種類を選ぶと通信が表示されます', '选择类型以查看其流量。'],
+  ['Click a start card, then an end card on the map.', 'Cliquez une fiche de départ, puis une fiche d’arrivée.', 'Haz clic en una tarjeta inicial y luego en una final.', 'Erst Startkarte, dann Zielkarte anklicken.', '始点のカード、次に終点のカードをクリック', '先点击起点卡片，再点击终点卡片。'],
+  // tour
+  ['Skip', 'Passer', 'Saltar', 'Überspringen', 'スキップ', '跳过'],
+  ['Next', 'Suivant', 'Siguiente', 'Weiter', '次へ', '下一步'],
+  ['Done', 'Terminé', 'Listo', 'Fertig', '完了', '完成'],
+  ['Close (Esc)', 'Fermer (Échap)', 'Cerrar (Esc)', 'Schließen (Esc)', '閉じる (Esc)', '关闭 (Esc)'],
+  ['Previous (←)', 'Précédent (←)', 'Anterior (←)', 'Zurück (←)', '前へ (←)', '上一步 (←)'],
+  ['Previous step', 'Étape précédente', 'Paso anterior', 'Vorheriger Schritt', '前のステップ', '上一步'],
+  ['Tour progress', 'Progression de la visite', 'Progreso del recorrido', 'Tour-Fortschritt', 'ツアーの進行状況', '导览进度'],
+  ['The codebase', 'Le code', 'El código', 'Die Codebasis', 'コードベース', '代码库'],
+  ['This codebase', 'Ce code', 'Este código', 'Diese Codebasis', 'このコードベース', '此代码库'],
+  ['Where it starts', 'Là où ça commence', 'Dónde empieza', 'Wo es beginnt', '出発点', '从哪里开始'],
+  ['What people use', 'Ce que les gens utilisent', 'Lo que usa la gente', 'Was Menschen nutzen', 'ユーザーが使う部分', '用户使用的部分'],
+  ['Behind the scenes', 'En coulisses', 'Entre bastidores', 'Hinter den Kulissen', '裏側', '幕后'],
+  ['Shared logic', 'Logique partagée', 'Lógica compartida', 'Gemeinsame Logik', '共通ロジック', '共享逻辑'],
+  ['Core logic', 'Logique centrale', 'Lógica central', 'Kernlogik', '中核ロジック', '核心逻辑'],
+  ['Where the data lives', 'Là où vivent les données', 'Dónde viven los datos', 'Wo die Daten liegen', 'データの置き場所', '数据所在'],
+  ['Outside services', 'Services externes', 'Servicios externos', 'Externe Dienste', '外部サービス', '外部服务'],
+  ['{n} outside services', '{n} services externes', '{n} servicios externos', '{n} externe Dienste', '外部サービス {n} 件', '{n} 个外部服务'],
+  ['It relies on {list}.', 'S’appuie sur {list}.', 'Se apoya en {list}.', 'Stützt sich auf {list}.', '{list} に依存しています。', '它依赖 {list}。'],
+  ['It also relies on {list}.', 'L’app s’appuie aussi sur {list}.', 'También se apoya en {list}.', 'Außerdem stützt es sich auf {list}.', '{list} にも依存しています。', '它还依赖 {list}。'],
+  ['At the same stage: {list}.', 'Au même stade : {list}.', 'En la misma etapa: {list}.', 'Auf derselben Stufe: {list}.', '同じ段階: {list}。', '同一阶段：{list}。'],
+  ['{list} and {n} more', '{list} et {n} autres', '{list} y {n} más', '{list} und {n} weitere', '{list} ほか {n} 件', '{list} 等另外 {n} 项'],
+  // concept callouts
+  ['Concepts here', 'Concepts ici', 'Conceptos aquí', 'Konzepte hier', 'ここで使われる概念', '此处的概念'],
+  ['Middleware', 'Middleware', 'Middleware', 'Middleware', 'ミドルウェア', '中间件'],
+  ['Code that runs on a request before (or after) the part that answers it. Good for logging, sign-in checks and headers, and the order it is added in matters.', 'Du code qui s’exécute sur une requête avant (ou après) la partie qui y répond. Utile pour les journaux, les contrôles de connexion et les en-têtes ; l’ordre d’ajout compte.', 'Código que se ejecuta en una petición antes (o después) de la parte que la responde. Sirve para registros, comprobar la sesión y cabeceras; el orden importa.', 'Code, der bei einer Anfrage vor (oder nach) dem antwortenden Teil läuft. Gut für Logs, Anmeldeprüfungen und Header; die Reihenfolge zählt.', 'リクエストに応答する処理の前後に動くコード。ログ、ログイン確認、ヘッダー設定などに使われ、追加する順序が重要です。', '在处理请求的代码之前（或之后）运行的代码。适合日志、登录检查和响应头，添加顺序很重要。'],
+  ['Webhook', 'Webhook', 'Webhook', 'Webhook', 'Webhook', 'Webhook'],
+  ['An address another service calls when something happens on its side. Check its signature before trusting it, and expect the same event more than once.', 'Une adresse qu’un autre service appelle quand il se passe quelque chose chez lui. Vérifiez sa signature avant de lui faire confiance, et attendez-vous à recevoir le même événement plusieurs fois.', 'Una dirección a la que otro servicio llama cuando ocurre algo en su lado. Verifica su firma antes de fiarte y espera recibir el mismo evento más de una vez.', 'Eine Adresse, die ein anderer Dienst aufruft, wenn bei ihm etwas passiert. Signatur prüfen, bevor man ihr traut, und damit rechnen, dass dasselbe Ereignis mehrfach kommt.', '他のサービスが何かあったときに呼び出すアドレス。信用する前に署名を検証し、同じイベントが複数回届く前提にします。', '其他服务在发生事件时调用的地址。信任前先校验签名，并预期同一事件可能送达多次。'],
+  ['Scheduled job', 'Tâche planifiée', 'Tarea programada', 'Geplanter Job', '定期ジョブ', '定时任务'],
+  ['Code that runs on a timer with nobody clicking anything. Make it safe to run twice, and decide what happens if the last run is still going.', 'Du code qui s’exécute à heure fixe, sans que personne ne clique. Il doit pouvoir tourner deux fois sans dégât ; décidez quoi faire si l’exécution précédente n’est pas finie.', 'Código que se ejecuta con un temporizador, sin que nadie haga clic. Debe poder ejecutarse dos veces sin daño, y hay que decidir qué pasa si la anterior sigue en marcha.', 'Code, der zeitgesteuert läuft, ohne dass jemand klickt. Er muss zweimal laufen dürfen, und es braucht eine Antwort, falls der letzte Lauf noch nicht fertig ist.', '誰も操作しなくてもタイマーで動くコード。2回動いても安全にし、前回の実行が終わっていない場合の扱いを決めておきます。', '无需点击、按时间自动运行的代码。要保证重复运行也安全，并想好上一次还没跑完时怎么办。'],
+  ['Sign-in check', 'Contrôle de connexion', 'Comprobación de sesión', 'Anmeldeprüfung', 'ログイン確認', '登录检查'],
+  ['A check of who is asking before the code goes on. Being signed in is not the same as being allowed to see this particular record.', 'Une vérification de qui fait la demande avant de continuer. Être connecté ne veut pas dire avoir le droit de voir cet enregistrement précis.', 'Una comprobación de quién pregunta antes de seguir. Tener sesión iniciada no es lo mismo que poder ver este registro en concreto.', 'Eine Prüfung, wer fragt, bevor der Code weitermacht. Angemeldet zu sein heißt nicht, genau diesen Datensatz sehen zu dürfen.', '処理を進める前に誰からの要求かを確認します。ログインしていることと、そのデータを見てよいことは別です。', '在继续执行前确认请求者是谁。已登录并不等于有权查看这条记录。'],
+  ['Row-level security', 'Sécurité par ligne', 'Seguridad a nivel de fila', 'Zeilenbasierte Sicherheit', '行レベルセキュリティ', '行级安全'],
+  ['Rules in the database itself about which rows each person can read or change, so they hold even if the app code forgets to check.', 'Des règles dans la base elle-même sur les lignes que chacun peut lire ou modifier : elles tiennent même si le code de l’app oublie de vérifier.', 'Reglas en la propia base de datos sobre qué filas puede leer o cambiar cada persona, de modo que valen aunque el código olvide comprobarlo.', 'Regeln in der Datenbank selbst, welche Zeilen wer lesen oder ändern darf. Sie gelten auch, wenn der App-Code die Prüfung vergisst.', '誰がどの行を読めるか・変更できるかをデータベース自体で定めるルール。アプリ側が確認を忘れても効きます。', '由数据库本身规定每个人能读或改哪些行，即使应用代码忘了检查也依然生效。'],
+  ['Optimistic update', 'Mise à jour optimiste', 'Actualización optimista', 'Optimistisches Update', '楽観的更新', '乐观更新'],
+  ['The screen shows the result before the server has confirmed it, so the app feels instant. It needs a way back if the request fails.', 'L’écran affiche le résultat avant confirmation du serveur, pour que l’app paraisse instantanée. Il faut pouvoir revenir en arrière si la requête échoue.', 'La pantalla muestra el resultado antes de que el servidor lo confirme, para que la app parezca instantánea. Hace falta poder deshacer si la petición falla.', 'Die Oberfläche zeigt das Ergebnis, bevor der Server es bestätigt hat, damit die App sofort wirkt. Schlägt die Anfrage fehl, braucht es einen Weg zurück.', 'サーバーの確認前に結果を表示して、即座に動くように見せます。失敗時に元へ戻す手段が必要です。', '在服务器确认之前先显示结果，让应用感觉即时响应。请求失败时需要能回退。'],
+  ['Caching', 'Mise en cache', 'Caché', 'Caching', 'キャッシュ', '缓存'],
+  ['Keeping an answer around so it does not have to be worked out again. The hard part is knowing when it has gone stale.', 'Garder une réponse sous la main pour ne pas la recalculer. Le difficile est de savoir quand elle est périmée.', 'Guardar una respuesta para no tener que calcularla otra vez. Lo difícil es saber cuándo se ha quedado vieja.', 'Eine Antwort aufheben, damit sie nicht neu berechnet werden muss. Schwierig ist zu wissen, wann sie veraltet ist.', '再計算しないよう結果を保持しておくこと。難しいのは、いつ古くなったかを判断することです。', '把结果留存起来，避免重新计算。难点在于判断它何时过期。'],
+  ['Retries', 'Nouvelles tentatives', 'Reintentos', 'Wiederholungen', 'リトライ', '重试'],
+  ['Trying again when something fails for a moment. It needs a limit and a growing wait, and the action must be safe to repeat.', 'Réessayer quand quelque chose échoue un instant. Il faut une limite, une attente croissante, et une action qu’on peut répéter sans risque.', 'Volver a intentar cuando algo falla un momento. Necesita un límite, una espera creciente y que la acción se pueda repetir sin daño.', 'Erneut versuchen, wenn etwas kurz fehlschlägt. Es braucht ein Limit, wachsende Wartezeiten und eine Aktion, die man gefahrlos wiederholen kann.', '一時的な失敗時にやり直すこと。回数の上限と徐々に長くなる待ち時間、そして繰り返しても安全な処理が必要です。', '短暂失败时再试一次。需要次数上限和逐渐变长的等待，并且操作必须可以安全重复。'],
+];
+
+export const LABELS = Object.fromEntries(COLUMNS.map((lang, i) => [lang, Object.fromEntries(TABLE.map((row) => [row[0], row[i + 1]]))]));
+export const KEYS = TABLE.map((row) => row[0]);
+
+const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+
+/** `t(english, vars)`: the label in that language, or the English itself. */
+export function translator(lang) {
+  const dict = own(LABELS, lang) ? LABELS[lang] : null;
+  return (english, vars = {}) => (own(dict, english) && dict[english] ? dict[english] : english)
+    .replace(/\{(\w+)\}/g, (m, k) => (own(vars, k) ? String(vars[k]) : m));
+}
+
+/** "fr", "FR", "fr-CA" and "fr_FR" are all French. null when it isn't one of ours. */
+export function normalizeLanguage(value) {
+  if (typeof value !== 'string') return null;
+  const code = value.trim().toLowerCase().split(/[-_]/)[0];
+  return own(LANGUAGES, code) ? code : null;
+}
+
+/**
+ * The flag wins, then config.json, then English. Writes nothing: `save()` persists a flag, once the caller
+ * knows the build is going ahead.
+ */
+export function resolveLanguage(flag, mapFolder) {
+  const file = path.join(mapFolder, 'config.json');
+  let config = {};
+  try {
+    const read = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (read && typeof read === 'object' && !Array.isArray(read)) config = read;
+  } catch {}
+  if (flag !== undefined) {
+    const lang = normalizeLanguage(flag);
+    if (!lang) return { lang: 'en', error: `--language ${typeof flag === 'string' ? JSON.stringify(flag) : ''} is not a language this map speaks; use one of ${Object.keys(LANGUAGES).join(', ')}`, save: () => null };
+    return { lang, save: () => {
+      if (config.language === lang) return null;
+      fs.mkdirSync(mapFolder, { recursive: true });
+      fs.writeFileSync(file, JSON.stringify({ ...config, language: lang }, null, 2) + '\n');
+      return file;
+    } };
+  }
+  return { lang: normalizeLanguage(config.language) || 'en', save: () => null };
+}
+
+/** What an agent writing text for the map is told. Empty for English. */
+export function writingInstruction(lang) {
+  if (lang === 'en' || !own(LANGUAGES, lang)) return '';
+  return `Write every name, label, summary, description, tour stop, flow and domain you produce in ${LANGUAGES[lang]}. Keep file paths, code identifiers, ids and URLs exactly as they are. Leave names and text that are already written, by a person or an earlier run, as they are: never translate or replace them unless asked.`;
+}
