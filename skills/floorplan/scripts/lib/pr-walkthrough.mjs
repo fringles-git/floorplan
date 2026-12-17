@@ -11,7 +11,8 @@ import { compareGraphs, renderSvg, renderMarkdown, isQuietPath } from './walkthr
 
 export async function runPrWalkthrough(args) {
 const root = path.resolve(args._[0] || '.');
-const outDir = mapDir(root);
+const outDir = path.resolve(args.out || mapDir(root));
+const outRel = path.relative(root, outDir).replace(/\\/g, '/');
 const fail = async (message) => {
   if (args.json) await printJson({ ok: false, errors: [message] }, 1);
   console.error(`✗ ${message}`);
@@ -21,10 +22,10 @@ const fail = async (message) => {
 let arch, range, changes;
 const language = resolveLanguage(args.language, outDir);
 if (language.error) await fail(language.error);
-try { arch = readJsonFile(path.join(outDir, 'architecture.json')); } catch { await fail('there is no floorplan/architecture.json here yet: make the map first'); }
+try { arch = readJsonFile(path.join(outDir, 'architecture.json')); } catch { await fail(`there is no ${outRel}/architecture.json here yet: make the map first`); }
 try {
   range = resolveRange(root, args.base === undefined ? null : args.base);
-  changes = changedBetween(root, range.base, range.head).filter((c) => !/^floorplan\//.test(c.path));
+  changes = changedBetween(root, range.base, range.head).filter((c) => !/^floorplan\//.test(c.path) && !(outRel && c.path.startsWith(outRel + '/')));
 } catch (e) { await fail(e.message); }
 const t = translator(language.lang);
 

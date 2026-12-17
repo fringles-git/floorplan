@@ -234,7 +234,9 @@ export function indexTree(cwd, sha, dest) {
   fs.writeFileSync(path.join(dest, '.git', 'objects', 'info', 'alternates'), objects.replace(/\\/g, '/') + '\n');
   const tree = prefix ? `${sha}:${prefix.replace(/\/$/, '')}` : sha;
   // a mapped folder that this branch introduces does not exist in the base commit
-  gitBytes(dest, ['read-tree', tryText(cwd, ['rev-parse', '--verify', '--quiet', `${tree}^{tree}`]) ? tree : '--empty']);
+  const object = tryText(cwd, ['rev-parse', '--verify', '--quiet', tree]);
+  const present = object && ['tree', 'commit'].includes(tryText(cwd, ['cat-file', '-t', object]));
+  gitBytes(dest, ['read-tree', present ? tree : '--empty']);
 }
 
 /** The map of a written-out tree, made with the same scan and build as any other. */

@@ -239,11 +239,11 @@ const JS = `
 `;
 
 /** The whole page, as text. `root` is where the map's repositories are, for the source excerpts. */
-export function renderExplainer(graph, root, lang) {
+export function renderExplainer(graph, root, lang, outDir = mapDir(root)) {
   const t = translator(lang);
   const look = partLookup(graph);
   let scanFiles = [];
-  try { scanFiles = readJsonFile(path.join(mapDir(root), '.cache', 'scan.json')).files || []; } catch {}
+  try { scanFiles = readJsonFile(path.join(outDir, '.cache', 'scan.json')).files || []; } catch {}
   const cache = { heads: new Map(), files: new Map(), scan: new Map(scanFiles.map((f) => [f.path, f])) };
   const nameOf = (ref) => {
     if (ref === 'root') return graph.project?.name || '';
@@ -298,7 +298,7 @@ ${body}
 
 export async function runExplainer(args) {
   const root = path.resolve(args._[0] || '.');
-  const outDir = mapDir(root);
+  const outDir = path.resolve(args.out || mapDir(root));
   const fail = async (message) => {
     if (args.json) await printJson({ ok: false, errors: [message] }, 1);
     console.error(`✗ ${message}`);
@@ -307,8 +307,8 @@ export async function runExplainer(args) {
   const language = resolveLanguage(args.language, outDir);
   if (language.error) await fail(language.error);
   let graph;
-  try { graph = readJsonFile(path.join(outDir, 'graph.json')); } catch { await fail('there is no floorplan/graph.json here yet: make the map first'); }
-  const html = renderExplainer(graph, root, args.language === undefined && !fs.existsSync(path.join(outDir, 'config.json')) && graph.meta?.language ? graph.meta.language : language.lang);
+  try { graph = readJsonFile(path.join(outDir, 'graph.json')); } catch { await fail(`there is no ${path.relative(root, path.join(outDir, 'graph.json')).replace(/\\/g, '/')} here yet: make the map first`); }
+  const html = renderExplainer(graph, root, args.language === undefined && !fs.existsSync(path.join(outDir, 'config.json')) && graph.meta?.language ? graph.meta.language : language.lang, outDir);
   keepOutOfGit(outDir);
   language.save();
   const file = path.join(outDir, 'explainer.html');

@@ -170,3 +170,31 @@ test('a mapped subfolder that the branch introduces gets a walkthrough', () => {
     assert.match(fs.readFileSync(path.join(root, 'app', 'floorplan', 'pr-walkthrough.md'), 'utf8'), /\*\*Added\*\* `Server`/);
   } finally { cleanup(root); }
 });
+
+test('--out picks the map and where the walkthrough goes', () => {
+  repo((root) => { write(root, 'api/extra.js', 'export const extra = 1;\n'); commit(root, 'api/extra.js'); }, (root) => {
+    fs.renameSync(path.join(root, 'floorplan'), path.join(root, 'other-map'));
+    const json = JSON.parse(run('build.mjs', root, '--pr-walkthrough', '--out', path.join(root, 'other-map'), '--json'));
+    assert.equal(json.diagram, true);
+    assert.ok(json.wrote.every((f) => f.startsWith('other-map/')), String(json.wrote));
+    assert.ok(!fs.existsSync(path.join(root, 'floorplan')));
+  });
+});
+
+test('a mapped subfolder is indexed from its own tree, so a tracked file its .gitignore matches is compared', () => {
+  const root = makeProject({ 'app/.gitignore': 'forced.js\n', 'app/api/forced.js': 'export const a = 1;\n' });
+  try {
+    git(root, 'init', '-q', '-b', 'main');
+    git(root, 'add', 'app/.gitignore');
+    git(root, 'add', '-f', 'app/api/forced.js');
+    git(root, 'commit', '-qm', 'base');
+    git(root, 'checkout', '-qb', 'feature');
+    write(root, 'app/api/forced.js', 'export const a = 2;\n');
+    git(root, 'add', '-f', 'app/api/forced.js');
+    git(root, 'commit', '-qm', 'change');
+    write(root, 'app/floorplan/architecture.json', JSON.stringify({ project: { name: 'App' }, nodes: [node('api', 'Server', 'service')] }));
+    const json = JSON.parse(run('build.mjs', path.join(root, 'app'), '--pr-walkthrough', '--json'));
+    assert.equal(json.diagram, true);
+    assert.match(fs.readFileSync(path.join(root, 'app', 'floorplan', 'pr-walkthrough.md'), 'utf8'), /\*\*Modified\*\* `Server`/);
+  } finally { cleanup(root); }
+});

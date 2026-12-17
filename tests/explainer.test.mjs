@@ -190,3 +190,13 @@ test('a settings file is never excerpted, even when the map includes it', () => 
     assert.doesNotMatch(html, /hunter2unquoted|class="source"/);
   } finally { cleanup(root); }
 });
+
+test('--out picks the map that is explained, and where the page goes', () => {
+  withMap(arch, (root) => {
+    fs.renameSync(path.join(root, 'floorplan'), path.join(root, 'other-map'));
+    const json = JSON.parse(run('build.mjs', root, '--explainer', '--out', path.join(root, 'other-map'), '--json'));
+    assert.deepEqual(json.wrote, ['other-map/explainer.html']);
+    assert.match(fs.readFileSync(path.join(root, 'other-map', 'explainer.html'), 'utf8'), /class="source"/);
+    assert.ok(!fs.existsSync(path.join(root, 'floorplan')));
+  });
+});
