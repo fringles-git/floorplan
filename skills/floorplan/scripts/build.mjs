@@ -20,6 +20,8 @@ import { writeClaudeMd } from './lib/claudemd.mjs';
 import { detectAgent } from './lib/agent.mjs';
 import { buildDiffOverlay, collectChangedFiles, summarizeDiffOverlay } from './lib/diff.mjs';
 import { analyzeArchitecture } from './lib/architecture.mjs';
+import { buildAutoTour } from './lib/tour.mjs';
+import { CONCEPT_IDS } from './lib/concepts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILL_DIR = path.resolve(HERE, '..');
@@ -602,6 +604,15 @@ if (args.check) {
 }
 
 // ---------- write graph.json + index.html ----------
+// patterns for Learn's callouts, as [id, line]: from the file's own lines, plus schedules the scan already knows
+function conceptsOf(f) {
+  if (scan.blueprint) return {};
+  const found = new Map();
+  for (const x of Array.isArray(f.concepts) ? f.concepts : []) if (CONCEPT_IDS.includes(x?.c) && Number.isInteger(x.l)) found.set(x.c, x.l);
+  const timed = (f.triggers || []).find((t) => /schedul|cron/i.test(String(t.on)));
+  if (timed && !found.has('scheduled') && Number.isInteger(timed.line)) found.set('scheduled', timed.line);
+  return found.size ? { cc: [...found] } : {};
+}
 const graph = {
   schema: 'floorplan/graph@1',
   meta: {
@@ -628,6 +639,7 @@ const graph = {
       name: d?.name || f.name || fallbackFileName(f.path), d: d?.d || f.desc || f.doc || '', ...(d?.d || f.desc ? {} : { auto: true }),
       ...(f.doc ? { doc: f.doc } : {}),
       ...(f.tooLarge ? { tooLarge: true } : {}),
+      ...conceptsOf(f),
       ...(d?.review ? { review: d.review } : {}),
       ...(f.h ? { h: f.h, sig: f.sig } : {}),
       ...(f.symbols ? { s: f.symbols.map((s) => [s.name, s.kind, s.line, s.default ? 1 : 0, s.doc || '']) } : {}),
@@ -643,6 +655,11 @@ const graph = {
   tour: outTour,
   ...(outRecent?.items.length ? { recent: outRecent } : {}),
 };
+// no tour written for this map: one is worked out from how its parts depend on each other (never saved to architecture.json)
+if (outTour.length < 2) {
+  const autoTour = buildAutoTour(graph);
+  if (autoTour.length >= 2) graph.autoTour = autoTour;
+}
 // extension hooks, computed from the finished graph plus the raw scan
 // a blueprint has no code to check, so its Health is a design review of the plan (computed after screens)
 if (!scan.blueprint) try { graph.health = buildHealth({ graph, scan, arch, root }); } catch (e) { warn(`health check failed: ${e.message}`); graph.health = { issues: [] }; }

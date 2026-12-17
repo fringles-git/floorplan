@@ -2,7 +2,7 @@ import { compileGlob } from './common.mjs';
 
 const DEFAULT_HOTSPOT_THRESHOLDS = Object.freeze({ fanIn: 5, fanOut: 5 });
 
-function stronglyConnectedComponents(vertices, edges) {
+export function stronglyConnectedComponents(vertices, edges) {
   const adjacency = new Map(vertices.map((id) => [id, new Set()]));
   for (const edge of edges) if (adjacency.has(edge.from) && adjacency.has(edge.to)) adjacency.get(edge.from).add(edge.to);
   for (const [id, next] of adjacency) adjacency.set(id, [...next].sort());

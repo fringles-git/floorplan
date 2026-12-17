@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { discover, listGitFiles, explainGitError, gitInfo, classify, themeRoots, toPosix, parseArgs, fmtNum, HARD_IGNORE_DIRS, MAP_DIR, LEGACY_MAP_DIR, isMapDir, mapDir, keepOutOfGit, unattendedMode, printJson, skippedConfigs, MAX_CONFIG_BYTES, readJsonFile, notMapped } from './lib/common.mjs';
 import { extract, callableCallsVia, phpPages } from './lib/extract.mjs';
+import { findConcepts } from './lib/concepts.mjs';
 import { findIssues } from './lib/health.mjs';
 import { findScreens } from './lib/screens.mjs';
 import { createResolver, applyGlobalUsings } from './lib/resolve.mjs';
@@ -97,6 +98,8 @@ for (const { path: p, repo } of fileList) {
       // h: exact content. sig: the parts a description depends on (exports, routes, docstring),
       // so edits inside function bodies don't mark a file's description as stale.
       f.h = hash(src);
+      const concepts = findConcepts(src, p);
+      if (concepts.length) f.concepts = concepts;
       f.sig = hash(JSON.stringify([(f.symbols || []).map((s) => s.name).sort(), (f.routes || []).map((r) => `${r.method} ${r.path}`).sort(), f.doc || '']));
     }
     // extension hooks: per-file health findings (lib/health.mjs) and app screens (lib/screens.mjs)
@@ -220,6 +223,7 @@ const scan = {
     ...(f.issues ? { issues: f.issues } : {}),
     ...(f.screens ? { screens: f.screens } : {}),
     ...(f.triggers ? { triggers: f.triggers } : {}),
+    ...(f.concepts ? { concepts: f.concepts } : {}),
   })),
   edges: [...edgeMap.values()].map(({ from, to, names, count, dynamic, line, lines }) => ({
     from, to, ...(names.length ? { names } : {}),

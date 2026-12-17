@@ -75,7 +75,7 @@ A map is only useful if it's true. Describe what the code does now, not what its
 
 The default audience is `"everyone"`. Write as if explaining the app to its owner over coffee: they know the business inside out, but not the code.
 
-**You don't need to carry the technical identity.** The real path is printed under every card, and endpoint cards show the method and URL (`POST /api/orders/<id>/ship`). "Show technical detail" in the viewer reveals exports, line counts and developer terms. So the description is free to say only what the thing is *for*.
+**You don't need to carry the technical identity.** The real path is printed under every card, and endpoint cards show the method and URL (`POST /api/orders/<id>/ship`). The Deep Dive view (Filters → View as) reveals exports, line counts and developer terms. So the description is free to say only what the thing is *for*.
 
 ### Rules
 
