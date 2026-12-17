@@ -69,29 +69,31 @@ export function parseNote(text) {
   const para = [], defs = new Map(), uses = [];
   body.split('\n').forEach((raw, i) => {
     const line = skip + i + 1;
-    const f = /^\s{0,3}(`{3,}|~{3,})/.exec(raw);
+    const shown = uncomment(raw);
+    const f = /^\s{0,3}(`{3,}|~{3,})/.exec(shown);
     if (f) { fence = fence ? (f[1][0] === fence[0] && f[1].length >= fence.length ? null : fence) : f[1]; return; }
     if (fence) return;
     // a line indented four spaces or a tab, after a blank line and outside a list, is code
-    const blank = !raw.trim(), indented = /^( {4}|\t)/.test(raw);
-    if (!blank && !indented && !inComment) { inList = /^\s{0,3}([-*+]|\d+[.)])\s/.test(raw); inCode = false; }
-    const code = indented && !inComment && !inList && (afterBlank || inCode);
+    const blank = !shown.trim(), indented = /^( {4}|\t)/.test(shown);
+    if (!blank && !indented) { inList = /^\s{0,3}([-*+]|\d+[.)])\s/.test(shown); inCode = false; }
+    const code = indented && !inList && (afterBlank || inCode);
     if (code) inCode = true;
     if (blank) afterBlank = true; else afterBlank = false;
     if (code) return;
     // code spans are not links
-    const text = uncomment(raw).replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (c) => ' '.repeat(c.length));
-    const h = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(text);
+    const text = shown.replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (c) => ' '.repeat(c.length));
+    // a heading or a summary keeps the words in its code spans: `useAuth` is its name
+    const h = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(shown);
     if (h) out.headings.push({ level: h[1].length, text: h[2].trim(), line });
-    else if (text.trim() && !out.summary && !/^\s*([>|]|[-*+]\s|\d+\.\s|<)/.test(text)) para.push(text.trim());
-    else if (!text.trim() && para.length && !out.summary) out.summary = para.join(' ');
+    else if (shown.trim() && !out.summary && !/^\s*([>|]|[-*+]\s|\d+\.\s|<)/.test(shown)) para.push(shown.trim());
+    else if (!shown.trim() && para.length && !out.summary) out.summary = para.join(' ');
     for (const w of text.matchAll(/!?\[\[([^\]\n|#]*)(?:#([^\]\n|]*))?(?:\|([^\]\n]*))?\]\]/g)) {
       if (out.wikilinks.length < MAX_LINKS_PER_NOTE) out.wikilinks.push({ target: w[1].trim(), heading: (w[2] || '').trim(), alias: (w[3] || '').trim(), line });
     }
     const def = /^\s{0,3}\[([^\]\n]+)\]:\s*(?:<([^>\n]*)>|(\S+))/.exec(text);
     if (def) defs.set(norm(def[1]), def[2] ?? def[3]);
     else for (const r of text.matchAll(/(?<![!\\])\[([^\]\n]+)\](?:\[([^\]\n]*)\])?(?![(:])/g)) uses.push({ text: r[1].trim(), label: r[2] || r[1], line });
-    for (const l of text.matchAll(/(?<!!)\[([^\]\n]*)\]\(\s*(?:<([^>\n]*)>|((?:[^()\s]|\([^()\s]*\))+))(?:\s+["'][^)]*["'])?\s*\)/g)) {
+    for (const l of text.matchAll(/(?<![!\\])\[([^\]\n]*)\]\(\s*(?:<([^>\n]*)>|((?:[^()\s]|\([^()\s]*\))+))(?:\s+["'][^)]*["'])?\s*\)/g)) {
       if (out.links.length < MAX_LINKS_PER_NOTE) out.links.push({ text: l[1].trim(), href: l[2] ?? l[3], line });
     }
   });
@@ -289,7 +291,7 @@ export function knowledgeToScan(kb, dir) {
     externals: [], extEdges: [], routes: [], http: [], hosts: [], nodeLinks: [],
   };
   const sizes = new Map();
-  for (const g of group.values()) sizes.set(g, [...group].filter(([, x]) => x === g).map(([p]) => p));
+  for (const [p, g] of group) { if (!sizes.has(g)) sizes.set(g, []); sizes.get(g).push(p); }
   const nodes = [...ids].map(([g, id]) => {
     const members = sizes.get(g);
     const top = members.map((p) => kb.pages.find((q) => q.path === p)).sort((a, b) => (kb.inbound.get(b.path) || 0) - (kb.inbound.get(a.path) || 0) || (a.path < b.path ? -1 : 1));

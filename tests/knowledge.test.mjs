@@ -259,3 +259,11 @@ test('indented code is not part of the note, and quoted commas stay in a frontma
   assert.deepEqual(n.links, []);
   assert.deepEqual(parseFrontmatter('---\naliases: ["Doe, Jane", plain]\ntags: "a, b"\ncategory: x, y\nother: "Doe, Jane"\n---\n').data, { aliases: ['Doe, Jane', 'plain'], tags: 'a, b', category: ['x', 'y'], other: 'Doe, Jane' });
 });
+
+test('comments, escapes and code spans: what stays and what goes', async () => {
+  const { parseNote } = await lib('knowledge.mjs');
+  const n = parseNote('<!--\n```md\nhidden\n-->\nRead [[B]]. \\[Old](Old.md) [Real](Real.md)\n# `useAuth`\n## Configuring `useAuth`\nand `[[no]]`\n');
+  assert.deepEqual(n.wikilinks.map((w) => w.target), ['B']);
+  assert.deepEqual(n.links.map((l) => l.href), ['Real.md']);
+  assert.deepEqual(n.headings.map((h) => h.text), ['`useAuth`', 'Configuring `useAuth`']);
+});
