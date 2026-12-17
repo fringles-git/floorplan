@@ -235,3 +235,19 @@ test('a vault full of the same missing links resolves in time', async () => {
     assert.ok(Date.now() - started < 4000, `took ${Date.now() - started} ms`);
   });
 });
+
+test('links inside an HTML comment are not links, and Health stays quick with many broken ones', async () => {
+  const { parseNote, buildKnowledgeHealth } = await lib('knowledge.mjs');
+  const n = parseNote('before [[A]] <!-- one [[Gone]] --> [[B]]\n<!--\n[[Deleted]] [Old](Old.md)\n-->\n[[C]] <!-- x --> [[D]]\n# After\n');
+  assert.deepEqual(n.wikilinks.map((w) => [w.target, w.line]), [['A', 1], ['B', 1], ['C', 5], ['D', 5]]);
+  assert.deepEqual(n.links, []);
+  assert.deepEqual(n.headings, [{ level: 1, text: 'After', line: 6 }]);
+  const pages = 3000, per = 100;
+  const broken = [];
+  for (let i = 0; i < pages; i++) for (let j = 0; j < per; j++) broken.push({ page: `p${i}.md`, line: j + 1, link: `[[g${j}]]` });
+  const graph = { files: Array.from({ length: pages }, (_, i) => ({ p: `p${i}.md` })) };
+  const started = Date.now();
+  const health = buildKnowledgeHealth({ graph, kb: { broken, orphans: [] } });
+  assert.equal(health.issues[0].items.length, 24);
+  assert.ok(Date.now() - started < 2000, `took ${Date.now() - started} ms`);
+});

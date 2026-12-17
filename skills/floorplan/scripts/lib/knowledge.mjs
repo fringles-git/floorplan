@@ -44,7 +44,16 @@ export function parseNote(text) {
   const src = String(text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const { data, body, lines: skip } = parseFrontmatter(src);
   const out = { frontmatter: data, headings: [], wikilinks: [], links: [], summary: '' };
-  let fence = null;
+  let fence = null, inComment = false;
+  // <!-- hidden text --> is not part of the note, however many lines it runs; its length is kept so columns and lines hold
+  const uncomment = (s) => {
+    let rest = s, kept = '';
+    while (rest) {
+      if (inComment) { const e = rest.indexOf('-->'); if (e < 0) { kept += ' '.repeat(rest.length); rest = ''; } else { inComment = false; kept += ' '.repeat(e + 3); rest = rest.slice(e + 3); } }
+      else { const b = rest.indexOf('<!--'); if (b < 0) { kept += rest; rest = ''; } else { kept += rest.slice(0, b) + '    '; inComment = true; rest = rest.slice(b + 4); } }
+    }
+    return kept;
+  };
   const para = [], defs = new Map(), uses = [];
   body.split('\n').forEach((raw, i) => {
     const line = skip + i + 1;
@@ -52,7 +61,7 @@ export function parseNote(text) {
     if (f) { fence = fence ? (f[1][0] === fence[0] && f[1].length >= fence.length ? null : fence) : f[1]; return; }
     if (fence) return;
     // code spans are not links
-    const text = raw.replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (c) => ' '.repeat(c.length));
+    const text = uncomment(raw).replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (c) => ' '.repeat(c.length));
     const h = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(text);
     if (h) out.headings.push({ level: h[1].length, text: h[2].trim(), line });
     else if (text.trim() && !out.summary && !/^\s*([>|]|[-*+]\s|\d+\.\s|<)/.test(text)) para.push(text.trim());
@@ -287,7 +296,9 @@ export function buildKnowledgeHealth({ graph, kb }) {
   if (kb.broken.length) {
     const pages = [...new Set(kb.broken.map((b) => b.page))].filter((p) => fileIds.has(p));
     const notes = {};
-    for (const p of pages) { const mine = kb.broken.filter((b) => b.page === p); notes['f:' + p] = `${mine.slice(0, 3).map((b) => `${b.link} (line ${b.line})`).join(', ')}${mine.length > 3 ? ` and ${mine.length - 3} more` : ''}`; }
+    const byPage = new Map();
+    for (const b of kb.broken) { if (!byPage.has(b.page)) byPage.set(b.page, []); byPage.get(b.page).push(b); }
+    for (const p of pages) { const mine = byPage.get(p); notes['f:' + p] = `${mine.slice(0, 3).map((b) => `${b.link} (line ${b.line})`).join(', ')}${mine.length > 3 ? ` and ${mine.length - 3} more` : ''}`; }
     issues.push({
       id: 'knowledge-broken-links', kind: 'broken-link', severity: 'medium',
       title: kb.broken.length === 1 ? 'One link goes to a note that does not exist' : `${kb.broken.length} links go to notes that do not exist`,
