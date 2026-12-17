@@ -135,3 +135,43 @@ test('the page is written into floorplan/ and reported', () => {
     assert.equal(git(root, 'status', '--porcelain'), '');
   });
 });
+
+test('excerpts stay on the commit the map was scanned at, after newer commits', () => {
+  withMap(arch, (root) => {
+    const sha = git(root, 'rev-parse', 'HEAD').trim();
+    fs.writeFileSync(path.join(root, 'db', 'rows.js'), 'export const unrelated = () => "later";\n');
+    git(root, 'commit', '-qam', 'later');
+    const html = explain(root);
+    assert.ok(html.includes(`db/rows.js@${sha.slice(0, 7)}:L1`));
+    assert.doesNotMatch(html, /unrelated/);
+  });
+});
+
+test('a step on a symbol is excerpted from the symbol’s own line', () => {
+  withMap(arch, (root) => {
+    const file = path.join(root, 'floorplan', 'graph.json');
+    const g = JSON.parse(fs.readFileSync(file, 'utf8'));
+    g.files.find((f) => f.p === 'api/routes.js').s = [['handler', 'function', 6, 0, '']];
+    delete g.domains;
+    g.flows = [{ id: 'x', title: 'A symbol', steps: [{ ref: 's:api/routes.js#0' }] }];
+    fs.writeFileSync(file, JSON.stringify(g));
+    assert.match(explain(root), /api\/routes\.js@[0-9a-f]{7}:L6/);
+  });
+});
+
+test('a language chosen for the Explainer holds for the next one, whatever the map was built in', () => {
+  withMap(arch, (root) => {
+    run('build.mjs', root, '--no-claude-md', '--language', 'fr');
+    assert.match(explain(root, '--language', 'de'), /<html lang="de"/);
+    assert.match(explain(root), /<html lang="de"/);
+  });
+});
+
+test('--unattended applies to the Explainer: an old show-code/ map is not moved', () => {
+  withMap(arch, (root) => {
+    fs.renameSync(path.join(root, 'floorplan'), path.join(root, 'show-code'));
+    try { run('build.mjs', root, '--explainer', '--unattended', '--json'); } catch {}
+    assert.ok(fs.existsSync(path.join(root, 'show-code', 'architecture.json')));
+    assert.ok(!fs.existsSync(path.join(root, 'floorplan', 'architecture.json')));
+  });
+});

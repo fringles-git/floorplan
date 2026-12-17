@@ -31,7 +31,8 @@ function topParts(graph) {
 /** What changed between two graphs of the same map, given git's [{ status, path }]. */
 export function compareGraphs(before, after, changes) {
   const a = topParts(before), b = topParts(after);
-  const owned = (side) => new Set([...side.owner.values()].filter(Boolean));
+  // a part is there if it holds files or, like an outside service, if something connects to it
+  const owned = (side) => new Set([...side.owner.values(), ...[...side.edges.values()].flatMap((e) => [e.from, e.to])].filter(Boolean));
   const had = owned(a), has = owned(b);
   const touched = new Set(changes.map((c) => (c.status === 'D' ? a : b).owner.get(c.path)).filter(Boolean));
   const meta = new Map([...a.nodes, ...b.nodes]);

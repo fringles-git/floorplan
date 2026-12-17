@@ -29,9 +29,6 @@ import { CONCEPT_IDS } from './lib/concepts.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILL_DIR = path.resolve(HERE, '..');
 const args = parseArgs(process.argv.slice(2));
-// two modes that read the map instead of building it, each in its own file; each ends the process
-if (args['pr-walkthrough']) { await runPrWalkthrough(args); process.exit(); }
-if (args.explainer) { await runExplainer(args); process.exit(); }
 // what --json prints when the build can't get as far as its report: one error, in the usual shape
 const stopped = (msg) => ({ schema: 'floorplan/build-result@1', ok: false, errors: [msg], warnings: [], report: `✗ ${msg}` });
 // --json promises one JSON object on stdout whatever happens. If the build stops on something nobody planned for
@@ -49,6 +46,9 @@ if (args.json) {
   });
 }
 const unattended = unattendedMode(args);
+// two modes that read the map instead of building it, each in its own file; each ends the process
+if (args['pr-walkthrough']) { await runPrWalkthrough(args); process.exit(); }
+if (args.explainer) { await runExplainer(args); process.exit(); }
 const agent = detectAgent(args);
 const root = path.resolve(args._[0] || '.');
 const outDir = path.resolve(args.out || mapDir(root));

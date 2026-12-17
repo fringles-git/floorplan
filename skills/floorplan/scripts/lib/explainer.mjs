@@ -31,7 +31,7 @@ function partLookup(graph) {
     if (ref.startsWith('s:')) {
       const at = ref.lastIndexOf('#'), p = ref.slice(2, at);
       const sym = (graph.files || []).find((f) => f.p === p)?.s?.[+ref.slice(at + 1)];
-      return { path: p, line: sym?.l || 1 };
+      return { path: p, line: sym?.[2] || 1 };
     }
     return null;
   };
@@ -92,7 +92,9 @@ function sourceCard(root, graph, look, ref, t, cache) {
   if (!repo) return '';
   const dir = path.resolve(root, repo.path || '.');
   const inside = !repo.path || repo.path === '.' ? where.path : where.path.slice(repo.path.length + 1);
-  if (!cache.heads.has(dir)) cache.heads.set(dir, headOf(dir));
+  // the commit the map was scanned at: its routes, symbols and line numbers belong to that one
+  const scanned = /^[0-9a-f]{40,64}$/.test(repo.head || '') ? repo.head : null;
+  if (!cache.heads.has(dir)) cache.heads.set(dir, scanned || headOf(dir));
   const sha = cache.heads.get(dir);
   if (!sha) return '';
   const key = `${dir}\0${inside}`;
@@ -302,7 +304,7 @@ export async function runExplainer(args) {
   if (language.error) await fail(language.error);
   let graph;
   try { graph = readJsonFile(path.join(outDir, 'graph.json')); } catch { await fail('there is no floorplan/graph.json here yet: make the map first'); }
-  const html = renderExplainer(graph, root, args.language === undefined && graph.meta?.language ? graph.meta.language : language.lang);
+  const html = renderExplainer(graph, root, args.language === undefined && !fs.existsSync(path.join(outDir, 'config.json')) && graph.meta?.language ? graph.meta.language : language.lang);
   keepOutOfGit(outDir);
   language.save();
   const file = path.join(outDir, 'explainer.html');

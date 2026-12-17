@@ -220,6 +220,21 @@ export function writeTree(cwd, sha, dest) {
   return entries.length;
 }
 
+/**
+ * Makes dest answer `git ls-files` with the files of the commit, so the scan sees what it sees in the project
+ * (tracked bin/, vendor/ and deep folders included) and not what a walk of a loose folder finds. Objects are
+ * borrowed from the project's repository and nothing is checked out.
+ */
+export function indexTree(cwd, sha, dest) {
+  const objects = path.resolve(cwd, gitText(cwd, ['rev-parse', '--git-path', 'objects']));
+  const prefix = gitText(cwd, ['rev-parse', '--show-prefix']);
+  const format = tryText(cwd, ['rev-parse', '--show-object-format']);
+  gitBytes(dest, ['init', '-q', '--template=', ...(format === 'sha256' ? ['--object-format=sha256'] : [])]);
+  fs.mkdirSync(path.join(dest, '.git', 'objects', 'info'), { recursive: true });
+  fs.writeFileSync(path.join(dest, '.git', 'objects', 'info', 'alternates'), objects.replace(/\\/g, '/') + '\n');
+  gitBytes(dest, ['read-tree', prefix ? `${sha}:${prefix.replace(/\/$/, '')}` : sha]);
+}
+
 /** The map of a written-out tree, made with the same scan and build as any other. */
 export function graphOfTree(dir, arch, scriptsDir) {
   const out = path.join(dir, 'floorplan');

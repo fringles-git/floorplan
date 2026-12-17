@@ -123,3 +123,22 @@ test('everything written stays in floorplan/, which git ignores', () => {
     assert.equal(git(root, 'status', '--porcelain'), '');
   });
 });
+
+test('tracked code in folders a loose walk would skip is compared', () => {
+  repo((root) => { write(root, 'api/bin/task.js', 'export const task = 1;\n'); commit(root, 'api/bin'); }, (root, out) => {
+    const json = JSON.parse(run('build.mjs', root, '--pr-walkthrough', '--json'));
+    assert.equal(json.diagram, true);
+    assert.match(fs.readFileSync(out('pr-walkthrough.md'), 'utf8'), /\*\*Modified\*\* `Server`/);
+  });
+});
+
+test('an outside service that a branch starts using appears as an added part', async () => {
+  const { compareGraphs, renderSvg } = await lib('walkthrough.mjs');
+  const nodes = [{ id: 'api', label: 'Server', kind: 'service' }, { id: 'stripe', label: 'Stripe', kind: 'external' }];
+  const files = [{ p: 'api/a.js', n: 'api' }];
+  const diff = compareGraphs({ nodes, files, links: [] }, { nodes, files, links: [{ a: 'f:api/a.js', b: 'n:stripe', k: 'import' }] }, [{ status: 'M', path: 'api/a.js' }]);
+  assert.equal(diff.parts.find((p) => p.id === 'stripe').status, 'added');
+  const svg = renderSvg(diff, 'light', (s) => s);
+  assert.match(svg, /data-part="stripe" data-status="added"/);
+  assert.match(svg, /data-edge="added"/);
+});

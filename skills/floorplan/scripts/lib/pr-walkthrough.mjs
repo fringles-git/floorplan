@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mapDir, keepOutOfGit, readJsonFile, printJson } from './common.mjs';
-import { resolveRange, changedBetween, writeTree, graphOfTree } from './diff.mjs';
+import { resolveRange, changedBetween, writeTree, indexTree, graphOfTree } from './diff.mjs';
 import { resolveLanguage, translator } from './i18n.mjs';
 import { compareGraphs, renderSvg, renderMarkdown, isQuietPath } from './walkthrough.mjs';
 
@@ -42,6 +42,7 @@ else {
     const graph = (side) => {
       const dir = path.join(work, side);
       writeTree(root, range[side], dir);
+      indexTree(root, range[side], dir);
       return graphOfTree(dir, shape, path.dirname(path.dirname(fileURLToPath(import.meta.url))));
     };
     diff = compareGraphs(graph('base'), graph('head'), changes);
