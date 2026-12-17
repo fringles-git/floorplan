@@ -181,6 +181,13 @@ People can also use **Flows → Request a new flow** to have the agent trace som
 - **Domains (optional).** When the app clearly does a few separate things for its users, add `"domains"` to architecture.json and the map gets a **Domain** view next to the Structural one: 2–6 capabilities, each with 1–5 flows of 2–8 steps in order. A step's `node` is a node id, a file path, or `"route:GET /api/orders"` for an endpoint the scan found; `title` and `note` say what happens in business words. Shape: `[{ "id": "orders", "title": "Orders", "description": "…", "flows": [{ "title": "Place an order", "steps": [{ "node": "web", "title": "Customer checks out", "note": "…" }] }] }]`.
 - **Language.** `build.mjs --language fr` (or `refresh.mjs --language fr`; en, fr, es, de, ja, zh) sets the map's language and saves it in `floorplan/config.json`, so later runs keep it until another is passed. Read `language` there before writing anything for an existing map, and pass the flag on a first run when the user asks for a language. Write node labels and summaries, the tour, flows and domains in that language; keep ids, paths and code identifiers as they are. Never translate or replace names a person wrote or edited unless they ask. Concept callouts and the viewer's own labels are translated by the build.
 
+## Pull request walkthrough and Explainer
+
+Run these when the user asks for them; both write into `floorplan/` and post nothing anywhere.
+
+- **"Explain this PR / this branch":** `node <skill>/scripts/build.mjs <root> --pr-walkthrough` (add `--base <ref>` if it doesn't branch off main). It compares the commits on the branch with where it left the base, ignoring uncommitted work, and writes `floorplan/pr-walkthrough.md` plus `pr-walkthrough-light.svg` and `pr-walkthrough-dark.svg`. Give the user the Markdown to paste; they drag the SVGs in themselves. A docs-only or lockfile-only branch gets a note and no diagram. Report what it found, without a verdict on whether the change is safe.
+- **"Make me a page that explains this app":** build the map first, then `node <skill>/scripts/build.mjs <root> --explainer`. It writes `floorplan/explainer.html`: one offline file with a panel per domain flow (or flow, or the tour), and source excerpts from the current commit. It contains code excerpts, so tell the user that before they send it to anyone.
+
 ## Notes
 
 - Paths are relative to the codebase root and use forward slashes. In a multi-repo root they start with the repo folder, e.g. `api-service/src/**`.

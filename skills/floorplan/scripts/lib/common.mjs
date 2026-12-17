@@ -194,6 +194,9 @@ export function classify(relPath, bytes, { themes } = {}) {
  * Runs git and returns { out, error }: its output, or null and a plain reason it failed. In unattended mode
  * git is asked not to take optional locks, so even `git status` leaves the repo's own files alone.
  */
+/** Files whose text is never quoted anywhere: settings, keys and credentials. */
+export const NEVER_QUOTE = /(^|\/)\.env(\.|$)|(^|\/)\.(npmrc|netrc|pgpass|pypirc)$|\.(pem|key|p12|pfx|jks|keystore|crt|cer|tfvars)$|(^|\/)(id_(rsa|dsa|ecdsa|ed25519)|credentials?\.json|client_secret[^/]*\.json|service[-_]?account[^/]*\.json)$|secret/i;
+
 export function gitRun(cwd, args) {
   const pre = isUnattended() ? ['--no-optional-locks'] : [];
   try {
@@ -475,7 +478,7 @@ export function readJsonLoose(file) {
 }
 
 // flags that never take a value, so `--json <root>` still reads <root> as the codebase root
-const SWITCHES = new Set(['json', 'unattended']);
+const SWITCHES = new Set(['json', 'unattended', 'pr-walkthrough', 'explainer']);
 
 export function parseArgs(argv, defaults = {}) {
   const out = { _: [], ...defaults };

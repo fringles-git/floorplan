@@ -21,6 +21,8 @@ import { detectAgent } from './lib/agent.mjs';
 import { buildDiffOverlay, collectChangedFiles, summarizeDiffOverlay } from './lib/diff.mjs';
 import { analyzeArchitecture } from './lib/architecture.mjs';
 import { buildAutoTour } from './lib/tour.mjs';
+import { runPrWalkthrough } from './lib/pr-walkthrough.mjs';
+import { runExplainer } from './lib/explainer.mjs';
 import { resolveLanguage, translator, writingInstruction, LABELS } from './lib/i18n.mjs';
 import { CONCEPT_IDS } from './lib/concepts.mjs';
 
@@ -44,6 +46,9 @@ if (args.json) {
   });
 }
 const unattended = unattendedMode(args);
+// two modes that read the map instead of building it, each in its own file; each ends the process
+if (args['pr-walkthrough']) { await runPrWalkthrough(args); process.exit(); }
+if (args.explainer) { await runExplainer(args); process.exit(); }
 const agent = detectAgent(args);
 const root = path.resolve(args._[0] || '.');
 const outDir = path.resolve(args.out || mapDir(root));
