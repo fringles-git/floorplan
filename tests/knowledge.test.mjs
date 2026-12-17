@@ -1,0 +1,133 @@
+// Step 8: a folder of Markdown notes, drawn as a map.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { makeProject, cleanup, run, readGraph, lib, SKILL } from './helpers.mjs';
+
+const FAKE_KEY = 'sk_live_' + 'a1B2c3D4e5F6g7H8i9J0k1L2';
+const wiki = {
+  'wiki/Home.md': '---\ntitle: Home\ntags: [index, start]\ncategory: Hub\n---\n# Home\nWelcome. See [[Ada Lovelace]], [[ideas/Engines|the engine]] and [[Missing Page]].\n',
+  'wiki/people/Ada.md': '---\ncategories:\n  - People\naliases: [Ada]\n---\n# Ada Lovelace\nWrote the first program. Worked with [Babbage](Charles%20Babbage.md) and [[Home]].\n\n```\n[[not a link]]\n```\n',
+  'wiki/people/Charles Babbage.md': '# Charles Babbage\nDesigned the [[Engines]]. [dead](nope.md) [web](https://example.com/x.md)\n',
+  'wiki/ideas/Engines.md': '# Engines\nMechanical computers. Back to [[Ada]].\n',
+  'wiki/Lonely.md': '# Lonely\nNo links here.\n',
+};
+const build = (root, ...extra) => run('build.mjs', root, '--knowledge', path.join(root, 'wiki'), '--no-claude-md', ...extra);
+const withWiki = (files, fn) => { const root = makeProject(files); try { return fn(root); } finally { cleanup(root); } };
+
+test('notes are parsed: frontmatter, headings, wikilinks and relative links, with line numbers', async () => {
+  const { parseNote } = await lib('knowledge.mjs');
+  const n = parseNote('\uFEFF---\r\ntitle: "Quoted"\r\ntags: [a, "b c"]\r\ncategories:\r\n  - X\r\n  - Y\r\n---\r\n# Top\r\ntext [[A]] ![[B#Sec|alias]] [[#Here]] `[[no]]`\r\n## Two\r\n[l](sub/x.md#h) [o](https://e.com/a.md) [i](#top) [img](p.png)\r\n```md\r\n[[code]] [c](c.md)\r\n```\r\n');
+  assert.deepEqual(n.frontmatter, { title: 'Quoted', tags: ['a', 'b c'], categories: ['X', 'Y'] });
+  assert.deepEqual(n.headings, [{ level: 1, text: 'Top', line: 8 }, { level: 2, text: 'Two', line: 10 }]);
+  assert.deepEqual(n.wikilinks.map((w) => [w.target, w.heading, w.alias, w.line]), [['A', '', '', 9], ['B', 'Sec', 'alias', 9], ['', 'Here', '', 9]]);
+  assert.deepEqual(n.links.map((l) => [l.href, l.line]), [['sub/x.md#h', 11], ['https://e.com/a.md', 11], ['#top', 11], ['p.png', 11]]);
+});
+
+test('the wiki becomes pages, communities and links, and Health names what is broken', () => {
+  withWiki(wiki, (root) => {
+    build(root);
+    const g = readGraph(root);
+    assert.deepEqual(g.files.map((f) => f.p).sort(), ['Home.md', 'Lonely.md', 'ideas/Engines.md', 'people/Ada.md', 'people/Charles Babbage.md']);
+    const label = (p) => g.nodes.find((n) => n.id === g.files.find((f) => f.p === p).n).label;
+    // a note's own category beats its folder, and People and people are one group
+    assert.equal(label('Home.md'), 'Hub');
+    assert.equal(label('people/Ada.md'), 'People');
+    assert.equal(label('people/Charles Babbage.md'), 'People');
+    assert.equal(label('ideas/Engines.md'), 'ideas');
+    const pair = (l) => `${l.a}>${l.b}`;
+    const links = g.links.map(pair);
+    for (const want of ['f:Home.md>f:people/Ada.md', 'f:Home.md>f:ideas/Engines.md', 'f:people/Ada.md>f:people/Charles Babbage.md', 'f:people/Charles Babbage.md>f:ideas/Engines.md', 'f:ideas/Engines.md>f:people/Ada.md']) assert.ok(links.includes(want), want);
+    assert.ok(!links.some((l) => l.includes('Lonely')));
+    const broken = g.health.issues.find((i) => i.id === 'knowledge-broken-links');
+    assert.equal(broken.severity, 'medium');
+    assert.match(broken.title, /^2 links/);
+    assert.match(broken.fix, /\[\[Missing Page\]\]/);
+    assert.match(broken.fix, /nope\.md/);
+    assert.ok(!broken.fix.includes('example.com') && !broken.fix.includes('not a link'));
+    const orphans = g.health.issues.find((i) => i.id === 'knowledge-orphans');
+    assert.deepEqual(orphans.items, ['f:Lonely.md']);
+    assert.deepEqual(g.health.summary, { high: 0, medium: 1, low: 1 });
+    // the groups are also Domains, each with a flow through its notes
+    assert.ok(g.domains.length >= 3 && g.domains.every((d) => d.flows[0].steps.length));
+  });
+});
+
+test('the same notes give the same map, and the notes are never touched', () => {
+  withWiki(wiki, (root) => {
+    const hashes = () => Object.keys(wiki).map((f) => crypto.createHash('sha256').update(fs.readFileSync(path.join(root, f))).digest('hex')).join();
+    const before = hashes();
+    const shape = (g) => JSON.stringify({ n: g.nodes, f: g.files, l: g.links, h: g.health, d: g.domains });
+    build(root);
+    const first = shape(readGraph(root));
+    build(root);
+    assert.equal(shape(readGraph(root)), first);
+    assert.equal(hashes(), before);
+  });
+});
+
+test('everything is written into floorplan/, which stays out of git', () => {
+  withWiki(wiki, (root) => {
+    build(root);
+    assert.ok(fs.existsSync(path.join(root, 'floorplan', 'index.html')));
+    assert.ok(fs.existsSync(path.join(root, 'floorplan', 'graph.json')));
+    assert.ok(!fs.existsSync(path.join(root, 'wiki', 'floorplan')));
+    assert.ok(!fs.existsSync(path.join(root, 'architecture.json')));
+    assert.match(fs.readFileSync(path.join(root, 'floorplan', '.gitignore'), 'utf8'), /\*/);
+  });
+});
+
+test('without a project folder, the map goes beside the notes', () => {
+  withWiki(wiki, (root) => {
+    execFileSync(process.execPath, [path.join(SKILL, 'scripts', 'build.mjs'), '--knowledge', path.join(root, 'wiki'), '--no-claude-md'], { encoding: 'utf8', stdio: 'pipe', cwd: root });
+    assert.ok(fs.existsSync(path.join(root, 'wiki', 'floorplan', 'index.html')));
+  });
+});
+
+test('the viewer is the same one page: offline, with the wiki in it', () => {
+  withWiki(wiki, (root) => {
+    build(root);
+    const html = fs.readFileSync(path.join(root, 'floorplan', 'index.html'), 'utf8');
+    assert.match(html, /Charles Babbage/);
+    assert.match(html, /knowledge-broken-links/);
+    assert.match(html, /http-equiv="Content-Security-Policy"/);
+    assert.doesNotMatch(html, /\bsrc="https?:|href="https?:\/\/(?!github\.com)/);
+    // the keys of the viewer are still wired: search, lens, reach, radar, styles, export
+    for (const k of ["'/'", "'l'", "'r'", "'m'", "'s'", "'t'", "'e'"]) assert.ok(html.includes(`key === ${k}`) || html.includes(`case ${k}`), k);
+  });
+});
+
+test('a secret in a note is masked, and markup in a title cannot run', () => {
+  withWiki({ 'wiki/A.md': `# <script>alert(1)</script>\nThe key is ${FAKE_KEY} for now. See [[B]].\n`, 'wiki/B.md': '# B\nback to [[A]]\n' }, (root) => {
+    build(root);
+    const text = fs.readFileSync(path.join(root, 'floorplan', 'graph.json'), 'utf8') + fs.readFileSync(path.join(root, 'floorplan', 'index.html'), 'utf8');
+    assert.ok(!text.includes(FAKE_KEY));
+    assert.ok(!fs.readFileSync(path.join(root, 'floorplan', 'index.html'), 'utf8').includes('<script>alert(1)'));
+  });
+});
+
+test('a folder with no notes, or no folder, stops with a plain message', () => {
+  withWiki({ 'wiki/readme.txt': 'not a note' }, (root) => {
+    assert.throws(() => build(root), (e) => /no Markdown notes/.test(String(e.stderr)));
+    const out = (() => { try { build(root, '--json'); } catch (e) { return JSON.parse(e.stdout); } })();
+    assert.equal(out.ok, false);
+    assert.throws(() => run('build.mjs', root, '--knowledge', '--no-claude-md'), (e) => /needs the folder of notes/.test(String(e.stderr)));
+  });
+});
+
+test('links resolve the way notes are written: by name, alias, title and relative path', async () => {
+  const { readKnowledge } = await lib('knowledge.mjs');
+  withWiki({
+    'w/a/One.md': '[[two]] [[Second Title]] [[Alias Three]] [x](../b/Four.md) [[a/One]] [[../escape]]\n',
+    'w/b/Two.md': '---\ntitle: Second Title\n---\nbody\n',
+    'w/b/Three.md': '---\naliases: Alias Three\n---\nbody\n',
+    'w/b/Four.md': 'body\n',
+  }, (root) => {
+    const kb = readKnowledge(path.join(root, 'w'));
+    assert.deepEqual(kb.edges.map((e) => `${e.from}>${e.to}:${e.count}`), ['a/One.md>b/Four.md:1', 'a/One.md>b/Three.md:1', 'a/One.md>b/Two.md:2']);
+    assert.deepEqual(kb.broken.map((b) => b.link), ['[[../escape]]']);
+  });
+});
