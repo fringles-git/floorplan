@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, fmtNum, mapDir, toPosix, unattendedMode, printJson, readJsonFile } from './lib/common.mjs';
+import { writingInstruction } from './lib/i18n.mjs';
 import { fallbackFileName, fallbackRouteName, routeKey } from './lib/names.mjs';
 import { maskSecrets, lineIndex } from './lib/health.mjs';
 
@@ -38,9 +39,10 @@ const fileByPath = new Map(g.files.map((f) => [f.p, f]));
 const label = (id) => nodes.get(id)?.label || id;
 // Who the map is written for (architecture.json "audience", copied into graph.meta by build.mjs).
 const audience = g.meta?.audience === 'developers' ? 'developers' : 'everyone';
-const STYLE = audience === 'developers'
+const writeIn = writingInstruction(g.meta?.language || 'en');
+const STYLE = (audience === 'developers'
   ? 'technical style for engineers: name the frameworks, patterns and mechanics where they help.'
-  : 'plain language for a non-technical owner: what it does for the business or its users, in everyday words, still specific. No jargon (endpoint, ORM, blueprint, webhook, worker…): the path and method/URL are already shown next to it. See "Plain language" in references/writing-descriptions.md.';
+  : 'plain language for a non-technical owner: what it does for the business or its users, in everyday words, still specific. No jargon (endpoint, ORM, blueprint, webhook, worker…): the path and method/URL are already shown next to it. See "Plain language" in references/writing-descriptions.md.') + (writeIn ? ' ' + writeIn : '');
 
 // file -> neighbours, summarised by owning node
 const usesOf = new Map(), usedBy = new Map();
