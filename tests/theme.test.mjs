@@ -91,6 +91,7 @@ test('the Theme button is in the built page with a plain label, a 44 px target a
   assert.match(html, /\/\* ui\/05-theme\.js \*\//);
   assert.ok(html.includes('Theme: ${NAME[c]}. Press for ${WORD[NEXT[c]]}.'));
   assert.ok(html.includes("auto: 'Auto (follows your device)'"));
+  assert.ok(html.includes("aria-keyshortcuts', 'T'"));
   assert.match(html, /#theme-toggle \{[^}]*width: 44px; height: 44px;/);
   assert.match(html, /#theme-toggle:focus-visible \{ outline: 2px solid/);
   assert.match(html, /prefers-reduced-motion: reduce\) \{ #theme-toggle/);
