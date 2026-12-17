@@ -45,7 +45,7 @@ try {
         lines.push(`  ${r.path}: ${head === r.head ? 'same commit' : `${changed.length} file(s) changed since ${r.head.slice(0, 7)}`}${dirty ? `, ${dirty} uncommitted` : ''}`);
         if (changed.length) lines.push(`    e.g. ${changed.slice(0, 6).map((p) => (r.path === '.' ? p : `${r.path}/${p}`)).join(', ')}`);
       }
-      lines.push('A map exists: update it with refresh.mjs (only changed files cost tokens) rather than starting over.');
+      lines.push(g.meta.knowledge ? `A map of ${g.meta.knowledge.pages} Markdown notes exists: update it with refresh.mjs, which reads the notes again.` : 'A map exists: update it with refresh.mjs (only changed files cost tokens) rather than starting over.');
     }
   }
 } catch (e) {

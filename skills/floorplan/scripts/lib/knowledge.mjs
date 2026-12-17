@@ -52,7 +52,7 @@ export function parseNote(text) {
     if (f) { fence = fence ? (f[1][0] === fence[0] && f[1].length >= fence.length ? null : fence) : f[1]; return; }
     if (fence) return;
     // code spans are not links
-    const text = raw.replace(/`[^`\n]*`/g, (c) => ' '.repeat(c.length));
+    const text = raw.replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (c) => ' '.repeat(c.length));
     const h = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(text);
     if (h) out.headings.push({ level: h[1].length, text: h[2].trim(), line });
     else if (text.trim() && !out.summary && !/^\s*([>|]|[-*+]\s|\d+\.\s|<)/.test(text)) para.push(text.trim());
@@ -60,8 +60,8 @@ export function parseNote(text) {
     for (const w of text.matchAll(/!?\[\[([^\]\n|#]*)(?:#([^\]\n|]*))?(?:\|([^\]\n]*))?\]\]/g)) {
       if (out.wikilinks.length < MAX_LINKS_PER_NOTE) out.wikilinks.push({ target: w[1].trim(), heading: (w[2] || '').trim(), alias: (w[3] || '').trim(), line });
     }
-    for (const l of text.matchAll(/(?<!!)\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^)]*["'])?\s*\)/g)) {
-      if (out.links.length < MAX_LINKS_PER_NOTE) out.links.push({ text: l[1].trim(), href: l[2], line });
+    for (const l of text.matchAll(/(?<!!)\[([^\]\n]*)\]\(\s*(?:<([^>\n]*)>|([^)\s>]+))(?:\s+["'][^)]*["'])?\s*\)/g)) {
+      if (out.links.length < MAX_LINKS_PER_NOTE) out.links.push({ text: l[1].trim(), href: l[2] ?? l[3], line });
     }
   });
   if (!out.summary && para.length) out.summary = para.join(' ');

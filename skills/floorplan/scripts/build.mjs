@@ -53,7 +53,11 @@ if (args.explainer) { await runExplainer(args); process.exit(); }
 const agent = detectAgent(args);
 // --knowledge <dir> draws a folder of Markdown notes instead of code: its map goes in <dir>/floorplan unless a project folder is given
 const knowledgeDir = args.knowledge === undefined ? null : typeof args.knowledge === 'string' ? path.resolve(args.knowledge) : '';
-const root = path.resolve(args._[0] || knowledgeDir || '.');
+if (knowledgeDir && args._[0] && path.resolve(args._[0]) !== knowledgeDir) {
+  console.error('✗ with --knowledge the notes folder is the project: build.mjs --knowledge <folder> (the map goes in <folder>/floorplan/)');
+  process.exit(1);
+}
+const root = path.resolve(knowledgeDir || args._[0] || '.');
 const outDir = path.resolve(args.out || mapDir(root));
 const archFile = path.resolve(args.arch || path.join(outDir, 'architecture.json'));
 const scanFile = path.resolve(args.scan || path.join(outDir, '.cache', 'scan.json'));
@@ -679,6 +683,7 @@ const graph = {
     generatedAt: new Date().toISOString(), scanAt: scan.generatedAt, rootName: scan.rootName, root: scan.root,
     audience, agent,
     ...(editor.template ? { editor: editor.template } : {}),
+    ...(scan.knowledge ? { knowledge: { pages: scan.knowledge.pages, links: scan.knowledge.links } } : {}),
     ...(scan.blueprint ? { blueprint: { source: scan.blueprint.source, stack: scan.blueprint.stack, assumptions: scan.blueprint.assumptions } } : {}),
     repos: scan.repos.map(({ path: p, name, branch, head, remote }) => ({ path: p, name, branch, head, remote })),
     counts: { files: included.length, loc: included.reduce((s, f) => s + f.loc, 0), unassigned: unassigned.length },

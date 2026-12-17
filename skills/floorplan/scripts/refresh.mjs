@@ -24,14 +24,16 @@ const root = path.resolve(args._[0] || '.');
 const outDir = mapDir(root);
 const graphFile = path.join(outDir, 'graph.json');
 const archFile = path.join(outDir, 'architecture.json');
-if (!fs.existsSync(graphFile) || !fs.existsSync(archFile)) {
+let isNotes = false;
+try { isNotes = !!readJsonFile(graphFile).meta?.knowledge; } catch { /* no map yet */ }
+if (!fs.existsSync(graphFile) || (!fs.existsSync(archFile) && !isNotes)) {
   const msg = 'No existing map here (floorplan/graph.json + architecture.json). Do a full run instead.';
   if (args.json) await printJson({ schema: SCHEMA, ok: false, map: false, errors: [msg], build: null, next: [{ code: 'first_map', text: msg }], report: msg }, unattended ? 1 : 0);
   console.log(msg);
   process.exit(unattended ? 1 : 0);
 }
 const old = readJsonFile(graphFile);
-const arch = readJsonFile(archFile);
+const arch = isNotes ? {} : readJsonFile(archFile);
 // build.mjs with --json, read back: the result as data, and its report exactly as build prints it
 const node = process.execPath;
 function runBuild(...extra) {
@@ -40,6 +42,16 @@ function runBuild(...extra) {
   catch (e) { out = String(e.stdout || ''); ok = false; }
   try { const result = JSON.parse(out); return { ok, result, text: result.report ?? '' }; }
   catch { return { ok: false, result: null, text: out }; }
+}
+
+// A map of Markdown notes is read again from the notes, which is all there is to refresh
+if (isNotes) {
+  const b = runBuild('--knowledge', root);
+  const next = 'This map is of Markdown notes: refreshing reads them again. Fix the broken links and unlinked notes Health lists, then refresh again.';
+  if (args.json) await printJson({ schema: SCHEMA, ok: b.ok, map: true, knowledge: true, errors: b.ok ? [] : (b.result?.errors || ['build failed']), build: b.result, next: [{ code: 'knowledge', text: next }], report: b.text }, b.ok || !unattended ? 0 : 1);
+  process.stdout.write(b.text + '\n');
+  if (b.ok) console.log('\nNEXT  ' + next);
+  process.exit(b.ok || !unattended ? 0 : 1);
 }
 
 // A blueprint is redrawn from plan.json, not from code. --from-code maps the real code instead

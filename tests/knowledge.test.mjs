@@ -15,7 +15,9 @@ const wiki = {
   'wiki/ideas/Engines.md': '# Engines\nMechanical computers. Back to [[Ada]].\n',
   'wiki/Lonely.md': '# Lonely\nNo links here.\n',
 };
-const build = (root, ...extra) => run('build.mjs', root, '--knowledge', path.join(root, 'wiki'), '--no-claude-md', ...extra);
+// the notes folder is the project folder, so the map is in wiki/floorplan
+const build = (root, ...extra) => run('build.mjs', path.join(root, 'wiki'), '--knowledge', path.join(root, 'wiki'), '--no-claude-md', ...extra);
+const mapOf = (root, ...f) => path.join(root, 'wiki', 'floorplan', ...f);
 const withWiki = (files, fn) => { const root = makeProject(files); try { return fn(root); } finally { cleanup(root); } };
 
 test('notes are parsed: frontmatter, headings, wikilinks and relative links, with line numbers', async () => {
@@ -30,7 +32,7 @@ test('notes are parsed: frontmatter, headings, wikilinks and relative links, wit
 test('the wiki becomes pages, communities and links, and Health names what is broken', () => {
   withWiki(wiki, (root) => {
     build(root);
-    const g = readGraph(root);
+    const g = readGraph(path.join(root, 'wiki'));
     assert.deepEqual(g.files.map((f) => f.p).sort(), ['Home.md', 'Lonely.md', 'ideas/Engines.md', 'people/Ada.md', 'people/Charles Babbage.md']);
     const label = (p) => g.nodes.find((n) => n.id === g.files.find((f) => f.p === p).n).label;
     // a note's own category beats its folder, and People and people are one group
@@ -62,9 +64,9 @@ test('the same notes give the same map, and the notes are never touched', () => 
     const before = hashes();
     const shape = (g) => JSON.stringify({ n: g.nodes, f: g.files, l: g.links, h: g.health, d: g.domains });
     build(root);
-    const first = shape(readGraph(root));
+    const first = shape(readGraph(path.join(root, 'wiki')));
     build(root);
-    assert.equal(shape(readGraph(root)), first);
+    assert.equal(shape(readGraph(path.join(root, 'wiki'))), first);
     assert.equal(hashes(), before);
   });
 });
@@ -72,25 +74,47 @@ test('the same notes give the same map, and the notes are never touched', () => 
 test('everything is written into floorplan/, which stays out of git', () => {
   withWiki(wiki, (root) => {
     build(root);
-    assert.ok(fs.existsSync(path.join(root, 'floorplan', 'index.html')));
-    assert.ok(fs.existsSync(path.join(root, 'floorplan', 'graph.json')));
-    assert.ok(!fs.existsSync(path.join(root, 'wiki', 'floorplan')));
-    assert.ok(!fs.existsSync(path.join(root, 'architecture.json')));
-    assert.match(fs.readFileSync(path.join(root, 'floorplan', '.gitignore'), 'utf8'), /\*/);
+    assert.ok(fs.existsSync(mapOf(root, 'index.html')));
+    assert.ok(fs.existsSync(mapOf(root, 'graph.json')));
+    assert.ok(!fs.existsSync(path.join(root, 'floorplan')));
+    assert.ok(!fs.existsSync(mapOf(root, 'architecture.json')));
+    assert.match(fs.readFileSync(mapOf(root, '.gitignore'), 'utf8'), /\*/);
   });
 });
 
-test('without a project folder, the map goes beside the notes', () => {
+test('a different project folder is refused: the notes folder is the project', () => {
   withWiki(wiki, (root) => {
+    assert.throws(() => run('build.mjs', root, '--knowledge', path.join(root, 'wiki'), '--no-claude-md'), (e) => /the notes folder is the project/.test(String(e.stderr)));
+    assert.ok(!fs.existsSync(path.join(root, 'floorplan')));
     execFileSync(process.execPath, [path.join(SKILL, 'scripts', 'build.mjs'), '--knowledge', path.join(root, 'wiki'), '--no-claude-md'], { encoding: 'utf8', stdio: 'pipe', cwd: root });
-    assert.ok(fs.existsSync(path.join(root, 'wiki', 'floorplan', 'index.html')));
+    assert.ok(fs.existsSync(mapOf(root, 'index.html')));
   });
+});
+
+test('refresh and status treat the map as notes and read them again', () => {
+  withWiki(wiki, (root) => {
+    build(root);
+    const dir = path.join(root, 'wiki');
+    assert.match(run('status.mjs', dir), /map of 5 Markdown notes/);
+    fs.writeFileSync(path.join(dir, 'New.md'), '# New\nlinks to [[Home]]\n');
+    const result = JSON.parse(run('refresh.mjs', dir, '--json'));
+    assert.equal(result.ok, true);
+    assert.equal(result.knowledge, true);
+    assert.ok(readGraph(dir).files.some((f) => f.p === 'New.md'));
+  });
+});
+
+test('links with spaces in <angle brackets> and double-backtick code', async () => {
+  const { parseNote } = await lib('knowledge.mjs');
+  const n = parseNote('[Other](<Other Note.md>) ``[[Shown]]`` and `[[also]]` [[Real]]\n');
+  assert.deepEqual(n.links.map((l) => l.href), ['Other Note.md']);
+  assert.deepEqual(n.wikilinks.map((w) => w.target), ['Real']);
 });
 
 test('the viewer is the same one page: offline, with the wiki in it', () => {
   withWiki(wiki, (root) => {
     build(root);
-    const html = fs.readFileSync(path.join(root, 'floorplan', 'index.html'), 'utf8');
+    const html = fs.readFileSync(mapOf(root, 'index.html'), 'utf8');
     assert.match(html, /Charles Babbage/);
     assert.match(html, /knowledge-broken-links/);
     assert.match(html, /http-equiv="Content-Security-Policy"/);
@@ -103,9 +127,9 @@ test('the viewer is the same one page: offline, with the wiki in it', () => {
 test('a secret in a note is masked, and markup in a title cannot run', () => {
   withWiki({ 'wiki/A.md': `# <script>alert(1)</script>\nThe key is ${FAKE_KEY} for now. See [[B]].\n`, 'wiki/B.md': '# B\nback to [[A]]\n' }, (root) => {
     build(root);
-    const text = fs.readFileSync(path.join(root, 'floorplan', 'graph.json'), 'utf8') + fs.readFileSync(path.join(root, 'floorplan', 'index.html'), 'utf8');
+    const text = fs.readFileSync(mapOf(root, 'graph.json'), 'utf8') + fs.readFileSync(mapOf(root, 'index.html'), 'utf8');
     assert.ok(!text.includes(FAKE_KEY));
-    assert.ok(!fs.readFileSync(path.join(root, 'floorplan', 'index.html'), 'utf8').includes('<script>alert(1)'));
+    assert.ok(!fs.readFileSync(mapOf(root, 'index.html'), 'utf8').includes('<script>alert(1)'));
   });
 });
 
@@ -135,7 +159,7 @@ test('links resolve the way notes are written: by name, alias, title and relativ
 test('a secret in a heading or a link is masked in the map', () => {
   withWiki({ 'wiki/A.md': `# Top\n## ${FAKE_KEY}\nSee [[${FAKE_KEY}]] and [${FAKE_KEY}](${FAKE_KEY}.md).\n`, 'wiki/B.md': '# B\n[[A]]\n' }, (root) => {
     build(root);
-    const text = ['graph.json', 'index.html'].map((f) => fs.readFileSync(path.join(root, 'floorplan', f), 'utf8')).join('');
+    const text = ['graph.json', 'index.html'].map((f) => fs.readFileSync(mapOf(root, f), 'utf8')).join('');
     assert.ok(!text.includes(FAKE_KEY));
   });
 });
@@ -143,7 +167,7 @@ test('a secret in a heading or a link is masked in the map', () => {
 test('groups named with other alphabets, or "Unassigned", still make a map', () => {
   withWiki({ 'wiki/A.md': '---\ncategory: 日本語\n---\n# A\n[[B]]\n', 'wiki/B.md': '---\ncategory: Unassigned\n---\n# B\n[[A]]\n' }, (root) => {
     build(root);
-    const g = readGraph(root);
+    const g = readGraph(path.join(root, 'wiki'));
     assert.deepEqual(g.nodes.map((n) => n.label).sort(), ['Unassigned', '日本語']);
     assert.ok(g.nodes.every((n) => /^[A-Za-z0-9_.-]+$/.test(n.id) && n.id !== 'unassigned'));
   });
