@@ -85,7 +85,9 @@ function sourceCard(root, graph, look, ref, t, cache) {
   const where = look.fileOf(ref);
   if (!where || NEVER_QUOTE.test(where.path) || graph.meta?.blueprint) return '';
   const file = (graph.files || []).find((f) => f.p === where.path);
-  if (!file || file.tooLarge) return '';
+  // code only, as the scan classified it: a settings file can hold unquoted credentials
+  const info = cache.scan.get(where.path);
+  if (!file || file.tooLarge || info?.category !== 'code') return '';
   // each repository of the map is pinned to its own commit
   const repos = [...(graph.meta?.repos || [])].sort((a, b) => (b.path || '').length - (a.path || '').length);
   const repo = repos.find((r) => !r.path || r.path === '.' || where.path.startsWith(r.path + '/'));
@@ -100,7 +102,7 @@ function sourceCard(root, graph, look, ref, t, cache) {
   const key = `${dir}\0${inside}`;
   if (!cache.files.has(key)) {
     const raw = fileAt(dir, sha, inside);
-    cache.files.set(key, raw == null || raw.includes('\0') ? null : maskSecrets(raw.replace(/\r\n?/g, '\n'), { path: where.path, category: 'code' }).split('\n'));
+    cache.files.set(key, raw == null || raw.includes('\0') ? null : maskSecrets(raw.replace(/\r\n?/g, '\n'), info).split('\n'));
   }
   const lines = cache.files.get(key);
   if (!lines) return '';
@@ -240,7 +242,9 @@ const JS = `
 export function renderExplainer(graph, root, lang) {
   const t = translator(lang);
   const look = partLookup(graph);
-  const cache = { heads: new Map(), files: new Map() };
+  let scanFiles = [];
+  try { scanFiles = readJsonFile(path.join(mapDir(root), '.cache', 'scan.json')).files || []; } catch {}
+  const cache = { heads: new Map(), files: new Map(), scan: new Map(scanFiles.map((f) => [f.path, f])) };
   const nameOf = (ref) => {
     if (ref === 'root') return graph.project?.name || '';
     if (ref.startsWith('n:')) return look.nodes.get(ref.slice(2))?.label || ref.slice(2);

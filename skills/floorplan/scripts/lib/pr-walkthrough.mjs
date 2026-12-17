@@ -41,8 +41,9 @@ else {
   try {
     const graph = (side) => {
       const dir = path.join(work, side);
-      writeTree(root, range[side], dir);
+      const count = writeTree(root, range[side], dir);
       indexTree(root, range[side], dir);
+      if (!count) return { nodes: [], files: [], links: [], routes: [] };
       return graphOfTree(dir, shape, path.dirname(path.dirname(fileURLToPath(import.meta.url))));
     };
     diff = compareGraphs(graph('base'), graph('head'), changes);

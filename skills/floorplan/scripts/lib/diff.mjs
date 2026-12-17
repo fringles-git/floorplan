@@ -232,7 +232,9 @@ export function indexTree(cwd, sha, dest) {
   gitBytes(dest, ['init', '-q', '--template=', ...(format === 'sha256' ? ['--object-format=sha256'] : [])]);
   fs.mkdirSync(path.join(dest, '.git', 'objects', 'info'), { recursive: true });
   fs.writeFileSync(path.join(dest, '.git', 'objects', 'info', 'alternates'), objects.replace(/\\/g, '/') + '\n');
-  gitBytes(dest, ['read-tree', prefix ? `${sha}:${prefix.replace(/\/$/, '')}` : sha]);
+  const tree = prefix ? `${sha}:${prefix.replace(/\/$/, '')}` : sha;
+  // a mapped folder that this branch introduces does not exist in the base commit
+  gitBytes(dest, ['read-tree', tryText(cwd, ['rev-parse', '--verify', '--quiet', `${tree}^{tree}`]) ? tree : '--empty']);
 }
 
 /** The map of a written-out tree, made with the same scan and build as any other. */

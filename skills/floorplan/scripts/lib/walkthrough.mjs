@@ -3,7 +3,8 @@
 import { orderParts } from './tour.mjs';
 import { buildDiffOverlay } from './diff.mjs';
 
-const DOC = /(^|\/)(docs?\/|LICEN[SC]E|CHANGELOG|NOTICE|AUTHORS)|\.(md|mdx|rst|adoc)$/i;
+// a docs/ folder only counts for prose and pictures: app/docs/page.tsx is a screen
+const DOC = /(^|\/)(LICEN[SC]E|CHANGELOG|NOTICE|AUTHORS)(\.(md|txt|rst))?$|\.(md|mdx|rst|adoc)$|(^|\/)docs?\/.*\.(txt|png|jpe?g|gif|webp|svg|pdf)$/i;
 const LOCK = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|go\.sum|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|composer\.lock|Gemfile\.lock)$/;
 export const isQuietPath = (p) => DOC.test(p) || LOCK.test(p);
 
@@ -43,12 +44,23 @@ export function compareGraphs(before, after, changes) {
   const keys = [...new Set([...a.edges.keys(), ...b.edges.keys()])].sort(byText);
   const edges = keys.map((k) => ({ ...(b.edges.get(k) || a.edges.get(k)), status: !a.edges.has(k) ? 'added' : !b.edges.has(k) ? 'deleted' : 'same' }))
     .filter((e) => e.from !== 'unassigned' && e.to !== 'unassigned');
-  const routeMap = (g) => new Map((g.routes || []).map((r) => [`${r.m} ${r.p}`, r.f]));
+  // several services can answer the same method and URL: each file's endpoint is compared on its own
+  const routeMap = (g) => {
+    const m = new Map();
+    for (const r of g.routes || []) { const k = `${r.m} ${r.p}`; if (!m.has(k)) m.set(k, new Set()); m.get(k).add(r.f); }
+    return m;
+  };
   const ra = routeMap(before), rb = routeMap(after);
   const changedPaths = new Set(changes.map((c) => c.path));
   const routes = [...new Set([...ra.keys(), ...rb.keys()])].sort(byText).flatMap((key) => {
-    const status = !ra.has(key) ? 'added' : !rb.has(key) ? 'deleted' : changedPaths.has(rb.get(key)) ? 'modified' : null;
-    return status ? [{ name: key, status }] : [];
+    const was = ra.get(key) || new Set(), is = rb.get(key) || new Set();
+    const shared = was.size > 1 || is.size > 1;
+    const item = (file, status) => ({ name: shared ? `${key} (${file})` : key, status });
+    const out = [...is].filter((f) => was.has(f) && changedPaths.has(f)).map((f) => item(f, 'modified'));
+    const gone = [...was].filter((f) => !is.has(f)).sort(byText), fresh = [...is].filter((f) => !was.has(f)).sort(byText);
+    // one file gone and another in its place is the same endpoint, moved
+    if (gone.length === 1 && fresh.length === 1) return [...out, item(fresh[0], 'modified')];
+    return [...out, ...fresh.map((f) => item(f, 'added')), ...gone.map((f) => item(f, 'deleted'))];
   });
   // who is reached: from what still exists at head, and, for deletions, from what used them at base
   const present = buildDiffOverlay(after, changes.filter((c) => c.status !== 'D').map((c) => c.path));

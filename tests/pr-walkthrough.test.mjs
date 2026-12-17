@@ -142,3 +142,31 @@ test('an outside service that a branch starts using appears as an added part', a
   assert.match(svg, /data-part="stripe" data-status="added"/);
   assert.match(svg, /data-edge="added"/);
 });
+
+test('removing one of two services that answer the same endpoint is reported', async () => {
+  const { compareGraphs } = await lib('walkthrough.mjs');
+  const g = (...f) => ({ routes: f.map((file) => ({ m: 'GET', p: '/health', f: file })) });
+  assert.deepEqual(compareGraphs(g('a/app.js', 'b/app.js'), g('b/app.js'), [{ status: 'D', path: 'a/app.js' }]).routes, [{ name: 'GET /health (a/app.js)', status: 'deleted' }]);
+  assert.deepEqual(compareGraphs(g('a/app.js'), g('a/server.js'), []).routes, [{ name: 'GET /health', status: 'modified' }]);
+});
+
+test('code in a folder called docs is not treated as documentation', () => {
+  for (const p of ['app/docs/page.tsx', 'docs/server.js', 'src/doc/api.py']) assert.ok(!isQuietPath(p), p);
+  for (const p of ['docs/guide.md', 'docs/img/a.png', 'LICENSE', 'CHANGELOG.md']) assert.ok(isQuietPath(p), p);
+});
+
+test('a mapped subfolder that the branch introduces gets a walkthrough', () => {
+  const root = makeProject({ 'README.md': 'x\n' });
+  try {
+    git(root, 'init', '-q', '-b', 'main');
+    git(root, 'add', 'README.md');
+    git(root, 'commit', '-qm', 'base');
+    git(root, 'checkout', '-qb', 'feature');
+    write(root, 'app/api/new.js', 'export const a = 1;\n');
+    commit(root, 'app/api');
+    write(root, 'app/floorplan/architecture.json', JSON.stringify({ project: { name: 'New' }, nodes: [node('api', 'Server', 'service')] }));
+    const json = JSON.parse(run('build.mjs', path.join(root, 'app'), '--pr-walkthrough', '--json'));
+    assert.equal(json.diagram, true);
+    assert.match(fs.readFileSync(path.join(root, 'app', 'floorplan', 'pr-walkthrough.md'), 'utf8'), /\*\*Added\*\* `Server`/);
+  } finally { cleanup(root); }
+});

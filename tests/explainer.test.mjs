@@ -175,3 +175,18 @@ test('--unattended applies to the Explainer: an old show-code/ map is not moved'
     assert.ok(!fs.existsSync(path.join(root, 'floorplan', 'architecture.json')));
   });
 });
+
+test('a settings file is never excerpted, even when the map includes it', () => {
+  const root = makeProject({ ...files, 'api/settings.yaml': 'database_password: hunter2unquoted\n' }, { arch: { ...arch, include: ['code', 'config'],
+    domains: [{ id: 'd', title: 'D', flows: [{ title: 'Settings', steps: [{ node: 'api/settings.yaml', title: 'Read the settings' }] }] }] } });
+  try {
+    git(root, 'init', '-q', '-b', 'main');
+    git(root, 'add', ...Object.keys(files), 'api/settings.yaml');
+    git(root, 'commit', '-qm', 'base');
+    run('scan.mjs', root);
+    run('build.mjs', root, '--no-claude-md');
+    const html = explain(root);
+    assert.match(html, /Read the settings/);
+    assert.doesNotMatch(html, /hunter2unquoted|class="source"/);
+  } finally { cleanup(root); }
+});
