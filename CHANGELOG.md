@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Three views of the same map:** Filters → View as switches between Overview (no endpoints, metrics, architecture badges or diff overlay), Learn (the default) and Deep Dive (developer terms, exports, everything). It replaces "Show technical detail"; if you had that on, the map opens in Deep Dive.
+- **A tour in reading order:** when architecture.json has no `tour`, Start here walks the main parts in dependency order, from where the app starts to its data and outside services, and zooms in on each one. A tour or flows you wrote are used as before.
+- **Patterns explained where they appear:** in Learn, a part or file that uses middleware, a webhook, a scheduled job, a sign-in check, row-level security, an optimistic update, caching or retries says so, with a short explanation and the file and line. Found while scanning, with no model calls.
 - **See what a change touches:** `build.mjs --diff` (or `--diff --base <ref>`) marks the files you changed and everything that imports or calls them, with how many hops away each one is, plus the screens and endpoints affected. Toggle it under Filters. Deleted files and the old side of a rename are listed as not on the map. It is written to the self-ignored `floorplan/diff-overlay.json` and left out of copies you share.
 - **Architecture findings in Health:** dependency cycles between files and modules, coupling hubs (5 or more modules in and 5 or more out) and your own `layerRules` (path-glob layers, or rules between nodes), each with file and line references and a prompt to copy.
 - **Export the map as a picture:** Export (E) has Route and Reach share cards (1200×630), Copy PNG, 2× PNG, JPEG and WebP, and SVG in auto, light or dark. The single-HTML copy is still there.

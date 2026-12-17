@@ -120,7 +120,10 @@ Guided walkthroughs of the app's main jobs, like "Checkout" or "Sign up". A flow
 
 ### Filters
 - **Show connections:** turn kinds of lines on or off (Uses, Web requests, Background jobs and so on).
-- **Show technical detail:** switch to developer terms (Imports, HTTP, Queues), and show each file's exports.
+- **View as** (under Filters) sets how much the map shows, and is remembered in this browser:
+  - **Overview:** the big picture, without endpoints, metrics, architecture badges or the diff overlay.
+  - **Learn:** plain words, with common terms explained on hover and patterns found in the code (webhooks, sign-in checks, retries and so on) explained in the details panel.
+  - **Deep Dive:** developer terms (Imports, HTTP, Queues), each file's exports, and everything else.
 - **Highlight recent work:** turn the green highlights off for a clean map.
 
 ## Asking questions
@@ -196,7 +199,7 @@ The easiest way to get one is to go there on the map and copy the address. **Bac
 
 A map is one HTML file, so you can show it inside another page with an `<iframe>`, including a sandboxed one such as `<iframe sandbox="allow-scripts" src="floorplan/index.html">`. A sandboxed frame, a private window or strict browser settings can stop the map from saving anything, using the clipboard or opening new windows. The map still works:
 
-- **Settings** (panel width, panel open or closed, connection filters, technical detail, recent-work highlights, the folded description, Health issues marked "Not a problem") hold while the page is open, and start fresh next time.
+- **Settings** (panel width, panel open or closed, connection filters, the chosen view, recent-work highlights, the folded description, Health issues marked "Not a problem") hold while the page is open, and start fresh next time.
 - **The tour** doesn't start on its own, because the map can't tell a first visit from the hundredth. **Start here** starts it.
 - **Copy buttons** say "Copied" only when the text really was copied. If the browser blocks copying, the text is selected for you to copy yourself.
 - **Links that open a new window** show the address to copy when the browser blocks the window.
