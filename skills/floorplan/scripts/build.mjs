@@ -21,12 +21,17 @@ import { detectAgent } from './lib/agent.mjs';
 import { buildDiffOverlay, collectChangedFiles, summarizeDiffOverlay } from './lib/diff.mjs';
 import { analyzeArchitecture } from './lib/architecture.mjs';
 import { buildAutoTour } from './lib/tour.mjs';
+import { runPrWalkthrough } from './lib/pr-walkthrough.mjs';
+import { runExplainer } from './lib/explainer.mjs';
 import { resolveLanguage, translator, writingInstruction, LABELS } from './lib/i18n.mjs';
 import { CONCEPT_IDS } from './lib/concepts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILL_DIR = path.resolve(HERE, '..');
 const args = parseArgs(process.argv.slice(2));
+// two modes that read the map instead of building it, each in its own file; each ends the process
+if (args['pr-walkthrough']) { await runPrWalkthrough(args); process.exit(); }
+if (args.explainer) { await runExplainer(args); process.exit(); }
 // what --json prints when the build can't get as far as its report: one error, in the usual shape
 const stopped = (msg) => ({ schema: 'floorplan/build-result@1', ok: false, errors: [msg], warnings: [], report: `✗ ${msg}` });
 // --json promises one JSON object on stdout whatever happens. If the build stops on something nobody planned for
