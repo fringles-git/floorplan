@@ -219,10 +219,10 @@ test('an endpoint removed from a file that stays still names the screen that cal
   const { compareGraphs } = await lib('walkthrough.mjs');
   const nodes = [{ id: 'web', label: 'Website', kind: 'ui' }, { id: 'api', label: 'Server', kind: 'service' }];
   const files = [{ p: 'web/app/orders/page.tsx', n: 'web' }, { p: 'api/server.js', n: 'api' }];
-  const meta = { frameworks: ['next'] };
+  const screens = [{ id: 'orders', name: 'Orders', url: '/orders', file: 'web/app/orders/page.tsx' }];
   const route = { m: 'GET', p: '/api/orders', f: 'api/server.js', l: 1 };
-  const before = { nodes, files, meta, routes: [route], links: [{ a: 'f:web/app/orders/page.tsx', b: 'r:0', k: 'http' }] };
-  const after = { nodes, files, meta, routes: [], links: [] };
+  const before = { nodes, files, screens, routes: [route], links: [{ a: 'f:web/app/orders/page.tsx', b: 'f:api/server.js', k: 'http' }] };
+  const after = { nodes, files, screens, routes: [], links: [] };
   const diff = compareGraphs(before, after, [{ status: 'M', path: 'api/server.js' }]);
   assert.ok(diff.screens.some((s) => JSON.stringify(s).includes('orders')), JSON.stringify(diff.screens));
 });
