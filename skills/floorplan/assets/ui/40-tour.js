@@ -129,15 +129,15 @@
     place();
     go(steps[at]);
     // once the view has settled: close in on this stop's card, or show the whole map for a stop that has none
-    clearTimeout(settle);
-    settle = setTimeout(() => { if (!active()) return; const s = steps[at]; if (s.ref === 'root' || !SC.spotlight(s.ref)) SC.fit(true); }, 450);
+    const turn = ++settle; // a later step, or closing the tour, cancels this one
+    setTimeout(() => { if (!active() || turn !== settle) return; const s = steps[at]; if (s.ref === 'root' || !SC.spotlight?.(s.ref)) SC.fit(true); }, 450);
   }
   function next() { if (at >= steps.length - 1) end(); else show(at + 1); }
   function back() { if (at > 0) show(at - 1); }
   function end() {
     if (!active()) return;
     at = -1;
-    clearTimeout(settle);
+    settle++;
     card.hidden = true;
     SC.store.set(SEEN, true);
     if (SC.state.container === 'root') SC.select(null);
