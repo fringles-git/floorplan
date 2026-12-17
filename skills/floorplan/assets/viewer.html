@@ -358,7 +358,7 @@ body.no-panel #panel-resize { opacity: 0; pointer-events: none; }
 #panel > * { animation: panelIn .4s var(--ease) both; }
 @keyframes panelIn { from { opacity: 0; transform: translateY(6px); } }
 .sec { padding: 18px 20px 6px; }
-.sec:first-child { padding-top: 22px; }
+.sec:first-child:not(.hc-tabs) { padding-top: 22px; } /* the Health toggle is a pill of its own and sets its own padding */
 .sec:last-child { padding-bottom: 22px; }
 .sec h3 { margin: 0 0 8px; font-size: 12.5px; font-weight: 500; color: var(--text-3); display: flex; align-items: center; gap: 6px; }
 .sec h3 .c { color: var(--text-4); }
@@ -652,6 +652,7 @@ const Cap = (t) => t[0].toUpperCase() + t.slice(1);
 if (!G) { document.body.innerHTML = '<p style="padding:2rem">No data. Run build.mjs.</p>'; return; }
 // a blueprint: planned from a PRD, so its files don't exist yet (no line counts, nothing to open in an editor)
 const PLAN = !!G.meta.blueprint;
+const NOTES = !!G.meta.knowledge; // a folder of Markdown notes: the panel counts notes, headings and links, not files, lines and endpoints
 // an exported copy (serve.mjs --export, or the Export button): read-only, for people without Claude or Codex
 const EXPORTED = G.meta.exported || null;
 // set when an exported copy is embedded in a page that takes its "Ask about this" (see askHost)
@@ -1160,15 +1161,22 @@ function recentTip(id) {
 const measure = document.createElement('canvas').getContext('2d');
 const textW = (s, px = 12, w = 500) => { measure.font = `${w} ${px}px Inter, system-ui, sans-serif`; return measure.measureText(s).width; };
 
+// ---------- layer rules ----------
+// Outside services sit at the right edge. One that only starts things (a webhook, a schedule such as pg_cron) leads instead,
+// so its flow reads left to right; one that both sends and receives (Stripe) is left to the layout.
+function externalLayer(sends, receives) { return sends && !receives ? 'FIRST' : sends ? null : 'LAST'; }
+// ---------- end: layer rules ----------
+
 async function layout(view) {
-  const deg = new Map();
+  const deg = new Map(), sent = new Map(), got = new Map();
   const bump = (id) => deg.set(id, (deg.get(id) || 0) + 1);
-  for (const e of view.edges) { bump(e.a); bump(e.b); }
+  const tally = (m, id) => m.set(id, (m.get(id) || 0) + 1);
+  for (const e of view.edges) { bump(e.a); bump(e.b); tally(sent, e.a); tally(got, e.b); }
   const children = [];
   for (const item of view.visible) {
     const [w, hh] = SIZES[info(item).type] || SIZES.file;
     const ext = item.startsWith('n:') && nodes.get(item.slice(2)).kind === 'external';
-    children.push({ id: item, width: w, height: Math.max(hh + cardExtraH(item) + (answerNote(item) ? NOTE_H : 0), (deg.get(item) || 0) * 7 + 28), ...(ext ? { layoutOptions: { 'elk.layered.layering.layerConstraint': 'LAST' } } : {}) });
+    children.push({ id: item, width: w, height: Math.max(hh + cardExtraH(item) + (answerNote(item) ? NOTE_H : 0), (deg.get(item) || 0) * 7 + 28), ...(ext && externalLayer(sent.get(item), got.get(item)) ? { layoutOptions: { 'elk.layered.layering.layerConstraint': externalLayer(sent.get(item), got.get(item)) } } : {}) });
   }
   for (const c of view.connectors) {
     children.push({ id: c.id, width: clamp(textW(info(c.entity).name, 13) + 84, 150, 320), height: Math.max(42, (deg.get(c.id) || 0) * 7 + 14),
@@ -1795,8 +1803,8 @@ function overviewPanel() {
   const p = G.project;
   const tops = kids.get('root') || [];
   const undescribed = G.files.filter((f) => f.auto).length + routes.filter((r) => r.auto).length;
-  return `<div class="sec"><div class="ph"><span class="ico" style="--c:var(--accent)">${icon('feature')}</span><span class="kind">${PLAN ? 'Blueprint' : 'Codebase'}</span></div><h2 class="pt">${h(p.name)}</h2>${p.summary ? `<p class="pd">${h(p.summary)}</p>` : ''}
-      <div class="stats" style="margin-top:14px"><div><b>${fmt(G.meta.counts.files)}</b><span>${PLAN ? 'planned files' : 'files'}</span></div>${PLAN ? `<div><b>${fmt((G.screens || []).length)}</b><span>screens</span></div>` : `<div><b>${fmt(G.meta.counts.loc)}</b><span>lines</span></div>`}<div><b>${fmt(routes.length)}</b><span>endpoints</span></div></div>
+  return `<div class="sec"><div class="ph"><span class="ico" style="--c:var(--accent)">${icon('feature')}</span><span class="kind">${PLAN ? 'Blueprint' : NOTES ? 'Notes' : 'Codebase'}</span></div><h2 class="pt">${h(p.name)}</h2>${p.summary ? `<p class="pd">${h(p.summary)}</p>` : ''}
+      <div class="stats" style="margin-top:14px"><div><b>${fmt(G.meta.counts.files)}</b><span>${PLAN ? 'planned files' : NOTES ? 'notes' : 'files'}</span></div>${PLAN ? `<div><b>${fmt((G.screens || []).length)}</b><span>screens</span></div>` : NOTES ? `<div><b>${fmt(G.files.reduce((n, f) => n + (f.s || []).length, 0))}</b><span>headings</span></div>` : `<div><b>${fmt(G.meta.counts.loc)}</b><span>lines</span></div>`}${NOTES ? `<div><b>${fmt(G.meta.knowledge.links || 0)}</b><span>links</span></div>` : `<div><b>${fmt(routes.length)}</b><span>endpoints</span></div>`}</div>
       ${undescribed ? `<div class="callout">${undescribed} files and endpoints still use generated names. Run the skill again to describe them.</div>` : ''}</div>
     ${systemsSection(tops)}
     ${listSec('Guided flows', G.flows.map((f) => `<a class="row" data-flow="${hk(f.id)}"><span class="dot" style="background:var(--accent)"></span><span class="rt"><div class="rn">${h(f.title)}</div>${f.description ? `<div class="rd">${h(f.description)}</div>` : ''}</span><span class="rc">${f.steps.length} steps</span></a>`))}
@@ -1840,7 +1848,7 @@ function itemPanel(item, viaConnector) {
       const tot = langs.reduce((a, [, v]) => a + v, 0) || 1;
       const palette = ['#a78bfa', '#38bdf8', '#34d399', '#fbbf24', '#f472b6'];
       const nr = routes.filter((r) => chain('f:' + r.f).includes(item)).length;
-      html += `<div class="sec"><div class="stats"><div><b>${fmt(s.files)}</b><span>${PLAN ? 'planned files' : 'files'}</span></div>${PLAN ? '' : `<div><b>${fmt(s.loc)}</b><span>lines</span></div>`}<div><b>${nr}</b><span>endpoints</span></div></div>
+      html += `<div class="sec"><div class="stats"><div><b>${fmt(s.files)}</b><span>${PLAN ? 'planned files' : NOTES ? 'notes' : 'files'}</span></div>${PLAN || NOTES ? '' : `<div><b>${fmt(s.loc)}</b><span>lines</span></div>`}${NOTES ? '' : `<div><b>${nr}</b><span>endpoints</span></div>`}</div>
         ${langs.length && !PLAN ? `<div class="bar">${langs.map(([, v], k) => `<span style="flex:${v};background:${palette[k]}"></span>`).join('')}</div><div class="legend-row">${langs.map(([l, v], k) => `<span><span class="dot" style="background:${palette[k]}"></span>${h(l)} ${Math.round((v / tot) * 100)}%</span>`).join('')}</div>` : ''}</div>`;
     }
     if (n?.packages?.length || n?.hosts?.length || n?.tags?.length) html += `<div class="sec"><h3>Matched by</h3><div class="tags">${[...n.packages.map((p) => 'pkg ' + p), ...n.hosts.map((p) => 'host ' + p), ...n.tags.map((t) => '#' + t)].map((t) => `<span class="tag">${h(t)}</span>`).join('')}</div></div>`;
@@ -1857,7 +1865,7 @@ function itemPanel(item, viaConnector) {
     if (url) actions.push(`<a class="btn soft" href="${hk(url)}">${iconI('open')}Open in editor</a>`);
     if (actions.length) html += `<div class="actions">${actions.join('')}</div>`;
     const owner = nodes.get(f.n);
-    html += `</div><div class="sec"><div class="stats">${PLAN ? `<div><b>${fmt(G.links.filter((l) => l.a === fid).length)}</b><span>uses</span></div>` : `<div><b>${fmt(f.loc)}</b><span>lines</span></div>`}<div><b>${(routesByFile.get(f.p) || []).length}</b><span>endpoints</span></div><div><b>${technical() ? (f.s || []).length : fmt(G.links.filter((l) => l.b === 'f:' + f.p).length)}</b><span>${technical() ? 'exports' : 'used by'}</span></div></div>
+    html += `</div><div class="sec"><div class="stats">${PLAN ? `<div><b>${fmt(G.links.filter((l) => l.a === fid).length)}</b><span>uses</span></div>` : NOTES ? `<div><b>${(f.s || []).length}</b><span>headings</span></div>` : `<div><b>${fmt(f.loc)}</b><span>lines</span></div>`}${NOTES ? `<div><b>${fmt(G.links.filter((l) => l.a === fid).length)}</b><span>links</span></div>` : `<div><b>${(routesByFile.get(f.p) || []).length}</b><span>endpoints</span></div>`}<div><b>${technical() && !NOTES ? (f.s || []).length : fmt(G.links.filter((l) => l.b === 'f:' + f.p).length)}</b><span>${NOTES ? 'linked from' : technical() ? 'exports' : 'used by'}</span></div></div>
       ${owner ? `<div class="list" style="margin-top:12px">${rowFor('n:' + owner.id, 'module')}</div>` : ''}</div>`;
     if (persona !== 'overview') html += listSec('Endpoints', (routesByFile.get(f.p) || []).map((ri) => routeRow(ri)), undefined, 60);
     const inL = G.links.filter((l) => l.b === fid), outL = G.links.filter((l) => l.a === fid);

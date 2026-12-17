@@ -87,6 +87,15 @@
     .hc-a { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 0 17px; }
     .hc-a .btn { height: 30px; padding: 0 12px; font-size: 12.5px; gap: 6px; }
     .hc-a .btn svg.i { width: 14px; height: 14px; }
+    /* three jobs, three colours: look (blue), act (solid, like every primary button), set aside (amber) */
+    :root { --hc-info-bg: rgba(122, 167, 255, .14); --hc-info-text: #b3cbff; --hc-info-hover: rgba(122, 167, 255, .24); }
+    :root[data-theme="light"] { --hc-info-bg: rgba(29, 70, 166, .1); --hc-info-text: #1d46a6; --hc-info-hover: rgba(29, 70, 166, .18); }
+    .hc-a .btn[data-hc-show], .hc-a .btn[data-arch-show] { background: var(--hc-info-bg); color: var(--hc-info-text); }
+    .hc-a .btn[data-hc-show]:hover, .hc-a .btn[data-arch-show]:hover { background: var(--hc-info-hover); color: var(--hc-info-text); }
+    .hc-a .btn[data-hc-fix], .hc-a .btn[data-hc-here], .hc-a .btn[data-arch-fix] { background: var(--on); color: var(--on-text); }
+    .hc-a .btn[data-hc-fix]:hover, .hc-a .btn[data-hc-here]:hover, .hc-a .btn[data-arch-fix]:hover { background: var(--on-hover); color: var(--on-text); }
+    .hc-a .btn[data-hc-dismiss] { background: var(--warn-bg); color: var(--warn-text); }
+    .hc-a .btn[data-hc-dismiss]:hover { background: color-mix(in srgb, var(--warn-text) 20%, transparent); color: var(--warn-text); }
     .hc-calm { margin-top: 14px; padding: 11px 13px; border-radius: 14px; background: var(--ok-bg); color: var(--ok-text); font-size: 13px; line-height: 1.55; }
     .hc-sub { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 12px; font-size: 12px; color: var(--text-2); }
     .hc-sub span { display: inline-flex; align-items: center; gap: 6px; }
@@ -95,7 +104,8 @@
     .hc-chk .k .dot { margin-top: 6px; flex: none; }
     .hc-chk .k b { color: var(--text); font-weight: 500; }
     .hc-chk .k.loud { padding: 10px 12px; border-radius: 14px; background: rgba(var(--ink), .05); color: var(--text); }
-    .hc-tabs { display: flex; gap: 6px; margin: 0 0 14px; padding: 4px; background: rgba(var(--ink), .04); border-radius: 999px; }
+    /* .sec gives its first child 22px on top and 20px beside it; the toggle is a pill of its own, so it sets all four sides itself */
+    .sec.hc-tabs { display: flex; gap: 6px; margin: 14px 20px 14px; padding: 4px; background: rgba(var(--ink), .04); border-radius: 999px; }
     .hc-tabs button { flex: 1; min-height: 34px; border: 0; border-radius: 999px; background: transparent; color: var(--text-2); cursor: pointer; font: inherit; }
     .hc-tabs button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow-card); }
     .hc-tabs .c { margin-left: 5px; }

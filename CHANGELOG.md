@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.12.0 (2026-12-18)
+
+- **Outside services that start things now lead the layout:** a webhook sender (Stripe) or a scheduler (pg_cron) sits left of the part it starts, so its flow reads left to right. Before, every outside service was pushed to the right edge and its connections looped back around. Services that only receive (a database) still trail, and one that does both is left to the layout.
+- **Health looks the same in every style:** the Health / Architecture toggle had 22px of dead space above its buttons and sat off the panel's margin; it is now one even pill. `Show on map`, `Fix with Claude` and `Not a problem` each have a colour of their own (blue, solid, amber), readable in light and dark in all four map styles.
+- **A map of notes says notes:** the side panel of a `--knowledge` map counts notes, headings and links, instead of files, lines and endpoints.
 - **Cursor, GitHub Copilot, Gemini CLI and OpenCode:** a small manifest for each (`.cursor-plugin/`, `.copilot-plugin/`, `gemini-extension.json`, `.opencode/INSTALL.md`) points at the one `skills/floorplan` the Claude Code and Codex plugins already use. No hooks, no servers, nothing downloaded; tests hold them to that, and `CHECKSUMS.txt` now covers them.
 - **Maps of Markdown notes:** `build.mjs --knowledge <folder>` reads an Obsidian vault, an LLM wiki or a docs folder, with no model: frontmatter tags and categories, headings, `[[wikilinks]]` and relative `.md` links become pages and connections in the same viewer. Notes group into communities by category, folder or links, each with a Domain flow. Health lists links that go nowhere and notes nothing links to.
 - **A walkthrough for your pull request:** `build.mjs --pr-walkthrough` compares your branch with where it left main and writes a paste-ready Markdown summary and a light and a dark diagram: parts, connections and endpoints added, changed or removed, and the screens they reach. Everything stays in `floorplan/`, and nothing is posted.
