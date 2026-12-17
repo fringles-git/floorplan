@@ -108,3 +108,13 @@ for (const file of ['52-map-tools.js', '60-export.js']) test(`${file} opens its 
   assert.match(src, /menu\.hidden = false;\s+menu\.classList\.add\('open'\)/);
   assert.match(src, /menu\.hidden = true;\s+menu\.classList\.remove\('open'\)/);
 });
+
+test('the radar draws into its overview, not the first icon in its header', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../skills/floorplan/assets/ui/52-map-tools.js', import.meta.url), 'utf8');
+  assert.match(src, /radarPanel\.querySelector\('svg\[role="group"\]'\)/);
+});
+
+test('a route with no path keeps its start for the next end card', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../skills/floorplan/assets/ui/52-map-tools.js', import.meta.url), 'utf8');
+  assert.match(src, /if \(!route\) \{\s+state\.end = null;/);
+});

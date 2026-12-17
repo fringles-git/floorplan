@@ -131,3 +131,27 @@ test('an import below the first line is referenced by its own line number', asyn
   const lines = Object.fromEntries(extract(src, "typescript", "x.ts").imports.map((i) => [i.spec, i.line]));
   assert.deepEqual(lines, { "./a": 1, "./b": 2, "./c": 3, "./d": 5 });
 });
+
+test('a secret in a layer rule\'s reason is masked before the finding is written', async () => {
+  const fs = (await import('node:fs')).default, path = (await import('node:path')).default;
+  const { makeProject, scanAndBuild, cleanup } = await import('./helpers.mjs');
+  const token = ['sk', 'live', 'a1B2c3D4e5F6g7H8i9J0k1L2'].join('_');
+  const root = makeProject({
+    'ui/a.js': "import { b } from '../data/b.js';\nexport const a = b;\n",
+    'data/b.js': 'export const b = 1;\n',
+  }, { arch: {
+    project: { name: 'Tiny', summary: 'Tiny.' },
+    nodes: [
+      { id: 'ui', label: 'UI', kind: 'ui', summary: 'The UI.', paths: ['ui/**'] },
+      { id: 'data', label: 'Data', kind: 'data', summary: 'The data.', paths: ['data/**'] },
+    ],
+    layerRules: { layers: { ui: ['ui/**'], data: ['data/**'] }, rules: [{ from: 'ui', disallow: ['data'], reason: 'use the key ' + token }] },
+  } });
+  try {
+    scanAndBuild(root);
+    for (const f of ['graph.json', 'index.html']) assert.ok(!fs.readFileSync(path.join(root, 'floorplan', f), 'utf8').includes(token), f);
+    const graph = JSON.parse(fs.readFileSync(path.join(root, 'floorplan', 'graph.json'), 'utf8'));
+    assert.equal(graph.health.architecture.violations.length, 1);
+    assert.match(graph.health.architecture.violations[0].detail, /use the key/);
+  } finally { cleanup(root); }
+});

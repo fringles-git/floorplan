@@ -118,6 +118,7 @@ const scrubFields = (obj, keys, file, where) => {
   if (Array.isArray(arch.edges)) arch.edges.forEach((e, i) => scrubFields(e, ['label', 'description'], A, `edges[${i}]`));
   if (Array.isArray(arch.flows)) arch.flows.forEach((f, i) => { scrubFields(f, ['title', 'description'], A, `flows[${i}]`); if (Array.isArray(f?.steps)) f.steps.forEach((s, j) => scrubFields(s, ['note'], A, `flows[${i}].steps[${j}]`)); });
   if (Array.isArray(arch.tour)) arch.tour.forEach((s, i) => scrubFields(s, ['title', 'note'], A, `tour[${i}]`));
+  if (Array.isArray(arch.layerRules?.rules)) arch.layerRules.rules.forEach((r, i) => scrubFields(r, ['reason'], A, `layerRules.rules[${i}]`));
   if (Array.isArray(arch.annotations)) arch.annotations.forEach((a, i) => scrubFields(a, ['note', 'tags'], A, `annotations[${i}]`));
 }
 // what the scan read from the code: comments and docstrings, and a blueprint's names and descriptions from plan.json

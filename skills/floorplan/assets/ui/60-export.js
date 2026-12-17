@@ -206,7 +206,7 @@
 
   function exportCss() {
     return `
-svg.fp-export { overflow: visible; }
+svg.fp-export { overflow: visible; color: var(--text); font-family: var(--sans); font-size: 13.5px; }
 svg.fp-export *, svg.fp-export *::before, svg.fp-export *::after { animation: none !important; transition: none !important; }
 svg.fp-export .fp-export-bg { fill: var(--bg); }
 svg.fp-export.fp-no-diff .diff-depth { display: none !important; }

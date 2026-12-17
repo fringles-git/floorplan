@@ -198,7 +198,7 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
   radarPanel.innerHTML = `<div class="mt-head"><div><strong>Semantic Radar</strong><small>Click the map or drag the viewport to navigate.</small></div><button class="mt-close" type="button" aria-label="Close Semantic Radar"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><svg role="group" aria-label="Full graph overview"></svg><div class="radar-foot"><span data-radar-count>Map overview</span><span>click to jump</span></div>`;
   document.body.appendChild(radarPanel);
   radarPanel.querySelector('.mt-close').addEventListener('click', () => { radarPanel.hidden = true; });
-  const radarSvg = radarPanel.querySelector('svg');
+  const radarSvg = radarPanel.querySelector('svg[role="group"]');
   const radarEdges = document.createElementNS('http://www.w3.org/2000/svg', 'g');
   const radarNodes = document.createElementNS('http://www.w3.org/2000/svg', 'g');
   const radarViewport = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
@@ -333,6 +333,7 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
     state.end = id;
     const route = Core.shortestDirectedPath(graphNodes(), currentEdges(), state.start, state.end);
     if (!route) {
+      state.end = null; // keep the start, so the next click tries another end
       state.active = null;
       tracerStatus.textContent = 'No directed path connects those visible cards. Choose another end card.';
     } else {

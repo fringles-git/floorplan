@@ -70,3 +70,8 @@ test('raster exports and share cards rasterise the map from a data: URL', async 
   assert.match(src, /const url = svgDataUrl\(data\.svgString\)/);
   assert.match(src, /const sourceUrl = svgDataUrl\(source\.svgString\)/);
 });
+
+test('an exported SVG carries the text styles its cards inherit from the page', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../skills/floorplan/assets/ui/60-export.js', import.meta.url), 'utf8');
+  assert.match(src, /svg\.fp-export \{[^}]*color: var\(--text\); font-family: var\(--sans\); font-size: 13\.5px;/);
+});
