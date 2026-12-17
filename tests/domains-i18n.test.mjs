@@ -167,3 +167,16 @@ test('a shared copy keeps its language, and carries domains only with flows', ()
     assert.doesNotMatch(share('notes'), /"domains":/);
   });
 });
+
+test('the Export dialog offers walkthroughs on a map whose only ones are domains or a generated tour', () => {
+  const src = fs.readFileSync(path.join(SKILL, 'assets', 'ui', '60-export.js'), 'utf8');
+  assert.match(src, /id: 'flows'.*G\.autoTour.*G\.domains/);
+});
+
+test('breadcrumb and menu names from the map are left out of label translation', () => {
+  const src = fs.readFileSync(path.join(SKILL, 'assets', 'ui', '02-i18n.js'), 'utf8');
+  assert.match(src, /closest\('#crumbs button:not\(\[data-root\]\), header \.menu'\)/);
+  assert.match(src, /if \(authored\(el\)\) return;/);
+  assert.match(src, /if \(!v \|\| authored\(el\)\) continue;/);
+  assert.match(fs.readFileSync(path.join(SKILL, 'assets', 'viewer.html'), 'utf8'), /if \(item === 'root'\) b\.dataset\.root = '';/);
+});
