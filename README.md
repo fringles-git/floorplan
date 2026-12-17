@@ -193,6 +193,19 @@ codex plugin add floorplan@floorplan
 
 Start a new chat and ask for a floorplan, or type `$floorplan`. The map's Ask bar runs on your own Codex sign-in, with no API key. More in [Floorplan in Codex](docs/codex.md).
 
+### Cursor, GitHub Copilot, Gemini CLI and OpenCode
+
+They read the same skill, from this repository, with nothing to build or install. Floorplan adds one small manifest for each, and none has hooks, servers or downloads.
+
+| Platform | How |
+| --- | --- |
+| **Cursor** | Clone this repository and open it in Cursor, or add `https://github.com/haydenschmitty/floorplan` under **Cursor Settings → Plugins** (it reads `.cursor-plugin/plugin.json`). |
+| **VS Code + GitHub Copilot** | Clone and open the folder (it reads `.copilot-plugin/plugin.json`). For Copilot CLI: `copilot plugin install haydenschmitty/floorplan`. |
+| **Gemini CLI** | `gemini extensions install https://github.com/haydenschmitty/floorplan` (it reads `gemini-extension.json`). |
+| **OpenCode** | Copy `skills/floorplan` into `.opencode/skills/`. Steps in [`.opencode/INSTALL.md`](.opencode/INSTALL.md). |
+
+These four were written from each platform's skill format and have not been run on the platforms themselves, so if one doesn't pick the skill up, [open an issue](https://github.com/haydenschmitty/floorplan/issues).
+
 ## Quick start
 
 1. Open your project in Claude Code or Codex. For a frontend and backend in separate repos, open the folder that holds both.
@@ -213,6 +226,14 @@ Only what changed is re-read, and what you just worked on lights up under **Rece
 > Here's my PRD. Make me a floorplan of what we'd need to build.
 
 You get a [blueprint](#also-blueprints-for-apps-you-havent-built-yet) of the planned system, clearly marked as a plan.
+
+**A folder of notes instead of code?** Point Floorplan at an Obsidian vault, an LLM wiki or a docs folder:
+
+```sh
+node <skill>/scripts/build.mjs --knowledge path/to/notes
+```
+
+The same map opens, drawn from your Markdown: each note is a file, `[[wikilinks]]` and relative `.md` links are the connections, and notes group by their frontmatter `category`, then their folder, then by how they link. Health lists links to notes that don't exist and notes nothing links to. The notes are only read, and the map goes in `path/to/notes/floorplan/`.
 
 ### Things to try
 

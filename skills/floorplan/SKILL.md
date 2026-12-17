@@ -188,6 +188,10 @@ Run these when the user asks for them; both write into `floorplan/` and post not
 - **"Explain this PR / this branch":** `node <skill>/scripts/build.mjs <root> --pr-walkthrough` (add `--base <ref>` if it doesn't branch off main). It compares the commits on the branch with where it left the base, ignoring uncommitted work, and writes `floorplan/pr-walkthrough.md` plus `pr-walkthrough-light.svg` and `pr-walkthrough-dark.svg`. Give the user the Markdown to paste; they drag the SVGs in themselves. A docs-only or lockfile-only branch gets a note and no diagram. Report what it found, without a verdict on whether the change is safe.
 - **"Make me a page that explains this app":** build the map first, then `node <skill>/scripts/build.mjs <root> --explainer`. It writes `floorplan/explainer.html`: one offline file with a panel per domain flow (or flow, or the tour), and source excerpts from the current commit. It contains code excerpts, so tell the user that before they send it to anyone.
 
+## A folder of Markdown notes instead of code
+
+When the user points at an Obsidian vault, an LLM wiki or a docs folder, run `node <skill>/scripts/build.mjs --knowledge <folder>`. It needs no architecture.json and no scan: it parses the notes itself and writes the map to `<folder>/floorplan/`. Open it as usual. The notes are only read. Report the broken links and unlinked notes from its Health line and offer to fix them.
+
 ## Notes
 
 - Paths are relative to the codebase root and use forward slashes. In a multi-repo root they start with the repo folder, e.g. `api-service/src/**`.

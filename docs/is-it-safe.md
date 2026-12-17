@@ -75,7 +75,7 @@ node --test tests/supply-chain.test.mjs
 
 ## Check that your installed copy is a real release
 
-Every release includes `CHECKSUMS.txt`: a SHA-256 fingerprint of every file the plugin runs from (the skill, the plugin manifests and the marketplace files). To compare your installed copy with the release on GitHub:
+Every release includes `CHECKSUMS.txt`: a SHA-256 fingerprint of every file the plugin runs from (the skill, the manifests for Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI and OpenCode, and the marketplace files). To compare your installed copy with the release on GitHub:
 
 ```bash
 git clone --depth 1 --branch floorplan--v<version> https://github.com/haydenschmitty/floorplan floorplan-check

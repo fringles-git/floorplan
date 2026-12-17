@@ -25,6 +25,7 @@ import { runPrWalkthrough } from './lib/pr-walkthrough.mjs';
 import { runExplainer } from './lib/explainer.mjs';
 import { resolveLanguage, translator, writingInstruction, LABELS } from './lib/i18n.mjs';
 import { CONCEPT_IDS } from './lib/concepts.mjs';
+import { readKnowledge, knowledgeToScan, buildKnowledgeHealth } from './lib/knowledge.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILL_DIR = path.resolve(HERE, '..');
@@ -50,7 +51,13 @@ const unattended = unattendedMode(args);
 if (args['pr-walkthrough']) { await runPrWalkthrough(args); process.exit(); }
 if (args.explainer) { await runExplainer(args); process.exit(); }
 const agent = detectAgent(args);
-const root = path.resolve(args._[0] || '.');
+// --knowledge <dir> draws a folder of Markdown notes instead of code: its map goes in <dir>/floorplan unless a project folder is given
+const knowledgeDir = args.knowledge === undefined ? null : typeof args.knowledge === 'string' ? path.resolve(args.knowledge) : '';
+if (knowledgeDir && args._[0] && path.resolve(args._[0]) !== knowledgeDir) {
+  console.error('✗ with --knowledge the notes folder is the project: build.mjs --knowledge <folder> (the map goes in <folder>/floorplan/)');
+  process.exit(1);
+}
+const root = path.resolve(knowledgeDir || args._[0] || '.');
 const outDir = path.resolve(args.out || mapDir(root));
 const archFile = path.resolve(args.arch || path.join(outDir, 'architecture.json'));
 const scanFile = path.resolve(args.scan || path.join(outDir, '.cache', 'scan.json'));
@@ -67,11 +74,19 @@ const fail = async (msg) => {
   if (args.json) await printJson(stopped(msg), 1);
   console.error(`✗ ${msg}`); process.exit(1);
 };
-if (!fs.existsSync(scanFile)) await fail(`No scan at ${scanFile}. Run: node ${path.join(SKILL_DIR, 'scripts', 'scan.mjs')} "${root}"`);
-if (!fs.existsSync(archFile)) await fail(`No architecture file at ${archFile}. Write it first (see references/schema.md).`);
-const scan = readJsonFile(scanFile);
+let kb = null, knowledge = null;
+if (knowledgeDir !== null) {
+  if (!knowledgeDir || !fs.existsSync(knowledgeDir) || !fs.statSync(knowledgeDir).isDirectory()) await fail('--knowledge needs the folder of notes: build.mjs --knowledge <folder>');
+  kb = readKnowledge(knowledgeDir);
+  if (!kb.pages.length) await fail(`no Markdown notes (.md, .markdown, .mdx) found in ${knowledgeDir}`);
+  knowledge = knowledgeToScan(kb, knowledgeDir);
+  if (kb.capped) warn(`only the first ${kb.pages.length} notes are mapped; ${kb.omitted} more were left out (the limit keeps the map readable)`);
+}
+if (!kb && !fs.existsSync(scanFile)) await fail(`No scan at ${scanFile}. Run: node ${path.join(SKILL_DIR, 'scripts', 'scan.mjs')} "${root}"`);
+if (!kb && !fs.existsSync(archFile)) await fail(`No architecture file at ${archFile}. Write it first (see references/schema.md).`);
+const scan = kb ? knowledge.scan : readJsonFile(scanFile);
 let arch;
-try { arch = readJsonFile(archFile); } catch (e) { await fail(`architecture.json is not valid JSON: ${e.message}`); }
+try { arch = kb ? knowledge.arch : readJsonFile(archFile); } catch (e) { await fail(`architecture.json is not valid JSON: ${e.message}`); }
 
 // ---------- validate shape ----------
 const isStr = (v) => typeof v === 'string' && v.length > 0;
@@ -293,7 +308,7 @@ for (const f of included) {
     else if (key[0] === bestKey[0] && key[1] === bestKey[1]) tie = m.id;
   }
   if (tie) { ambiguous++; if (ambiguousEx.length < 3) ambiguousEx.push(`${f.path} (${best.id} vs ${tie})`); }
-  owner.set(f.path, best ? best.id : 'unassigned');
+  owner.set(f.path, scan.knowledge?.community?.[f.path] || (best ? best.id : 'unassigned'));
 }
 for (const m of matchers) m.hits.forEach((h, i) => { if (!h && m.paths[i] !== NEVER) warn(`node "${m.id}" path "${m.paths[i].glob}" matches no included file`); });
 if (ambiguous) warn(`${ambiguous} file(s) matched two sibling nodes equally; the first declared won. Make globs more specific or add an exclude. e.g. ${ambiguousEx.join('; ')}`);
@@ -656,7 +671,7 @@ if (args.check) {
 // ---------- write graph.json + index.html ----------
 // patterns for Learn's callouts, as [id, line]: from the file's own lines, plus schedules the scan already knows
 function conceptsOf(f) {
-  if (scan.blueprint) return {};
+  if (scan.blueprint || scan.knowledge) return {};
   const found = new Map();
   for (const x of Array.isArray(f.concepts) ? f.concepts : []) if (CONCEPT_IDS.includes(x?.c) && Number.isInteger(x.l)) found.set(x.c, x.l);
   const timed = (f.triggers || []).find((t) => /schedul|cron/i.test(String(t.on)));
@@ -669,6 +684,7 @@ const graph = {
     generatedAt: new Date().toISOString(), scanAt: scan.generatedAt, rootName: scan.rootName, root: scan.root,
     audience, agent,
     ...(editor.template ? { editor: editor.template } : {}),
+    ...(scan.knowledge ? { knowledge: { pages: scan.knowledge.pages, links: scan.knowledge.links, omitted: scan.knowledge.omitted || 0 } } : {}),
     ...(scan.blueprint ? { blueprint: { source: scan.blueprint.source, stack: scan.blueprint.stack, assumptions: scan.blueprint.assumptions } } : {}),
     repos: scan.repos.map(({ path: p, name, branch, head, remote }) => ({ path: p, name, branch, head, remote })),
     counts: { files: included.length, loc: included.reduce((s, f) => s + f.loc, 0), unassigned: unassigned.length },
@@ -715,10 +731,11 @@ if (outTour.length < 2) {
 }
 // extension hooks, computed from the finished graph plus the raw scan
 // a blueprint has no code to check, so its Health is a design review of the plan (computed after screens)
-if (!scan.blueprint) try { graph.health = buildHealth({ graph, scan, arch, root }); } catch (e) { warn(`health check failed: ${e.message}`); graph.health = { issues: [] }; }
+if (!scan.blueprint && !scan.knowledge) try { graph.health = buildHealth({ graph, scan, arch, root }); } catch (e) { warn(`health check failed: ${e.message}`); graph.health = { issues: [] }; }
 try { graph.screens = buildScreens({ graph, scan, arch, root }); } catch (e) { warn(`screen detection failed: ${e.message}`); graph.screens = []; }
+if (scan.knowledge) try { graph.health = buildKnowledgeHealth({ graph, kb }); } catch (e) { warn(`wiki check failed: ${e.message}`); graph.health = { issues: [] }; }
 if (scan.blueprint) try { graph.health = buildPlanHealth({ graph, scan }); } catch (e) { warn(`design review failed: ${e.message}`); graph.health = { issues: [] }; }
-if (!scan.blueprint) {
+if (!scan.blueprint && !scan.knowledge) {
   graph.health ||= { summary: { high: 0, medium: 0, low: 0 }, issues: [] };
   graph.health.architecture = analyzeArchitecture(graph, scan, { ...arch, layerRules });
 }
@@ -803,7 +820,7 @@ const hs = graph.health?.summary;
 if (hs && (hs.high || hs.medium || hs.low)) {
   report.push(`${scan.blueprint ? 'DESIGN REVIEW' : 'HEALTH'}  ${hs.high} important · ${hs.medium} worth fixing · ${hs.low} minor`);
   for (const i of graph.health.issues.filter((x) => x.severity !== 'low' && !dismissalFor(x, graph.health.dismissed)).slice(0, 8)) report.push(`  [${i.severity}] ${i.title}`);
-} else if (hs && !scan.blueprint) report.push('HEALTH  nothing found');
+} else if (hs && !scan.blueprint) report.push(scan.knowledge ? 'WIKI  every link resolves and every note is linked' : 'HEALTH  nothing found');
 // what each check had to look at: a clean result where a check found nothing to read isn't a clean bill of health
 const healthChecked = Array.isArray(graph.health?.checked) ? graph.health.checked : [];
 if (healthChecked.length) {
@@ -836,7 +853,7 @@ if (!args.json) console.log(report.join('\n'));
 else {
   await printJson(result({
     health: hs ? {
-      kind: scan.blueprint ? 'design-review' : 'health',
+      kind: scan.blueprint ? 'design-review' : scan.knowledge ? 'wiki' : 'health',
       high: hs.high, medium: hs.medium, low: hs.low,
       important: graph.health.issues.filter((x) => x.severity !== 'low' && !dismissalFor(x, graph.health.dismissed)).map((i) => ({ severity: i.severity, kind: i.kind, title: i.title })),
       checked: healthChecked,

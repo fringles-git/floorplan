@@ -9,8 +9,8 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// what the plugin runs from: the skill, the plugin manifests and the marketplaces that point at them
-const PARTS = ['skills', '.claude-plugin', '.codex-plugin', '.agents', 'package.json'];
+// what the plugin runs from: the skill, the plugin manifests of each platform and the marketplaces that point at them
+const PARTS = ['skills', '.claude-plugin', '.codex-plugin', '.cursor-plugin', '.copilot-plugin', '.opencode', '.agents', 'gemini-extension.json', 'package.json'];
 const li = process.argv.indexOf('--list');
 const OUT = li > 0 ? path.resolve(process.argv[li + 1]) : path.join(REPO, 'CHECKSUMS.txt');
 

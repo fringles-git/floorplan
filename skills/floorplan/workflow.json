@@ -113,6 +113,7 @@
             "fix_scan": { "fail": "The scan stopped (a repo git can't list, or no files at all). That needs fixing on the machine: see refresh.errors." },
             "fix_plan": { "fail": "plan.json has problems. Blueprints need a person: see SKILL.md." },
             "blueprint": { "skip": true },
+            "knowledge": { "skip": true },
             "fix_build": "fix_build",
             "assign_new_files": "assign_new_files",
             "describe": "describe",

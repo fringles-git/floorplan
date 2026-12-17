@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Cursor, GitHub Copilot, Gemini CLI and OpenCode:** a small manifest for each (`.cursor-plugin/`, `.copilot-plugin/`, `gemini-extension.json`, `.opencode/INSTALL.md`) points at the one `skills/floorplan` the Claude Code and Codex plugins already use. No hooks, no servers, nothing downloaded; tests hold them to that, and `CHECKSUMS.txt` now covers them.
+- **Maps of Markdown notes:** `build.mjs --knowledge <folder>` reads an Obsidian vault, an LLM wiki or a docs folder, with no model: frontmatter tags and categories, headings, `[[wikilinks]]` and relative `.md` links become pages and connections in the same viewer. Notes group into communities by category, folder or links, each with a Domain flow. Health lists links that go nowhere and notes nothing links to.
 - **A walkthrough for your pull request:** `build.mjs --pr-walkthrough` compares your branch with where it left main and writes a paste-ready Markdown summary and a light and a dark diagram: parts, connections and endpoints added, changed or removed, and the screens they reach. Everything stays in `floorplan/`, and nothing is posted.
 - **An Explainer page:** `build.mjs --explainer` writes one offline HTML file that says what the app does, then walks through each flow with numbered steps, a diagram that follows along, and source excerpts pinned to the current commit. It has the map's four styles, light and dark, and prints to PDF.
 - **A Domain view:** add `domains` to architecture.json and the header gets a Structural / Domain switch. Domain lays the app out by what it does for the business, each flow a lane of ordered steps, and each step opens the part, file or endpoint behind it. Maps without `domains` look as they did.
