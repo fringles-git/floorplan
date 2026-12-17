@@ -310,8 +310,8 @@ function extractJs(src, filePath) {
   // every blank line or every "{" of a large file takes quadratic time. A list of names has no length limit:
   // generated API clients import and re-export thousands of characters of them, so the end of a list is found
   // by reading forward once, never by a pattern tried from every "import" or "{")
-  for (const s of importStatements(code, /(?:^|[;\n}])[ \t]*import\b(?=\s)/g)) imports.push({ spec: s.spec, ...parseImportClause(s.clause), line: at(s.index) });
-  for (const m of all(/(?:^|[;\n])[ \t]*import\s+["']([^"'\n]+)["']/g, code)) imports.push({ spec: m[1], names: [], line: at(m.index) });
+  for (const s of importStatements(code, /(?:^|[;\n}])[ \t]*import\b(?=\s)/g)) imports.push({ spec: s.spec, ...parseImportClause(s.clause), line: at(s.index + (code[s.index] === '\n')) }); // the match can start on the newline before
+  for (const m of all(/(?:^|[;\n])[ \t]*import\s+["']([^"'\n]+)["']/g, code)) imports.push({ spec: m[1], names: [], line: at(m.index + (code[m.index] === '\n')) });
   for (const m of reexports(code)) {
     // `export { a as b } from` → exported { b: 'a' }, the names this file passes on
     const clause = m.what.startsWith('{') ? parseImportClause(m.what) : null;
