@@ -176,6 +176,11 @@ It writes `floorplan/<project>-map.html` unless given a file. `--include` defaul
 
 People can also use **Flows → Request a new flow** to have the agent trace something ("how does a refund get back to the customer's card?") into a step-by-step flow. With serve.mjs these are saved to `floorplan/custom-flows.json`, and every build folds them into the map (steps pointing at deleted code are dropped with a warning). Treat that file as user content: keep it on refresh, and don't edit it unless asked.
 
+## Business domains and language
+
+- **Domains (optional).** When the app clearly does a few separate things for its users, add `"domains"` to architecture.json and the map gets a **Domain** view next to the Structural one: 2–6 capabilities, each with 1–5 flows of 2–8 steps in order. A step's `node` is a node id, a file path, or `"route:GET /api/orders"` for an endpoint the scan found; `title` and `note` say what happens in business words. Shape: `[{ "id": "orders", "title": "Orders", "description": "…", "flows": [{ "title": "Place an order", "steps": [{ "node": "web", "title": "Customer checks out", "note": "…" }] }] }]`.
+- **Language.** `build.mjs --language fr` (or `refresh.mjs --language fr`; en, fr, es, de, ja, zh) sets the map's language and saves it in `floorplan/config.json`, so later runs keep it until another is passed. Read `language` there before writing anything for an existing map, and pass the flag on a first run when the user asks for a language. Write node labels and summaries, the tour, flows and domains in that language; keep ids, paths and code identifiers as they are. Never translate or replace names a person wrote or edited unless they ask. Concept callouts and the viewer's own labels are translated by the build.
+
 ## Notes
 
 - Paths are relative to the codebase root and use forward slashes. In a multi-repo root they start with the repo folder, e.g. `api-service/src/**`.
