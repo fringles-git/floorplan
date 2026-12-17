@@ -118,3 +118,13 @@ test('a route with no path keeps its start for the next end card', async () => {
   const src = (await import('node:fs')).readFileSync(new URL('../skills/floorplan/assets/ui/52-map-tools.js', import.meta.url), 'utf8');
   assert.match(src, /if \(!route\) \{\s+state\.end = null;/);
 });
+
+test('a trace is checked against its relationships, not against recycled edge ids', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../skills/floorplan/assets/ui/52-map-tools.js', import.meta.url), 'utf8');
+  assert.match(src, /edgeKeys\(state\.active\.edgeIds\) !== state\.active\.edgeKeys/);
+});
+
+test('radar clicks go through the SVG transform, so letterboxing is accounted for', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../skills/floorplan/assets/ui/52-map-tools.js', import.meta.url), 'utf8');
+  assert.match(src, /matrixTransform\(radarSvg\.getScreenCTM\(\)\.inverse\(\)\)/);
+});

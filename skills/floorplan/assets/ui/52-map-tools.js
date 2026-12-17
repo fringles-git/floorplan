@@ -269,6 +269,11 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
   function currentEdges() {
     return SC.state.view?.edges || [];
   }
+  // projected edge ids (e0, e1, ...) are handed out again on every rebuild, so a trace keeps the relationships too
+  function edgeKeys(ids) {
+    const byId = new Map(currentEdges().map((edge) => [edge.id, JSON.stringify([edge.a, edge.b, edge.k])]));
+    return JSON.stringify(ids.map((id) => byId.get(id) ?? null));
+  }
   function renderLensKinds() {
     kindList.replaceChildren();
     for (const [kind, count] of kinds) {
@@ -311,7 +316,7 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
       if (!reach) {
         tracerStatus.textContent = `Select a visible card first, then choose ${mode}.`;
       } else {
-        state.active = { type: 'reach', ...reach, start: candidate };
+        state.active = { type: 'reach', ...reach, edgeKeys: edgeKeys(reach.edgeIds), start: candidate };
         tracerStatus.textContent = `${mode[0].toUpperCase() + mode.slice(1)} authored reach · ${reach.nodeIds.length} cards · ${reach.edgeIds.length} links · ${reach.hops} hops. This is static map reach, not runtime impact.`;
       }
     }
@@ -337,7 +342,7 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
       state.active = null;
       tracerStatus.textContent = 'No directed path connects those visible cards. Choose another end card.';
     } else {
-      state.active = { type: 'route', ...route, start: state.start, end: state.end };
+      state.active = { type: 'route', ...route, edgeKeys: edgeKeys(route.edgeIds), start: state.start, end: state.end };
       tracerStatus.textContent = `Shortest directed path · ${route.hops} hops · ${route.nodeIds.length} cards.`;
     }
     sync();
@@ -387,12 +392,9 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
   }
 
   function radarPoint(event) {
-    const rect = radarSvg.getBoundingClientRect();
-    const bounds = SC.state.bounds;
-    return {
-      x: bounds.x + (event.clientX - rect.left) / rect.width * bounds.w,
-      y: bounds.y + (event.clientY - rect.top) / rect.height * bounds.h,
-    };
+    // the viewBox is in map coordinates and letterboxed to fit, so go through the SVG's own transform
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(radarSvg.getScreenCTM().inverse());
+    return { x: point.x, y: point.y };
   }
   function jumpToPoint(point) { SC.panTo(point.x, point.y); }
   function syncRadar() {
@@ -575,7 +577,7 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
   SC.on('render', () => {
     if (state.active?.type === 'route' || state.active?.type === 'reach') {
       const current = new Set(graphNodes().map((node) => node.id));
-      if (state.active.nodeIds.some((id) => !current.has(id)) || state.active.edgeIds.some((id) => !currentEdges().some((edge) => edge.id === id))) {
+      if (state.active.nodeIds.some((id) => !current.has(id)) || edgeKeys(state.active.edgeIds) !== state.active.edgeKeys) {
         state.active = null;
         state.start = null;
         state.end = null;

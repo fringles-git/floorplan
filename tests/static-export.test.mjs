@@ -75,3 +75,8 @@ test('an exported SVG carries the text styles its cards inherit from the page', 
   const src = (await import('node:fs')).readFileSync(new URL('../skills/floorplan/assets/ui/60-export.js', import.meta.url), 'utf8');
   assert.match(src, /svg\.fp-export \{[^}]*color: var\(--text\); font-family: var\(--sans\); font-size: 13\.5px;/);
 });
+
+test('the Health part is offered for a map whose only findings are architecture ones', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../skills/floorplan/assets/ui/60-export.js', import.meta.url), 'utf8');
+  assert.match(src, /warn: true, has: [^\n]*G\.health\?\.architecture\?\.counts/);
+});

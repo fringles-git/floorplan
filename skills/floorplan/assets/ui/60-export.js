@@ -80,7 +80,7 @@
     { id: 'recent', label: 'Recent work', hint: 'What was just changed, and why.', on: false, has: !!G.recent?.items?.length },
     PLAN
       ? { id: 'health', label: 'Design review', hint: 'The decisions the plan still leaves open.', on: false, has: !!G.health?.issues?.length }
-      : { id: 'health', label: 'Health check', hint: 'Lists endpoints anyone can use and file locations of secrets, never their values. Only include it for people you trust.', on: false, warn: true, has: !!G.health?.issues?.length },
+      : { id: 'health', label: 'Health check', hint: 'Lists endpoints anyone can use and file locations of secrets, never their values. Only include it for people you trust.', on: false, warn: true, has: !!G.health?.issues?.length || Object.values(G.health?.architecture?.counts || {}).some(Boolean) },
   ].filter((part) => part.has);
 
   function closeMenu(restoreFocus = false) {
