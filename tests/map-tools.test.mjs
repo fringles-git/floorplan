@@ -128,3 +128,9 @@ test('radar clicks go through the SVG transform, so letterboxing is accounted fo
   const src = (await import('node:fs')).readFileSync(new URL('../skills/floorplan/assets/ui/52-map-tools.js', import.meta.url), 'utf8');
   assert.match(src, /matrixTransform\(radarSvg\.getScreenCTM\(\)\.inverse\(\)\)/);
 });
+
+test('matched cards stay lit under selection dimming, and a file\'s own card has a kind', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../skills/floorplan/assets/ui/52-map-tools.js', import.meta.url), 'utf8');
+  assert.match(src, /svg\.dim\.map-tools-active \.node\.mt-hit \.card > \*/);
+  assert.match(src, /SC\.chain\(id\.startsWith\('m:'\) \? 'f:' \+ id\.slice\(2\) : id\)/);
+});

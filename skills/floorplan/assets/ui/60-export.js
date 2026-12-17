@@ -115,7 +115,7 @@
     for (let i = 0; i < refs.length - 1; i++) {
       if (refs[i] && refs[i + 1] && refs[i] !== refs[i + 1]) pairs.push([refs[i], refs[i + 1]]);
     }
-    return { flow: active.f, items, pairs };
+    return { flow: active.f, items, pairs, last: refs.filter(Boolean).at(-1) };
   }
 
   function visibleDiff() {
@@ -391,6 +391,11 @@ svg.fp-export [data-share-route-match] .trace, svg.fp-export [data-share-reach-m
     };
   }
 
+  // by id: the cards are in drawing order, which need not be the route's
+  function markEnd(marks, id, which) {
+    marks.find((node) => node.getAttribute('data-map-item') === id)?.setAttribute(`data-share-route-${which}`, '');
+  }
+
   function decorateRoute(clone) {
     const trace = window.FloorplanMapTools?.routeSnapshot?.();
     if (trace) {
@@ -398,8 +403,8 @@ svg.fp-export [data-share-route-match] .trace, svg.fp-export [data-share-reach-m
       const nodeIds = new Set(trace.nodeIds);
       const marks = [...clone.querySelectorAll('.node[data-map-item]')].filter((node) => nodeIds.has(node.getAttribute('data-map-item')));
       marks.forEach((node) => node.setAttribute('data-share-route-match', ''));
-      marks[0]?.setAttribute('data-share-route-origin', '');
-      marks.at(-1)?.setAttribute('data-share-route-end', '');
+      markEnd(marks, trace.nodeIds[0], 'origin');
+      markEnd(marks, trace.nodeIds.at(-1), 'end');
       const edgeIds = new Set(trace.edgeIds);
       const edgeMarks = [...clone.querySelectorAll('.edge[data-map-edge]')].filter((edge) => edgeIds.has(edge.getAttribute('data-map-edge')));
       edgeMarks.forEach((edge) => edge.setAttribute('data-share-route-match', ''));
@@ -420,8 +425,8 @@ svg.fp-export [data-share-route-match] .trace, svg.fp-export [data-share-reach-m
     const nodeIds = new Set(snapshot.nodeIds);
     const marks = [...clone.querySelectorAll('.node[data-map-item]')].filter((node) => nodeIds.has(node.getAttribute('data-map-item')));
     marks.forEach((node) => node.setAttribute('data-share-route-match', ''));
-    marks[0]?.setAttribute('data-share-route-origin', '');
-    marks.at(-1)?.setAttribute('data-share-route-end', '');
+    markEnd(marks, snapshot.items[0], 'origin');
+    markEnd(marks, snapshot.last, 'end');
     const edgeIds = new Set(snapshot.edges.map((edge) => edge.getAttribute('data-map-edge')));
     const edgeMarks = [...clone.querySelectorAll('.edge[data-map-edge]')].filter((edge) => edgeIds.has(edge.getAttribute('data-map-edge')));
     edgeMarks.forEach((edge) => edge.setAttribute('data-share-route-match', ''));

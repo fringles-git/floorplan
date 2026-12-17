@@ -80,3 +80,10 @@ test('the Health part is offered for a map whose only findings are architecture 
   const src = (await import('node:fs')).readFileSync(new URL('../skills/floorplan/assets/ui/60-export.js', import.meta.url), 'utf8');
   assert.match(src, /warn: true, has: [^\n]*G\.health\?\.architecture\?\.counts/);
 });
+
+test('a Route Share Card marks its ends by route order, not drawing order', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../skills/floorplan/assets/ui/60-export.js', import.meta.url), 'utf8');
+  assert.match(src, /markEnd\(marks, trace\.nodeIds\[0\], 'origin'\)/);
+  assert.match(src, /markEnd\(marks, snapshot\.last, 'end'\)/);
+  assert.doesNotMatch(src, /marks\[0\]\?\.setAttribute\('data-share-route-origin'/);
+});

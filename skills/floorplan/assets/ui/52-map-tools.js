@@ -70,6 +70,8 @@ svg[data-map-style="signal"] .card:not(.connector) { border: 1px solid color-mix
 .mt-actions button { min-height: 34px; padding: 0 10px; border-radius: 9px; background: rgba(var(--ink), .055); font-size: 11.5px; }
 .mt-actions button[aria-pressed="true"] { background: color-mix(in srgb, var(--k-http) 15%, transparent); color: var(--k-http); }
 .mt-hit { opacity: 1 !important; }
+/* a match stays lit even when the viewer's selection dims everything but the selected card's neighbours */
+svg.dim.map-tools-active .node.mt-hit .card > *, html.wk svg.dim.map-tools-active .node.mt-hit foreignObject { opacity: 1; }
 svg.map-tools-active .node.mt-dim .card:not(.connector) { background: color-mix(in srgb, var(--surface) 42%, var(--bg)); box-shadow: none; }
 svg.map-tools-active .node.mt-dim .card .head,
 svg.map-tools-active .node.mt-dim .card .desc,
@@ -254,7 +256,8 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
   function kindOf(id) {
     const item = SC.info(id);
     if (item?.type === 'node') return item.n.kind;
-    const owner = SC.chain(id).find((parent) => parent.startsWith('n:'));
+    // inside a file, its own card is m:<path>; the owner is registered under f:<path>
+    const owner = SC.chain(id.startsWith('m:') ? 'f:' + id.slice(2) : id).find((parent) => parent.startsWith('n:'));
     return owner ? SC.info(owner)?.n?.kind || null : null;
   }
   function currentNodes() {
