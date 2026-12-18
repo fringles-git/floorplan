@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A slow pattern and stricter escaping (CodeQL):** a long run of anchors and tags (`&!&!…`) in a serverless.yml value could make the YAML reader run for ever; it now splits on spaces and checks each part. Names put into patterns are escaped for every regex character, backslash included, in the serverless, route and Health scans.
 - **Credit:** the fork's additions in 0.12.0 (diff overlay, architecture findings, exports, map tools, personas and tours, Domain view, `--language`, PR walkthrough, Explainer, the four platform adapters and `--knowledge`) are by Brandon Lazarre ([@fringles-git](https://github.com/fringles-git)), on top of Hayden Smith's Floorplan. The license and its copyright are unchanged.
 - **Test fixtures no longer look like Stripe keys:** the placeholder used by the Explainer and notes tests is plainly fake (`EXAMPLE…`) and built at run time. A new test fails if any tracked file holds a live-key-shaped string.
 
