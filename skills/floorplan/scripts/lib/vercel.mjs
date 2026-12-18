@@ -14,7 +14,7 @@ const NOT_A_FUNCTION = /\.d\.[cm]?ts$|\.(?:test|spec)\.[cm]?[jt]sx?$|\.config\.[
 // samples in a test folder are no real deployment (as for the other frameworks)
 const TEST_DIR = /(^|\/)(tests?|__tests__|spec|specs|e2e|fixtures?)\//;
 const METHODS = 'GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS';
-const DEFAULT_EXPORT = /^[ \t]*export\s+default\b|^[ \t]*export\s*\{[^}]{0,500}\bas\s+default\b|\bmodule\.exports\s*=|^[ \t]*exports\.default\s*=/m;
+const DEFAULT_EXPORT = /^[ \t]*export\s+default\b|^[ \t]*export\s*\{[^}]{0,500}(?:\bas\s+default\b|\bdefault\s*[,}])|\bmodule\.exports\s*=|^[ \t]*exports\.default\s*=/m;
 const NAMED_EXPORT = new RegExp(`^[ \\t]*export\\s+(?:(?:async\\s+)?function|const|let)\\s+(${METHODS})\\b`, 'gm');
 const MAX_REWRITES = 500;
 
@@ -23,18 +23,102 @@ const json = (text) => { try { const v = JSON.parse(stripJsonComments(text)); re
 /**
  * The methods a handler answers, read from how it looks at req.method: the ones it names when it turns the others
  * away (`if (req.method !== 'POST') return res.status(405)…`), or when it tells several apart. One that's only
- * singled out (`if (req.method === 'OPTIONS')`) says nothing about the rest, so that's any method.
+ * singled out (`if (req.method === 'OPTIONS')`) says nothing about the rest, so that's any method, and so does one
+ * singled out to be turned away (`if (req.method === 'GET') return res.status(405)…`).
  */
 function branchMethods(code) {
-  const found = new Set();
-  let refused = /\b405\b/.test(code);
+  const found = new Set(), away = new Set();
+  let refusals = (code.match(/\b405\b/g) || []).length, refused = false;
   const one = `(['"\`])(${METHODS})`;
-  for (const m of code.matchAll(new RegExp(`\\bmethod\\s*([!=]==?)\\s*${one}\\2`, 'g'))) { found.add(m[3]); if (m[1][0] === '!') refused = true; }
-  if (/\bswitch\s*\(\s*(?:\w{1,40}\.)?method\s*\)/.test(code)) for (const m of code.matchAll(new RegExp(`\\bcase\\s+${one}\\1`, 'g'))) found.add(m[2]);
-  for (const m of code.matchAll(/\[([^\][]{1,200})\]\s*\.includes\(\s*(?:\w{1,40}\.)?method\b/g)) for (const x of m[1].matchAll(new RegExp(one + '\\1', 'g'))) { found.add(x[2]); refused = true; }
-  found.delete('OPTIONS'); // (a CORS preflight)
-  found.delete('HEAD');
-  return found.size && (refused || found.size > 1) ? [...found] : [];
+  // whether the statement a condition leads to answers 405, as in `=== 'GET') return res.status(405)`
+  const turnsAway = (i) => /^[^;}]{0,200}?\b405\b/.test(code.slice(i, i + 210));
+  const branch = (method, i) => { if (turnsAway(i)) { away.add(method); refusals--; } else found.add(method); };
+  for (const m of code.matchAll(new RegExp(`\\bmethod\\s*([!=]==?)\\s*${one}\\2`, 'g'))) {
+    if (m[1][0] === '!') { found.add(m[3]); refused = true; } else branch(m[3], m.index + m[0].length);
+  }
+  if (/\bswitch\s*\(\s*(?:\w{1,40}\.)?method\s*\)/.test(code)) for (const m of code.matchAll(new RegExp(`\\bcase\\s+${one}\\1`, 'g'))) branch(m[2], m.index + m[0].length);
+  for (const m of code.matchAll(/(!\s*)?\[([^\][]{1,200})\]\s*\.includes\(\s*(?:\w{1,40}\.)?method\b/g)) {
+    const listed = [...m[2].matchAll(new RegExp(one + '\\1', 'g'))].map((x) => x[2]);
+    if (!m[1] && turnsAway(m.index + m[0].length)) { for (const x of listed) away.add(x); refusals--; } else for (const x of listed) { found.add(x); refused = true; }
+  }
+  for (const x of ['OPTIONS', 'HEAD', ...away]) found.delete(x); // (OPTIONS is a CORS preflight)
+  return found.size && (refused || refusals > 0 || (found.size > 1 && !away.size)) ? [...found] : [];
+}
+
+/** Where the { at `open` closes, outside strings, or -1 within 20,000 characters. */
+function braceEnd(code, open) {
+  let depth = 0, quote = '';
+  for (let i = open; i < code.length && i < open + 20000; i++) {
+    const c = code[i];
+    if (quote) { if (c === '\\') i++; else if (c === quote || (c === '\n' && quote !== '`')) quote = ''; }
+    else if (c === '"' || c === "'" || c === '`') quote = c;
+    else if (c === '{' || c === '(') depth++;
+    else if ((c === '}' || c === ')') && !--depth) return i;
+  }
+  return -1;
+}
+
+/**
+ * A function's code as one method runs it: without the branches only other methods take (`if (req.method === 'GET')
+ * { … }`, `case 'GET':`, another exported method), so a sign-in check in one of them isn't taken for this one's.
+ */
+export function methodCode(code, method) {
+  const drop = []; // [from, to)
+  const statementEnd = (i) => {
+    while (i < code.length && /\s/.test(code[i])) i++;
+    if (code[i] === '{') { const e = braceEnd(code, i); return e < 0 ? -1 : e + 1; }
+    for (let k = i; k < code.length && k < i + 2000; k++) { if (code[k] === '(' || code[k] === '{') { const e = braceEnd(code, k); if (e < 0) return -1; k = e; } else if (code[k] === ';' || code[k] === '\n') return k + 1; }
+    return -1;
+  };
+  for (const m of [...code.matchAll(/\bif\s*\(/g)].slice(0, 200)) {
+    const open = m.index + m[0].length - 1;
+    if (!/\bmethod\b/.test(code.slice(open, open + 300))) continue;
+    const shut = braceEnd(code, open);
+    if (shut < 0 || shut - open > 500) continue;
+    const cond = code.slice(open + 1, shut);
+    const test = new RegExp(`\\bmethod\\s*([!=])==?\\s*(['"\`])(${METHODS})\\2`, 'g');
+    const parts = cond.split('||').map((p) => [...p.matchAll(test)]);
+    if (parts.some((p) => p.length !== 1)) continue; // not only about the method
+    const not = parts[0][0][1] === '!';
+    if (parts.some((p) => (p[0][1] === '!') !== not) || (not && parts.length > 1)) continue;
+    const listed = parts.some((p) => p[0][3] === method);
+    const then = statementEnd(shut + 1);
+    if (then < 0) continue;
+    if (listed === not) drop.push([shut + 1, then]);
+    // the else is for the others, as long as the method is all the condition asks
+    else if (!cond.includes('&&') && method !== 'ANY') { const e = /^\s*else\b/.exec(code.slice(then, then + 200)); const end = e ? statementEnd(then + e[0].length) : -1; if (end > 0) drop.push([then, end]); }
+  }
+  // case 'GET': … up to the next case; one with nothing in it shares the next one's code
+  const cases = [...code.matchAll(new RegExp(`\\b(?:case\\s+(['"\`])(${METHODS})\\1|default)\\s*:`, 'g'))].slice(0, 200);
+  let shared = [];
+  for (const [k, m] of cases.entries()) {
+    const from = m.index + m[0].length, sw = code.lastIndexOf('switch', m.index);
+    const brace = sw < 0 ? -1 : code.indexOf('{', sw), last = brace < 0 ? -1 : braceEnd(code, brace);
+    const to = Math.min(cases[k + 1]?.index ?? Infinity, last > 0 ? last : Infinity);
+    shared.push(m[2] || 'default');
+    if (to === Infinity || !code.slice(from, to).trim()) continue;
+    const known = cases.some((x) => x[2] === method);
+    if (!shared.includes(method) && !(shared.includes('default') && !known)) drop.push([from, to]);
+    shared = [];
+  }
+  for (const m of code.matchAll(NAMED_EXPORT)) {
+    if (m[1] === method) continue;
+    const end = statementEnd(m.index + m[0].length);
+    if (end > 0) drop.push([m.index, end]);
+  }
+  let out = '', from = 0;
+  for (const [a, b] of drop.sort((x, y) => x[0] - y[0])) { if (b <= from) continue; if (a > from) out += code.slice(from, a); from = Math.max(from, b); }
+  return out + code.slice(from);
+}
+
+/** A function's code, with comments blanked: its file's, and the file's it passes on (export { default } from '../src/orders.js'). */
+export function functionCode(file, has, read) {
+  const code = stripCStyle(read(file));
+  const spec = /^[ \t]*export\s*\{[^}]{0,500}\bdefault\b[^}]{0,500}\}\s*from\s*(['"])(\.[^'"\n]{1,300})\1/m.exec(code)?.[2];
+  if (!spec) return code;
+  const to = P.join(P.dirname(file), spec), bare = to.replace(/\.[cm]?jsx?$/, '');
+  const target = [to, ...['.ts', '.tsx', '.mts', '.js', '.mjs', '.jsx', '/index.ts', '/index.js'].map((x) => bare + x)].find((p) => p !== file && has(p));
+  return target ? `${code}\n${stripCStyle(read(target))}` : code;
 }
 
 /** A vercel.json address as the map writes one: :id as [id], :path* and (.*) as [...path]; null when it's another pattern. */
@@ -79,7 +163,7 @@ export function vercelRoutes(files, routes, read) {
       if (!f.path.startsWith(api) || f.tooLarge || !FUNCTION_FILE.test(f.path) || NOT_A_FUNCTION.test(f.path) || routed.has(f.path)) continue;
       const rel = f.path.slice(api.length);
       if (TEST_DIR.test('/' + rel) || rel.split('/').some((s) => /^[_.]/.test(s))) continue;
-      const code = stripCStyle(read(f.path));
+      const code = functionCode(f.path, (p) => paths.has(p), read);
       const address = `/api/${rel.replace(FUNCTION_FILE, '')}`.replace(/\/index$/, '');
       const lineOf = (i) => code.slice(0, i).split('\n').length;
       const add = (method, index) => {
@@ -105,7 +189,7 @@ export function vercelRoutes(files, routes, read) {
       const source = rewritePath(w?.source);
       const destination = typeof w?.destination === 'string' ? rewritePath(w.destination.split(/[?#]/)[0]) : null;
       // (an address that is all wildcard would claim every request the app makes)
-      if (!source || !destination || !/[^/]/.test(source.replace(/\[[^\]]*\]/g, ''))) continue;
+      if (!source || !destination || (source !== '/' && !/[^/]/.test(source.replace(/\[[^\]]*\]/g, '')))) continue;
       for (const r of own.get(shape(destination)) || []) {
         if (!routes.some((x) => x.path === source && x.method === r.method && x.file === r.file)) routes.push({ ...r, path: source });
       }

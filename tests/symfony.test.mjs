@@ -230,3 +230,74 @@ test("an import whose path can't be read: its routes are kept at their own addre
   assert.deepEqual(keys, ['GET /cart']);
   assert.match(out, /SYMFONY[\s\S]*config\/routes\.php[\s\S]*(?:can't|couldn't) read/);
 });
+
+// ---------- the finer points of Symfony's own loaders ----------
+
+const ALL = { 'config/routes.yaml': 'c:\n    resource: ../src/Controller/\n    type: attribute\n' };
+
+test('a path per language is an endpoint per language, under the matching prefix', () => {
+  const body = "    #[Route(path: ['en' => '/about', 'fr' => '/a-propos'], name: 'about', methods: ['GET'])]\n    public function about() {}";
+  assert.deepEqual(symfony({ ...ALL, 'src/Controller/A.php': controller('App\\Controller', 'A', body) }).keys.sort(), ['GET /a-propos', 'GET /about']);
+  assert.deepEqual(symfony({
+    'config/routes.yaml': 'c:\n    resource: ../src/Controller/\n    type: attribute\n    prefix:\n        en: /en\n        fr: /fr\nhelp:\n    path:\n        en: /help\n        fr: /aide\n    controller: App\\Controller\\A::plain\n    methods: GET\n',
+    'src/Controller/A.php': controller('App\\Controller', 'A', body + "\n\n    #[Route('/plain', name: 'plain', methods: ['GET'])]\n    public function plain() {}"),
+  }).keys.sort(), ['GET /aide', 'GET /en/about', 'GET /en/plain', 'GET /fr/a-propos', 'GET /fr/plain', 'GET /help']);
+});
+
+test("a method's route with no path answers at the class's path; one that can't be read isn't guessed", () => {
+  const { keys } = symfony({ ...ALL, 'src/Controller/A.php': controller('App\\Controller', 'A',
+    "    #[Route(name: 'index', methods: ['GET'])]\n    public function index() {}\n\n    #[Route(self::PATH, name: 'other', methods: ['GET'])]\n    public function other() {}").replace('class A', "#[Route('/api')]\nclass A") });
+  assert.deepEqual(keys, ['GET /api']);
+});
+
+test('route config in PHP: the else of a production block is another environment', () => {
+  const add = (p) => `$routes->add('${p}', '/${p}')->controller([A::class, 'go'])->methods(['GET']);`;
+  const { keys } = symfony({
+    'config/routes.php': `<?php\nuse Symfony\\Component\\Routing\\Loader\\Configurator\\RoutingConfigurator;\nuse App\\Controller\\A;\nreturn function (RoutingConfigurator $routes) {\n    if ($routes->env() === 'prod') { ${add('prod')} } elseif ($routes->env() === 'test') { ${add('test')} } else { ${add('debug')} }\n    if ($routes->env() === 'dev') { ${add('dev')} } else { ${add('live')} }\n};\n`,
+    'src/Controller/A.php': controller('App\\Controller', 'A', '    public function go() {}'),
+  });
+  assert.deepEqual(keys.sort(), ['GET /live', 'GET /prod']);
+});
+
+test("an import's methods replace those of the routes it brings in", () => {
+  const { keys } = symfony({
+    'config/routes.yaml': ALL['config/routes.yaml'] + '    methods: [GET]\n',
+    'src/Controller/A.php': controller('App\\Controller', 'A', "    #[Route('/any', name: 'any')]\n    public function any() {}\n\n    #[Route('/post', name: 'post', methods: ['POST'])]\n    public function post() {}"),
+  });
+  assert.deepEqual(keys.sort(), ['GET /any', 'GET /post']);
+});
+
+test('actions inherited from a base controller are served under each class that extends it', () => {
+  const list = "    #[Route('/list', name: 'list', methods: ['GET'])]\n    public function list() {}\n\n    #[Route('/drop', name: 'drop', methods: ['DELETE'])]\n    public function drop() {}";
+  const { keys } = symfony({ ...ALL,
+    'src/Base/Crud.php': controller('App\\Base', 'Crud', list).replace('class Crud', 'abstract class Crud'),
+    'src/Controller/Products.php': controller('App\\Controller', 'Products', '    public function drop() {}').replace('class Products', "#[Route('/products', name: 'products_')]\nclass Products extends \\App\\Base\\Crud"),
+    'src/Controller/Orders.php': controller('App\\Controller', 'Orders', '').replace('class Orders', "#[Route('/orders', name: 'orders_')]\nclass Orders extends \\App\\Base\\Crud"),
+    'src/Controller/Bare.php': '<?php\nnamespace App\\Controller;\nclass Bare extends \\App\\Base\\Single {}\n',
+    'src/Base/Single.php': controller('App\\Base', 'Single', "    #[Route('/single', name: 'single', methods: ['GET'])]\n    public function single() {}").replace('class Single', 'abstract class Single'),
+  });
+  // (Products declares drop() again, with no route)
+  assert.deepEqual(keys.sort(), ['DELETE /orders/drop', 'GET /orders/list', 'GET /products/list', 'GET /single']);
+});
+
+test('annotations written through an imported namespace or another name', () => {
+  const { keys } = symfony({ ...ALL,
+    'src/Controller/A.php': "<?php\nnamespace App\\Controller;\n\nuse Symfony\\Component\\Routing\\Annotation as Routing;\nuse Symfony\\Component\\Routing\\Annotation\\Route as Address;\n\nclass A\n{\n    /**\n     * @Routing\\Route(\"/products\", methods={\"GET\"})\n     */\n    public function products() {}\n\n    /**\n     * @Address({\"en\"=\"/hi\", \"fr\"=\"/salut\"}, name=\"hi\", methods={\"GET\"})\n     */\n    public function hi() {}\n\n    /** @Other(\"/nothing\") */\n    public function other() {}\n}\n" });
+  assert.deepEqual(keys.sort(), ['GET /hi', 'GET /products', 'GET /salut']);
+});
+
+test("a route without a name gets FrameworkBundle's, so config can replace it", () => {
+  const { keys } = symfony({
+    'config/routes.yaml': ALL['config/routes.yaml'] + 'app_product_list:\n    path: /catalog\n    controller: App\\Controller\\ProductController::list\n    methods: GET\n',
+    'src/Controller/ProductController.php': controller('App\\Controller', 'ProductController', "    #[Route('/products', methods: ['GET'])]\n    public function list() {}"),
+  });
+  assert.deepEqual(keys, ['GET /catalog']);
+});
+
+test("an XML import isn't read, so the controllers it might load are still listed", () => {
+  const { keys } = symfony({
+    'config/routes.yaml': 'x:\n    resource: routes.xml\n    type: xml\n', 'config/routes.xml': '<routes/>',
+    'src/Controller/A.php': controller('App\\Controller', 'A', "    #[Route('/a', methods: ['GET'])]\n    public function a() {}"),
+  });
+  assert.deepEqual(keys, ['GET /a']);
+});
