@@ -144,6 +144,7 @@ The map also reports file- and module-level dependency cycles and coupling hotsp
 
 | field | meaning |
 |---|---|
+| `updatedAt` | ISO 8601 UTC timestamp printed by recent.mjs. The map shows this date, and recent.mjs uses it to find newer commits when there was no refresh. |
 | `tasks[].title` | 2–5 words, shown on hover and as the board title |
 | `tasks[].request` | what the user asked for, in their words (shortened). Shown as "You asked: …" |
 | `tasks[].summary` | 1–2 sentences: what was done toward it, and where it stands. Mention deletions here; deleted files aren't on the map |
@@ -151,7 +152,7 @@ The map also reports file- and module-level dependency cycles and coupling hotsp
 | `items[].change` | `"new"` or `"changed"` (default) |
 | `items[].note` | 1–2 plain sentences: what changed on this card, and how it serves the request |
 
-`{ "tasks": [] }` clears all highlights.
+An empty `tasks` array clears all highlights. Include `updatedAt` when clearing them too.
 
 ## Full example
 
