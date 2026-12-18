@@ -1,7 +1,7 @@
 // Resolve import specifiers to files in the codebase, or to named external packages.
 import fs from 'node:fs';
 import path from 'node:path';
-import { readJsonLoose, stripJsonComments, MAX_CONFIG_BYTES, globToRegExp, reasonableGlob } from './common.mjs';
+import { readJsonLoose, stripJsonComments, MAX_CONFIG_BYTES, projectGlob } from './common.mjs';
 
 const P = path.posix;
 
@@ -607,6 +607,7 @@ export function createResolver(root, files) {
 
   // import.meta.glob patterns: './x/*.vue' is relative to the importing file, '/src/x/*.vue' to the Vite root,
   // taken as the nearest folder above it holding a vite.config or a package.json; a '!' pattern leaves files out.
+  // The `base` option is the folder relative patterns start from, itself relative to the file or the root.
   const VITE_CONFIGS = ['vite.config.js', 'vite.config.mjs', 'vite.config.cjs', 'vite.config.ts', 'vite.config.mts', 'vite.config.cts'];
   const viteRootCache = new Map();
   const viteRoot = (dir) => {
@@ -617,23 +618,20 @@ export function createResolver(root, files) {
     viteRootCache.set(dir, found);
     return found;
   };
-  const resolveGlob = (from, patterns) => {
-    const dir = P.dirname(from);
-    const compile = (p) => {
-      if (!reasonableGlob(p)) return null;
-      p = p.replace(/(?:\*\*\/)+/g, '**/');
-      try { return globToRegExp(P.normalize(P.join(p.startsWith('/') ? viteRoot(dir) : dir, p))); } catch { return null; }
-    };
+  const resolveGlob = (from, patterns, base) => {
+    const own = P.dirname(from), root = viteRoot(own);
+    const dir = base ? P.join(base.startsWith('/') ? root : own, base) : own;
+    const compile = (p) => projectGlob(P.join(/^(?:\/|\*\*\/)/.test(p) ? root : dir, p));
     const include = patterns.filter((p) => !p.startsWith('!')).map(compile).filter(Boolean);
     const exclude = patterns.filter((p) => p.startsWith('!')).map((p) => compile(p.slice(1))).filter(Boolean);
     const hits = [];
     // (Vite never loads the importing file itself)
-    for (const p of fileSet) if (p !== from && include.some((re) => re.test(p)) && !exclude.some((re) => re.test(p))) hits.push(p);
+    for (const p of fileSet) if (p !== from && include.some((test) => test(p)) && !exclude.some((test) => test(p))) hits.push(p);
     return hits.length ? { files: hits.sort() } : { unresolved: true };
   };
 
   return function resolve(file, imp) {
-    if (imp.glob) return resolveGlob(file.path, imp.glob);
+    if (imp.glob) return resolveGlob(file.path, imp.glob, imp.base);
     const lang = file.lang;
     switch (lang) {
       case 'typescript': case 'javascript': case 'vue': case 'svelte': case 'astro': return resolveJs(file.path, imp.spec);
