@@ -21,7 +21,8 @@ const CS_AUTH_BASE = /^(AuthorizeAttribute|IAuthorizationFilter|IAsyncAuthorizat
 // The other MVC filters. They serve for caching, logging and validation as much as for sign-in, so one counts as a
 // check only when its own code turns callers away (CS_REJECTS); otherwise build goes by its name, and only says so.
 const CS_FILTER_BASE = /^(?:I(?:Async)?(?:Resource|Action|Authorization)Filter|ActionFilterAttribute)$/;
-const CS_REJECTS = /\b(?:Unauthorized|Forbid|Challenge)\w{0,40}\s*\(|\bStatus40[13]\w{0,40}|\b40[13]\b|\b\w{0,40}Redirect\w{0,40}\s*\([^;]{0,200}?(?:log-?in|sign-?in)/i;
+// (it sets the result or the status, throws, or sends to a sign-in page; one that only reads a 403 to log it doesn't)
+const CS_REJECTS = /\.Result\s*=(?!=)[^;]{0,300}?(?:Unauthorized|Forbid|Challenge|40[13]\b|log-?in|sign-?in)|\bStatusCode\s*=(?!=)[^;=]{0,60}?40[13]\b|\bthrow\s+new\s+(?:Unauthorized|Forbidden|Authentication)|\b(?:Challenge|Forbid)Async\s*\(|\bRedirect\w{0,40}\s*\([^;]{0,200}?(?:log-?in|sign-?in)/i;
 // A filter registered once for every controller: options.Filters.Add<CheckLoginFilter>(), .Add(new X(…)), .Add(typeof(X))
 const CS_GLOBAL_FILTER = /\bFilters\s*\.\s*Add(?:Service)?\s*(?:<\s*([\w.]{1,200})\s*>|\(\s*(?:new\s+|typeof\s*\(\s*)([\w.]{1,200}))/g;
 // Framework base classes: following them further says nothing about the project's own checks

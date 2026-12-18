@@ -500,24 +500,96 @@ function fastifyHooks(code) {
     if (name) hooks.push({ name, v: m[1], index: m.index, from: 1, to: Infinity, block: -1 });
   }
   if (!hooks.length) return hooks;
-  // the braces around each hook, in one pass over the code outside strings
+  // the braces around each hook, and each x.register(…) call, in one pass over the code outside strings
   const makers = [...code.matchAll(/(?<![\w$.])(?:const|let|var)\s+([A-Za-z_$][\w$]{0,60})\s*(?::[^=;\n]{1,200}?)?=\s*(?:await\s+)?(?:[Ff]astify)\s*(?:<[^;()]{0,200}?>\s*)?\(/g)].map((m) => ({ v: m[1], index: m.index, block: -1 }));
+  const registers = [...code.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]{0,60})\s*\.register\s*\(/g)].slice(0, 500).map((m) => ({ v: m[1], index: m.index + m[0].length - 1, at: m.index, line: at(m.index), from: at(m.index), to: 0 }));
+  const opened = new Map(registers.map((r) => [r.index, r]));
   const marks = [...hooks, ...makers].sort((a, b) => a.index - b.index);
-  const open = [];
+  const open = [], parens = [];
   let quote = '', k = 0;
   for (let i = 0; i < code.length; i++) {
     while (k < marks.length && marks[k].index === i) marks[k++].block = open.length ? open[open.length - 1] : -1;
     const c = code[i];
     if (quote) { if (c === '\\') i++; else if (c === quote || (c === '\n' && quote !== '`')) quote = ''; }
     else if (c === '"' || c === "'" || c === '`') quote = c;
+    else if (c === '(') parens.push(i);
+    else if (c === ')') { const r = opened.get(parens.pop()); if (r) r.to = at(i); }
     else if (c === '{') open.push(i);
     else if (c === '}' && open.length) { const b = open.pop(); for (const h of hooks) if (h.block === b) { h.from = at(b); h.to = at(i); } }
   }
-  for (const h of hooks) if (makers.some((x) => x.v === h.v && x.block === h.block)) h.root = true;
+  // a plugin written as a function of this file and registered by name: app.register(orders)
+  for (const r of registers.slice(0, 100)) {
+    const name = /^\s*([A-Za-z_$][\w$]{0,60})\s*[,)]/.exec(code.slice(r.index + 1, r.index + 100))?.[1]?.replace(/\$/g, '\\$');
+    const fn = name && new RegExp(`(?<![\\w$.])(?:function\\s+${name}\\s*\\(|(?:const|let|var)\\s+${name}\\s*(?::[^=\\n]{1,100})?=\\s*(?:async\\s*)?(?:function\\b[^(]{0,60})?\\()`).exec(code);
+    if (!fn) continue;
+    const params = code.indexOf(')', fn.index), open = params < 0 ? -1 : code.indexOf('{', params);
+    const body = bracedBody(code, open);
+    if (body) registers.push({ ...r, named: true, from: at(fn.index), to: at(open + body.length - 1) });
+  }
+  for (const h of hooks) {
+    if (makers.some((x) => x.v === h.v && x.block === h.block)) h.root = true;
+    // a route is behind it on the same instance, or on a plugin registered on that instance, however deep
+    h.covers = (v, line) => {
+      const around = registers.filter((r) => r.at > h.block && r.at >= 0 && r.line >= h.from && r.line <= h.to && r.from <= line && r.to >= line);
+      if ((line < h.from || line > h.to) && !around.some((r) => r.named)) return false;
+      for (const r of around.sort((a, b) => b.from - a.from)) v = r.v;
+      return v === h.v;
+    };
+  }
   return hooks;
 }
 // an inline hook that turns the caller away for lack of a sign-in (one that only logs, or answers 429, doesn't count)
 const HOOK_REJECTS = /\.(?:code|status|sendStatus)\(\s*40[13]\b|\bjwtVerify\s*\(|\b(?:Unauthorized|Forbidden)\w{0,20}\s*\(|\bunauthorized\s*\(/;
+
+/** The text from the { at `open` to the } that closes it, outside strings; '' when there's none within 20,000 characters. */
+function bracedBody(code, open) {
+  if (open < 0) return '';
+  let depth = 0, quote = '';
+  for (let i = open; i < code.length && i < open + 20000; i++) {
+    const c = code[i];
+    if (quote) { if (c === '\\') i++; else if (c === quote || (c === '\n' && quote !== '`')) quote = ''; }
+    else if (c === '"' || c === "'" || c === '`') quote = c;
+    else if (c === '{') depth++;
+    else if (c === '}' && !--depth) return code.slice(open, i + 1);
+  }
+  return '';
+}
+
+/** The plugin files an instance registers (any instance, without `v`), by the path they're imported from, and whether a folder is autoloaded. */
+function fastifyRegisters(code, v) {
+  const registers = new Set();
+  let autoload = false;
+  for (const m of [...code.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]{0,60})\s*\.register\s*\(/g)].slice(0, 500)) {
+    if (v && m[1] !== v) continue;
+    const arg = code.slice(m.index + m[0].length, m.index + m[0].length + 400).trimStart();
+    const inline = /^(?:await\s+)?(?:import|require)\s*\(\s*["'`]([^"'`\n]{1,300})["'`]/.exec(arg)?.[1];
+    const name = /^([A-Za-z_$][\w$]{0,60})/.exec(arg)?.[1];
+    if (inline) registers.add(inline);
+    else if (name && /auto_?load/i.test(name)) autoload = true;
+    else if (name) {
+      const spec = new RegExp(`(?:\\bimport\\b[^;"'\`]{0,400}?(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])[^;"'\`]{0,400}?\\bfrom\\s*|(?<![\\w$])${name.replace(/\$/g, '\\$')}\\s*=\\s*(?:await\\s+)?(?:require|import)\\s*\\(\\s*)["'\`]([^"'\`\\n]{1,300})["'\`]`).exec(code.slice(0, 60000))?.[1];
+      if (spec) registers.add(spec);
+    }
+  }
+  return { registers: [...registers], ...(autoload ? { autoload } : {}) };
+}
+
+/** Variables that hold a secret from the environment wherever the file uses the name: one also declared as something else, or a parameter, isn't one. */
+function envSecretNames(code) {
+  const names = new Set(), other = new Set();
+  for (const m of code.matchAll(/(?<![\w$.])(?:const|let|var)\s+(\{[^}]{0,500}\}|\[[^\]]{0,500}\]|[A-Za-z_$][\w$]{0,60})([^;\n]{0,300})/g)) {
+    const single = /^[A-Za-z_$]/.test(m[1]);
+    const secret = single && /^\s*(?::[^=]{1,60})?=\s*process\.env(?:\.|\[\s*['"])\w{0,60}(?:SECRET|TOKEN|KEY|PASSWORD)/.test(m[2]);
+    for (const n of m[1].match(/[A-Za-z_$][\w$]*/g) || []) (secret ? names : other).add(n);
+  }
+  if (!names.size) return names;
+  for (const m of code.matchAll(/(\w{0,20})\s{0,5}\(([^()]{1,300})\)\s{0,20}(?:=>|\{)/g)) {
+    if (/^(?:if|while|for|switch)$/.test(m[1]) || /[=!]==?|&&|\|\|/.test(m[2])) continue;
+    for (const n of m[2].match(/[A-Za-z_$][\w$]*/g) || []) other.add(n);
+  }
+  for (const n of other) names.delete(n);
+  return names;
+}
 
 /**
  * Whether a handler compares what it was sent with a secret kept in a variable first: `const expected =
@@ -526,7 +598,7 @@ const HOOK_REJECTS = /\.(?:code|status|sendStatus)\(\s*40[13]\b|\bjwtVerify\s*\(
  */
 function comparesEnvSecret(code, body) {
   if (!/\bheaders?\b|\bquery\b/i.test(body)) return false;
-  const names = new Set([...code.matchAll(/(?<![\w$.])(?:const|let|var)\s+([A-Za-z_$][\w$]{0,60})\s*(?::[^=;\n]{1,60})?=\s*process\.env(?:\.|\[\s*['"])\w{0,60}(?:SECRET|TOKEN|KEY|PASSWORD)/g)].map((m) => m[1]));
+  const names = new Set([...envSecretNames(code), ...envSecretNames(body)]); // (the handler's own declaration wins)
   if (!names.size) return false;
   for (const m of body.matchAll(/([\w$.\])'"`]{1,80})\s*[!=]==?\s*(?:[`'"]Bearer\s+\$\{\s*)?([\w$.'"`]{1,80})/g)) {
     const [a, b] = [m[1].split(/[^\w$]/).pop(), m[2].split(/[^\w$.]/)[0] || m[2]];
@@ -773,7 +845,7 @@ function jsRoutes(src, f, out) {
   // route tables (keyed, listed, Bun.serve's) are checked by the dispatcher or inside the handler, where this can't
   // see; leaving them out also keeps them from cutting short the code read for the routes around them
   const routes = (f.routes || []).filter((r) => r.framework !== 'table');
-  if (!routes.length && !/\.use\(/.test(src) && !/(^|\/)middleware\.(t|j)s$/.test(f.path) && !/\bAPP_GUARD\b|\.useGlobalGuards\s*\(|\bCanActivate\b|\bapplyDecorators\s*\(|\.addHook\s*\(/.test(src)) return;
+  if (!routes.length && !/\.use\(/.test(src) && !/(^|\/)middleware\.(t|j)s$/.test(f.path) && !/\bAPP_GUARD\b|\.useGlobalGuards\s*\(|\bCanActivate\b|\bapplyDecorators\s*\(|\.(?:addHook|register)\s*\(/.test(src)) return;
   const lines = src.split('\n');
   // NestJS: `{ provide: APP_GUARD, useClass: AuthGuard }` in a module, or `app.useGlobalGuards(new JwtAuthGuard())`
   // in main.ts, guards every Nest route of the app, except the ones a @Public()-style decorator opens. It turns
@@ -789,7 +861,7 @@ function jsRoutes(src, f, out) {
   if (/\bCanActivate\b/.test(src)) {
     const code = stripCStyle(src);
     for (const m of [...code.matchAll(/\bclass\s+([A-Za-z_$][\w$]{0,80})[^{;]{0,200}\bimplements\b[^{;]{0,200}\bCanActivate\b/g)].slice(0, 50)) {
-      const body = code.slice(m.index + m[0].length, m.index + 12000).split(/^\}/m)[0];
+      const body = bracedBody(code, code.indexOf('{', m.index + m[0].length));
       // it reads who is calling, and turns some callers away
       const checks = /\.user\b|\bheaders\b|\bauthorization\b|\bsession\b|\bcookies\b/i.test(body) && /\b(?:Unauthorized|Forbidden)Exception\b|\breturn\s+false\b|\breturn\s+(?:!!|Boolean\s*\()/.test(body);
       out.push({ k: 'nest-guard', name: m[1], line: lineIndex(code)(m.index), ...(checks ? { checks } : {}) });
@@ -820,9 +892,11 @@ function jsRoutes(src, f, out) {
   const lineOf = lineIndex(src);
   const typed = new Map();
   const routeId = (line, receiver, method, url) => `${line}:${receiver}:${method}:${url}`;
-  const jsCode = routes.length || /\.addHook\s*\(/.test(src) ? stripCStyle(src) : '';
+  const jsCode = routes.length || /\.(?:addHook|register)\s*\(/.test(src) ? stripCStyle(src) : '';
   const hooks = fastifyHooks(jsCode);
-  for (const h of hooks) if (h.root) out.push({ k: 'global-guard', framework: 'fastify', ...(h.name === 'addHook' ? {} : { name: h.name }), line: lineOf(h.index) });
+  const isExpress = /\bfrom\s{0,5}['"]express['"]|\brequire\(\s{0,5}['"]express['"]/.test(src);
+  for (const h of hooks) if (h.root) out.push({ k: 'global-guard', framework: 'fastify', ...(h.name === 'addHook' ? {} : { name: h.name }), ...fastifyRegisters(jsCode, h.v), line: lineOf(h.index) });
+  if (/\.register\s*\(/.test(jsCode)) out.push({ k: 'fastify-plugins', ...fastifyRegisters(jsCode), line: 1 });
   for (const head of jsShorthandHeads(jsCode)) {
     if (head.typed) typed.set(routeId(lineOf(head.start), head.receiver, head.method, head.path), head);
   }
@@ -915,8 +989,9 @@ function jsRoutes(src, f, out) {
     const next = Math.min(...routes.map((x) => x.line).filter((l) => l > r.line), r.line + 60);
     const body = typedArgs?.handler ?? lines.slice(r.line - 1, Math.min(next - 1, r.line + 60)).join('\n');
     const prior = uses.find((u) => u.v === r.var && u.line < r.line);
-    const hook = hooks.find((h) => r.line >= h.from && r.line <= h.to);
+    const hook = hooks.find((h) => h.covers(r.var, r.line));
     rec.js = true;
+    if (isExpress) rec.express = true;
     if (mw) Object.assign(rec, { guard: mw, via: 'middleware' });
     else if (prior) Object.assign(rec, { guard: prior.name, via: 'router' });
     else if (hook) Object.assign(rec, hook.name === 'addHook' ? { via: 'hook' } : { guard: hook.name, via: 'hook' });
@@ -1925,9 +2000,29 @@ export function buildHealth({ graph, scan, arch, root }) {
     const into = ownChecks.get(`${repo}|${x.name}`) ? globalGuards : suggestsCheck(x.name) ? unproven : null;
     if (into) { if (!into.has(repo)) into.set(repo, []); into.get(repo).push(g); }
   }
-  // the package a file belongs to (its nearest package.json), so a Fastify instance's hook covers its own app's routes
-  const packageDirs = new Set(scan.files.filter((f) => /(^|\/)package\.json$/.test(f.path)).map((f) => path.posix.dirname(f.path)));
-  const packageOf = (p) => { let d = path.posix.dirname(p); while (d !== '.' && !packageDirs.has(d)) d = path.posix.dirname(d); return d; };
+  // Fastify: a hook on the instance covers the plugin files registered on it, and the ones those register in turn.
+  // A registered name is matched to the file this one imports under that path.
+  const edgesFrom = new Map();
+  for (const e of scan.edges || []) { if (!edgesFrom.has(e.from)) edgesFrom.set(e.from, []); edgesFrom.get(e.from).push(e.to); }
+  const fastifyFiles = new Map(); // the global guard -> the files behind it
+  const behindFastify = (g) => {
+    if (fastifyFiles.has(g)) return fastifyFiles.get(g);
+    const behind = new Set(), todo = [[g.file, g]];
+    while (todo.length) {
+      const [file, { registers = [], autoload }] = todo.pop();
+      const tails = registers.map((x) => x.replace(/^(?:\.{0,2}\/|[@~]\/|#)+/, '').replace(/\.[cm]?[jt]sx?$/, ''));
+      const isBarrel = /(^|\/)index\.[cm]?[jt]s$/.test(file) && file !== g.file;
+      const next = (edgesFrom.get(file) || []).filter((to) => { const stem = '/' + to.replace(/\.[cm]?[jt]sx?$/, ''); return isBarrel || tails.some((t) => stem.endsWith('/' + t) || stem.endsWith('/' + (t ? t + '/' : '') + 'index')); });
+      if (autoload) { const dir = path.posix.dirname(file); for (const f of scan.files) if (f.path.startsWith(dir === '.' ? '' : dir + '/')) next.push(f.path); }
+      for (const to of next) {
+        if (behind.has(to) || to === g.file) continue;
+        behind.add(to);
+        todo.push([to, findings(to).find((x) => x.k === 'fastify-plugins') || {}]);
+      }
+    }
+    fastifyFiles.set(g, behind);
+    return behind;
+  };
   const verifiedHelpers = new Map();
   for (const f of scan.files) {
     if (TEST_FILE.test(f.path)) continue;
@@ -2125,7 +2220,7 @@ export function buildHealth({ graph, scan, arch, root }) {
     // an ASP.NET Core fallback policy guards its own project (the .csproj folder), and nothing else guards C# endpoints
     const csRoute = /\.cs$/.test(r.f);
     const covers = (g) => ((g.framework === 'flask' || g.framework === 'fastapi') && /\.py$/.test(r.f))
-      || (g.framework === 'fastify' && fnd.js && packageOf(g.file) === packageOf(r.f))
+      || (g.framework === 'fastify' && fnd.js && !fnd.express && behindFastify(g).has(r.f))
       || (g.framework === 'express' && !csRoute) || (g.framework === 'next' && !csRoute && fnd.fn === r.m)
       || (g.framework === 'aspnet' && csRoute && !(g.controllersOnly && fnd.minimal) && cs.projectOf(g.file) === cs.projectOf(r.f))
       || (g.framework === 'nest' && fnd.nest && !fnd.nestPublic);

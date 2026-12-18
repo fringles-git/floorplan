@@ -14,7 +14,7 @@
 
 import path from 'node:path';
 import { parseYaml } from './serverless.mjs';
-import { compileGlob, reasonableGlob } from './common.mjs';
+import { projectGlob } from './common.mjs';
 
 const P = path.posix;
 const ENV = 'prod';
@@ -38,6 +38,14 @@ const withSlash = (p) => (p.startsWith('/') ? p : '/' + p);
 /** A prefix put in front of a path, as Symfony's addPrefix does. */
 const withPrefix = (prefix, p) => { const t = (prefix || '').trim().replace(/^\/+|\/+$/g, ''); return t ? `/${t}${p}` : p; };
 const hasGlob = (p) => /[*?{[]/.test(p);
+/** A test for the files a resource names: the file, those its pattern matches, or everything in the folder. Null when it can't be read. */
+const filesAt = (resource) => {
+  const target = resource.replace(/^\.\//, '').replace(/\/$/, '');
+  if (target === '.' || !target) return () => true;
+  if (!hasGlob(target)) return (p) => p === target || p.startsWith(target + '/');
+  const at = projectGlob(target), under = projectGlob(target + '/**');
+  return at && under ? (p) => at(p) || under(p) : null;
+};
 const list = (v) => (v == null ? [] : Array.isArray(v) ? v : typeof v === 'object' ? Object.values(v) : [v]).filter((x) => typeof x === 'string');
 
 /**
@@ -127,12 +135,11 @@ export function symfonyRoutes(files, read) {
       }
       if (e.resource.startsWith('@') && !e.resource.startsWith('@base')) return; // a bundle's routes
       const target = abs(e.resource, from);
-      let match;
-      if (!reasonableGlob(target) || e.exclude.some((x) => !reasonableGlob(x))) { unread.push({ file: from, line: e.line }); unreadHere = true; return; }
-      try { match = compileGlob(target === '.' ? '**' : target); } catch { unread.push({ file: from, line: e.line }); unreadHere = true; return; }
-      const excluded = e.exclude.map((x) => { try { return compileGlob(abs(x, from)); } catch { return null; } }).filter(Boolean);
+      const match = filesAt(target);
+      const excluded = e.exclude.map((x) => filesAt(abs(x, from)));
+      if (!match || excluded.includes(null)) { unread.push({ file: from, line: e.line }); unreadHere = true; return; }
       // a folder's files in path order (Symfony sorts them), never the ones starting with a dot
-      const hits = paths.filter((p) => match.test(p) && !excluded.some((x) => x.test(p)) && !p.split('/').some((s) => s.startsWith('.')));
+      const hits = paths.filter((p) => match(p) && !excluded.some((x) => x(p)) && !p.split('/').some((s) => s.startsWith('.')));
       for (const p of hits) {
         const f = byPath.get(p);
         if (attribute) { if (/\.php$/i.test(p)) for (const c of f?.symfony?.classes || []) loadClass(f, c, next); continue; }

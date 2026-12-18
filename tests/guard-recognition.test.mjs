@@ -43,6 +43,35 @@ test('Fastify: a hook on the instance itself guards the plugins registered on it
   assert.deepEqual(open, ['POST /users']);
 });
 
+test('Fastify: a hook covers its own instance only, not another server in the package (Codex review of #27)', () => {
+  const { open } = health({ ...PKG,
+    'tsconfig.json': '{"compilerOptions":{"baseUrl":".","paths":{"@/*":["src/*"]}}}',
+    'src/app.ts': "import Fastify from 'fastify';\nimport orders from './routes/orders.js';\nimport { all } from '@/routes';\nconst app = Fastify();\nconst other = Fastify();\napp.addHook('onRequest', app.authenticate);\napp.register(orders, { prefix: '/v1' });\napp.register(all);\napp.register(async (server) => {\n  server.post('/nested', save);\n});\napp.register(local);\nasync function local(fastify) {\n  fastify.post('/local', save);\n}\nother.register(async (server) => {\n  server.post('/other-nested', save);\n});\nother.post('/other', save);\n",
+    'src/routes/orders.ts': "export default async function orders(fastify) {\n  fastify.post('/orders', save);\n}\n",
+    'src/routes/index.ts': "import users from './users';\nexport async function all(fastify) {\n  fastify.register(users);\n}\n",
+    'src/routes/users.ts': "export default async function users(fastify) {\n  fastify.post('/users', save);\n}\n",
+    'src/routes/unregistered.ts': "export default async function un(fastify) {\n  fastify.post('/unregistered', save);\n}\n",
+    'src/web.ts': "import express from 'express';\nconst web = express();\nweb.post('/express', save);\n",
+  });
+  assert.deepEqual(open, ['POST /express', 'POST /other', 'POST /other-nested', 'POST /unregistered']);
+});
+
+test('Fastify: a folder of autoloaded plugins is behind the hook too', () => {
+  const { open } = health({ ...PKG,
+    'src/app.ts': "import Fastify from 'fastify';\nimport AutoLoad from '@fastify/autoload';\nconst app = Fastify();\napp.addHook('onRequest', app.authenticate);\napp.register(AutoLoad, { dir: join(__dirname, 'routes') });\n",
+    'src/routes/orders.ts': "export default async function orders(fastify) {\n  fastify.post('/orders', save);\n}\n",
+    'src/web.ts': "import express from 'express';\nconst web = express();\nweb.post('/express', save);\n",
+  });
+  assert.deepEqual(open, ['POST /express']);
+});
+
+test('a secret\'s name reused for something the caller sent is not a check', () => {
+  const { open } = health({ ...PKG,
+    'src/app.ts': "export default async function app(fastify) {\n  fastify.post('/cron', async (req, reply) => {\n    const expected = process.env.CRON_SECRET;\n    if (req.headers['x-cron'] !== expected) return reply.send(0);\n  });\n  fastify.post('/orders', async (req, reply) => {\n    const expected = req.body.version;\n    if (req.headers['x-version'] !== expected) return reply.send(0);\n  });\n}\n",
+  });
+  assert.deepEqual(open, ['POST /orders']);
+});
+
 test('a secret read into a variable and compared with what the caller sent is a check (upstream #191)', () => {
   const route = (name, check) => `const expected = process.env.CRON_SECRET;\nexport default async function cron(app) {\n  app.post('/${name}', async (req, reply) => {\n    const got = req.headers['x-cron'];\n    ${check}\n    await run();\n  });\n}\n`;
   const { open } = health({ ...PKG,
@@ -75,6 +104,13 @@ test('NestJS: an app-wide guard is judged by its own code when its name does not
   assert.deepEqual([unread.open, unread.custom], [[], [['low', 'AccessGuard', 2]]]);
 });
 
+test('NestJS: a guard is judged by its own class, not the next one in the file', () => {
+  const files = nest('AccessGuard');
+  files['src/access/guard.ts'] = "import { CanActivate } from '@nestjs/common';\nexport class AccessGuard implements CanActivate { canActivate() { return true; } }\nexport class OtherGuard implements CanActivate {\n  canActivate(c) { if (!c.user) throw new UnauthorizedException(); return true; }\n}\n";
+  const { custom } = health(files);
+  assert.deepEqual(custom, [['low', 'AccessGuard', 2]], 'said to be unconfirmed, not taken for a check');
+});
+
 test('NestJS: a decorator that applies a guard itself counts', () => {
   const files = nest('MaintenanceGuard');
   files['src/auth.decorator.ts'] = "export const RequireArea = (...a: string[]) => applyDecorators(SetMetadata('area', a), UseGuards(JwtAuthGuard));\n";
@@ -98,6 +134,13 @@ test('ASP.NET Core: filters registered for every controller (upstream #195)', ()
   // a filter about something else, or one that's commented out
   assert.deepEqual(health(cs({ ...base, ...program('options.Filters.Add<TimingFilter>();') })).open, ['POST /minimal', 'POST /orders']);
   assert.deepEqual(health(cs({ ...base, ...login, ...program('// options.Filters.Add<CheckLoginFilter>();') })).open, ['POST /minimal', 'POST /orders']);
+});
+
+test('ASP.NET Core: a filter that only notices a 403 to log it checks no one', () => {
+  const { open } = health(cs({ ...secured, 'Orders.cs': controller('Orders'),
+    'Program.cs': 'var builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddControllers(o => o.Filters.Add<ResponseLoggingFilter>());\nbuilder.Build().Run();\n',
+    'F.cs': filter('ResponseLoggingFilter', 'IActionFilter', 'if (context.HttpContext.Response.StatusCode == 403) log.Warn("refused");') }));
+  assert.deepEqual(open, ['POST /orders']);
 });
 
 test('ASP.NET Core: an attribute that is a resource or action filter counts when it turns callers away (upstream #200)', () => {
