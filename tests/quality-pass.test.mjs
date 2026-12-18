@@ -130,3 +130,17 @@ test('a map of Markdown notes counts notes, headings and links in its panel, nev
   assert.ok(g.meta.knowledge.pages >= 3 && g.meta.knowledge.links >= 3, 'the page has the numbers its panel shows');
   assert.ok(g.files.reduce((n, f) => n + (f.s || []).length, 0) >= 4, 'and the headings to count');
 });
+
+test('outside services connected to each other are still laid out', async () => {
+  const cases = {
+    'one way': [['a', 'b']],
+    'both ways': [['a', 'b'], ['b', 'a']],
+    'a chain': [['a', 'b'], ['b', 'c']],
+    'a loop of three': [['a', 'b'], ['b', 'c'], ['c', 'a']],
+  };
+  for (const [name, edges] of Object.entries(cases)) {
+    const ids = [...new Set(edges.flat())];
+    const x = await place(ids.map((id) => [id, true]), edges);
+    for (const id of ids) assert.equal(typeof x[id], 'number', `${name}: ${id} is placed`);
+  }
+});
