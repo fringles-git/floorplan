@@ -50,9 +50,9 @@ test('a rewrite spread over several refreshes is noticed in the end', () => {
   try {
     for (const n of [2, 3]) { p.edit({ 'src/all.js': long(n) }); assert.deepEqual(p.review(), {}); }
     let flaggedAt = 0;
-    for (const n of [6, 9, 12, 15, 18, 21, 24]) {
+    for (let n = 4; n <= 20 && !flaggedAt; n++) {
       p.edit({ 'src/all.js': long(n) });
-      if (!flaggedAt && p.review()['src/all.js']) flaggedAt = n;
+      if (p.review()['src/all.js']) flaggedAt = n;
       p.edit({}); // a refresh with nothing changed in between doesn't start the count again
     }
     assert.ok(flaggedAt > 3, `flagged at ${flaggedAt} of 40 steps`);
