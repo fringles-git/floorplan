@@ -196,11 +196,16 @@ fs.writeFileSync(path.join(outDir, '.cache', 'changes.json'), JSON.stringify({
   routes: { new: [...newRoutes], removed: goneRoutes.filter((k) => !routeMoves.has(k)), moved: [...routeMoves].map(([a, b]) => ({ from: a, to: b })) },
 }, null, 2));
 
-// A file edited too little to flag keeps the sketch its description was last checked against, so a rewrite spread
-// over many small edits, one refresh at a time, is still noticed.
+// A file that isn't flagged keeps the sketch its description was last checked against, moved or not, so a rewrite
+// spread over many small edits, with other refreshes between them, is still noticed.
 const scanned = new Map(scan.files.map((f) => [f.path, f]));
 let kept = 0;
-for (const p of edited) if (!digestSet.has(p) && before.get(p).sk) { scanned.get(p).sk = before.get(p).sk; kept++; }
+for (const [old, o] of before) {
+  const f = scanned.get(renames.get(old) || old);
+  if (!o.sk || !f?.sk || f.sk === o.sk || digestSet.has(old) || f.sig !== o.sig || rewritten(o.sk, f.sk)) continue;
+  f.sk = o.sk;
+  kept++;
+}
 if (kept) fs.writeFileSync(path.join(outDir, '.cache', 'scan.json'), JSON.stringify(scan));
 
 // ---------- 5. rebuild (no tokens) ----------

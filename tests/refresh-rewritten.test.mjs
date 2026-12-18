@@ -49,8 +49,13 @@ test('a rewrite spread over several refreshes is noticed in the end', () => {
   const p = mapped({ 'src/all.js': long(0) });
   try {
     for (const n of [2, 3]) { p.edit({ 'src/all.js': long(n) }); assert.deepEqual(p.review(), {}); }
-    for (const n of [12, 20, 28, 36]) p.edit({ 'src/all.js': long(n) });
-    assert.deepEqual(Object.keys(p.review()), ['src/all.js']);
+    let flaggedAt = 0;
+    for (const n of [6, 9, 12, 15, 18, 21, 24]) {
+      p.edit({ 'src/all.js': long(n) });
+      if (!flaggedAt && p.review()['src/all.js']) flaggedAt = n;
+      p.edit({}); // a refresh with nothing changed in between doesn't start the count again
+    }
+    assert.ok(flaggedAt > 3, `flagged at ${flaggedAt} of 40 steps`);
   } finally { cleanup(p.root); }
 });
 
@@ -73,6 +78,9 @@ test('a sketch is small, ignores layout, order and imports, and holds no text of
   assert.equal(sketch(long(0).replace(/^ {2}/gm, '\t\t').split('\n').reverse().join('\n')), s);
   assert.equal(sketch("import { a } from './a';\n\n" + long(0)), s);
   assert.equal(likeness(s, s), 1);
+  // what a function returns is what it does: only a bare return is left out
+  const answers = (w) => `def answer(kind):\n${[1, 2, 3, 4, 5].map((i) => `    if kind == ${i}:\n        return '${w} ${i}'`).join('\n')}\n    return\n`;
+  assert.equal(rewritten(sketch(answers('accepted')), sketch(answers('refused'))), true);
   assert.equal(rewritten(s, sketch(long(40))), true);
   assert.equal(rewritten(undefined, s), false);
   const t = performance.now();

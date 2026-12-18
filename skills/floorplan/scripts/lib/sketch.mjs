@@ -7,8 +7,8 @@ const SIZE = 24;  // line hashes kept per file
 const WIDTH = 4;  // characters per hash: base64url, 24 bits
 /** Below this share of lines in common, the code was rewritten rather than touched up. */
 const REWRITTEN = 0.7;
-// lines that say nothing about what the file does: brackets alone, and imports (listed elsewhere)
-const SKIP = /^[^\p{L}\p{N}]*$|^(?:import|from|using|use|package|namespace|#include|require|end|else|return|break)\b[^=(]{0,200}$/u;
+// lines that say nothing about what the file does: brackets or a bare keyword alone, and imports (listed elsewhere)
+const SKIP = /^[^\p{L}\p{N}]*$|^(?:import|from|using|use|package|namespace|#include|require)\b[^=(]{0,200}$|^\W{0,5}(?:end|else|return|break|continue|pass)\s{0,5}[;:{]?$/u;
 
 /** The file's distinct lines, hashed, the SIZE smallest hashes of them: the same lines always keep the same ones. */
 export function sketch(src) {
