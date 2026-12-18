@@ -8,6 +8,7 @@
 // variables (${opt:stage}, ${self:custom.x}) are kept as text; ${file(./other.yml)} is read in place.
 
 import path from 'node:path';
+const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // every regex character, backslash included
 
 const CONFIG_NAME = /(^|\/)serverless[\w.-]*\.ya?ml$/i;
 // samples in a test folder describe no real endpoints (the folders whose routes the other frameworks skip too)
@@ -199,7 +200,8 @@ export function parseYaml(src) {
         v = '';
       } else {
         // `key: &anchor` or `key: !Tag` with the value on the lines below
-        const head = /^((?:&[^\s]+|![^\s]+)\s*)*$/.test(rest) ? rest : null;
+        // anchors and tags only, split on spaces: one nested pattern here ran for ever on a long run of "&!&!…"
+        const head = !/^\s/.test(rest) && rest.split(/\s+/).filter(Boolean).every((t) => /^[&!]\S+$/.test(t)) ? rest : null;
         skipBlank();
         const nested = i < lines.length && (lines[i].indent > indent || (lines[i].indent === indent && lines[i].text === '-'));
         if (head !== null && nested) {
@@ -369,7 +371,7 @@ function handlerTarget(handler, serviceDir, byPath, read) {
 /** The function an export passes the request on to, when it's clearly one function from another project file. */
 function wrappedHandler(src, name, file, byPath) {
   if (!src) return null;
-  const def = new RegExp(`(?:\\bexport\\s+(?:const|let|var)\\s+|\\bexport\\s+(?:async\\s+)?function\\s+|\\b(?:module\\.)?exports\\.)${name.replace(/\$/g, '\\$')}\\b`).exec(src);
+  const def = new RegExp(`(?:\\bexport\\s+(?:const|let|var)\\s+|\\bexport\\s+(?:async\\s+)?function\\s+|\\b(?:module\\.)?exports\\.)${escapeRe(name)}\\b`).exec(src);
   if (!def) return null;
   // the definition: up to the next export (or 1,500 characters)
   const after = src.slice(def.index + def[0].length, def.index + def[0].length + 1500);
@@ -390,7 +392,7 @@ function wrappedHandler(src, name, file, byPath) {
     return fn ? { file: imp.to, name: fn } : null;
   };
   // 1. something.<same name> from an imported file: users.signUp for the export signUp
-  for (const m of body.matchAll(new RegExp(`(?<![\\w$.])([A-Za-z_$][\\w$]*)\\.${name.replace(/\$/g, '\\$')}\\b`, 'g'))) { const t = pick(m[0]); if (t) return t; }
+  for (const m of body.matchAll(new RegExp(`(?<![\\w$.])([A-Za-z_$][\\w$]*)\\.${escapeRe(name)}\\b`, 'g'))) { const t = pick(m[0]); if (t) return t; }
   // 2. the last argument of the call the export makes: wrap(event, opts, check, users.handleSignUp)
   const call = /^[^=(]*=\s*(?:async\s*)?(?:\([^()]*\)|[A-Za-z_$][\w$]*)\s*(?::[^=]{0,200})?=>\s*(?:await\s+)?[A-Za-z_$][\w$.]*\s*\(/.exec(body)
     || /^[^=(]*=\s*[A-Za-z_$][\w$.]*\s*\(/.exec(body);

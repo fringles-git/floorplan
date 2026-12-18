@@ -49,7 +49,7 @@ test('the wiki becomes pages, communities and links, and Health names what is br
     assert.match(broken.title, /^2 links/);
     assert.match(broken.fix, /\[\[Missing Page\]\]/);
     assert.match(broken.fix, /nope\.md/);
-    assert.ok(!broken.fix.includes('example.com') && !broken.fix.includes('not a link'));
+    assert.ok(!/example\.com|not a link/.test(broken.fix));
     const orphans = g.health.issues.find((i) => i.id === 'knowledge-orphans');
     assert.deepEqual(orphans.items, ['f:Lonely.md']);
     assert.deepEqual(g.health.summary, { high: 0, medium: 1, low: 1 });

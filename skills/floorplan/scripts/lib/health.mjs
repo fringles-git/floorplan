@@ -732,7 +732,7 @@ function jsRoutes(src, f, out) {
       const i0 = r.line - 1;
       let top = i0; while (top > 0 && /^\s*@/.test(lines[top - 1])) top--;
       let hIdx = i0 + 1;
-      const hRe = r.handler ? new RegExp(`^\\s*(?:(?:public|private|protected|static|async|readonly)\\s+)*${r.handler.replace(/\$/g, '\\$')}\\s*\\(`) : null;
+      const hRe = r.handler ? new RegExp(`^\\s*(?:(?:public|private|protected|static|async|readonly)\\s+)*${escapeRe(r.handler)}\\s*\\(`) : null;
       while (hIdx < lines.length && hIdx < i0 + 30 && !(hRe && hRe.test(lines[hIdx]))) hIdx++;
       const methodDecos = lines.slice(top, hIdx).join('\n');
       let c = i0; while (c >= 0 && !/@Controller\s*\(/.test(lines[c])) c--;
