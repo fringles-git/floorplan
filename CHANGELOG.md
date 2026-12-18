@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Typing is typing:** letters and Backspace typed into any text box, such as a Health dismissal note or a flow request, no longer move the map or switch its style (upstream [#242](https://github.com/haydenschmitty/floorplan/pull/242) and [#233](https://github.com/haydenschmitty/floorplan/pull/233)).
 - **Two map styles:** Classic and Signal. Blueprint and Editorial are gone; a map that had one saved opens in Signal, which is now the default.
 - **This fork installs as itself:** the README, docs and plugin manifests now point at `fringles-git/floorplan` (marketplace `floorplan-fringles`) instead of the upstream 0.11 install, credit Hayden Smith's original up front, and list what was bridged from Archify and Understand Anything. The upstream demo, video and Cloud waitlist are labelled as upstream.
 - **A slow pattern and stricter escaping (CodeQL):** a long run of anchors and tags (`&!&!…`) in a serverless.yml value could make the YAML reader run for ever; it now splits on spaces and checks each part. Names put into patterns are escaped for every regex character, backslash included, in the serverless, route and Health scans.
