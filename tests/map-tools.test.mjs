@@ -33,7 +33,8 @@ test('viewer exposes Semantic Lens, Route/Reach, Radar, two styles and light/dar
     assert.ok(page.includes(`id="${id}"`) || toolsSource.includes(id), `viewer includes ${id}`);
   }
   for (const key of ['l', 'r', 'm', 's', 't']) assert.ok(toolsSource.includes(`key === '${key}'`), `${key.toUpperCase()} handler exists`);
-  assert.ok(toolsSource.includes("STYLE_NAMES = ['classic', 'signal']"), 'only Classic and Signal are offered');
+  assert.ok(toolsSource.includes("STYLE_NAMES = ['signal', 'classic']"), 'only Signal and Classic are offered');
+  for (const fallback of ["name = 'signal';", "SC.store.get('mapStyle', 'signal')", ": 'signal', false);"]) assert.ok(toolsSource.includes(fallback), `Signal is the default: ${fallback}`);
   for (const style of ['classic', 'signal']) {
     assert.ok(toolsSource.includes(style), `${style} style is available`);
     assert.ok(page.includes(`data-style-option="\${name}"`), `${style} is included in the built style picker`);

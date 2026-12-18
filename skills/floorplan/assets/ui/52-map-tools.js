@@ -6,7 +6,7 @@
 
   const G = SC.graph;
   const svg = document.getElementById('svg');
-  const STYLE_NAMES = ['classic', 'signal'];
+  const STYLE_NAMES = ['signal', 'classic'];
   const STYLE_LABELS = { classic: 'Classic', signal: 'Signal' };
   const kindCounts = new Map();
   for (const node of G.nodes) kindCounts.set(node.kind, (kindCounts.get(node.kind) || 0) + 1);
@@ -84,7 +84,7 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
   document.head.appendChild(styleTag);
 
   function applyStyle(name, persist = true) {
-    if (!STYLE_NAMES.includes(name)) name = 'classic';
+    if (!STYLE_NAMES.includes(name)) name = 'signal';
     const root = document.documentElement;
     root.setAttribute('data-map-style', name);
     svg.setAttribute('data-map-style', name);
@@ -101,7 +101,7 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
   }
 
   function cycleStyle() {
-    const current = document.documentElement.getAttribute('data-map-style') || 'classic';
+    const current = document.documentElement.getAttribute('data-map-style') || 'signal';
     const next = STYLE_NAMES[(STYLE_NAMES.indexOf(current) + 1) % STYLE_NAMES.length];
     applyStyle(next);
     SC.toast(`Style: ${STYLE_LABELS[next]}`);
@@ -578,8 +578,8 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
   window.addEventListener('resize', syncRadar);
   window.addEventListener('floorplan-theme-change', () => syncRadar());
 
-  const savedStyle = SC.store.get('mapStyle', 'classic');
-  applyStyle(STYLE_NAMES.includes(savedStyle) ? savedStyle : 'classic', false);
+  const savedStyle = SC.store.get('mapStyle', 'signal');
+  applyStyle(STYLE_NAMES.includes(savedStyle) ? savedStyle : 'signal', false);
   renderLensKinds();
   lensStatus.textContent = 'Choose a kind to reveal its traffic.';
   tracerStatus.textContent = 'Click a start card, then an end card on the map.';
