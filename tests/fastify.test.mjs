@@ -161,6 +161,23 @@ test('Health inspects the final typed handler with variable or literal options',
     [['inline', false], ['inline', false], ['inline', true], [undefined, false]]);
 });
 
+test('Health reads typed handlers kept in the options, long ones, and hooks written in place', () => {
+  const long = '  step();\n'.repeat(600);
+  const src = [
+    "app.post<T>('/demo/options', { handler: async (req, reply) => { if (!req.user) return reply.status(401).send(); } });",
+    "app.post<T>('/demo/method', { async handler(req, reply) { if (!req.user) return reply.status(401).send(); } });",
+    `app.post<T>('/demo/long', opts, async (req, reply) => { if (!req.user) return reply.status(401).send();\n${long}});`,
+    "app.post<T>('/demo/loads', { preHandler: async (req) => { const user = await lookup(req.body.email); req.context = { user }; } }, save);",
+    "app.post<T>('/demo/refuses', { preHandler: [async (req, reply) => { if (!req.user) return reply.status(401).send(); }] }, save);",
+    "app.post<T>('/demo/both', { preHandler: [async (req) => { log(req); }, requireAuth] }, save);",
+  ].join('\n');
+  const routes = extract(src, 'typescript', 'api/app.ts').routes;
+  const issues = findIssues(src, { lang: 'typescript', path: 'api/app.ts', category: 'code', routes }).filter((r) => r.k === 'route');
+  assert.deepEqual(issues.map((r) => [r.guard, r.via]), [
+    [undefined, 'inline'], [undefined, 'inline'], [undefined, 'inline'], [undefined, undefined], [undefined, 'inline'], ['requireAuth', 'middleware'],
+  ]);
+});
+
 test('a file of unclosed type arguments is read quickly', () => {
   const src = 'app.get<'.repeat(65536);
   const t = performance.now();
