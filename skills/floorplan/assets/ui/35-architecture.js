@@ -69,7 +69,7 @@
     const x = extra(s);
     // a class built from many bases lists the first few here; its own card lists them all
     const g = s[1] === 'class' && x.b?.length > 3 ? `class ${s[0]}(${x.b.slice(0, 3).join(', ')}, +${x.b.length - 3} more)`
-      : (x.g || (s[1] === 'class' ? `class ${s[0]}` : `${s[0]}()`)).replace(s[1] === 'method' ? /\((?:self|cls)(?:, |(?=\)))/ : /^$/, '(');
+      : (x.g || (s[1] === 'class' ? `class ${s[0]}` : s[1] === 'function' || s[1] === 'method' ? `${s[0]}()` : s[0])).replace(s[1] === 'method' ? /\((?:self|cls)(?:, |(?=\)))/ : /^$/, '(');
     const at = g.indexOf(s[0]);
     const named = at >= 0 ? `${h(g.slice(0, at))}<b>${h(s[0])}</b>${h(g.slice(at + s[0].length))}` : h(g);
     return `<div class="arch-sig">${owner ? `${h(owner)}.` : ''}${named}</div>`;
@@ -288,8 +288,14 @@
       const W = Math.ceil(g.width || 0) + 8, H = Math.ceil(g.height || 0) + 8;
       const svg = `<svg viewBox="-4 -4 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${h(`How ${SC.info(data.item).name} fits together`)}"><defs><marker id="arch-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>${edges}${nodes}</svg>`;
       const wire = (root, after) => root.querySelectorAll('[data-arch-go]').forEach((n) => {
-        n.addEventListener('click', () => { after?.(); SC.reveal(n.dataset.archGo); });
-        n.addEventListener('dblclick', () => { after?.(); SC.open(n.dataset.archGo); });
+        // a single click redraws the panel or closes the larger view, so it waits long enough to rule out a double-click
+        let pending = 0;
+        n.addEventListener('click', (ev) => {
+          clearTimeout(pending);
+          if (ev.detail > 1) return;
+          pending = setTimeout(() => { after?.(); SC.reveal(n.dataset.archGo); }, 250);
+        });
+        n.addEventListener('dblclick', () => { clearTimeout(pending); after?.(); SC.open(n.dataset.archGo); });
       });
       // in the panel the diagram is shrunk to fit its width, so its whole shape shows at once; when that makes
       // it small to read, a larger view opens it at full size in a window of its own
@@ -324,7 +330,13 @@
     return {
       // below the plain-language sections; open on its own only where the reader asked for technical detail
       html: `<details class="arch-wrap"${SC.technical() ? ' open' : ''}><summary class="sec arch-head">Architecture</summary>${body}</details>`,
-      bind: (el) => { bindPrivate(el); drawDiagram(el, data); },
+      bind: (el) => {
+        bindPrivate(el);
+        // a folded section has no width to fit the diagram to, so it's drawn when first opened
+        const wrap = el.querySelector('details.arch-wrap');
+        if (wrap && !wrap.open) wrap.addEventListener('toggle', () => drawDiagram(el, data), { once: true });
+        else drawDiagram(el, data);
+      },
     };
   });
 })();

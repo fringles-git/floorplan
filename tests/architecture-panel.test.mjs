@@ -86,3 +86,10 @@ test('a map built before the outline still gets top-level names', () => {
   assert.match(out, /Signatures, sizes and methods are read for Python files/);
   assert.match(out, /class <b>IntakeMixin<\/b>/);
 });
+
+test('only functions and methods get brackets, clicks leave room for a double-click, and a folded diagram waits', () => {
+  const src = fs.readFileSync(path.join(SKILL, 'assets', 'ui', '35-architecture.js'), 'utf8');
+  assert.match(src, /s\[1\] === 'function' \|\| s\[1\] === 'method' \? `\$\{s\[0\]\}\(\)` : s\[0\]/);
+  assert.match(src, /if \(ev\.detail > 1\) return;/);
+  assert.match(src, /wrap\.addEventListener\('toggle', \(\) => drawDiagram\(el, data\), \{ once: true \}\)/);
+});
