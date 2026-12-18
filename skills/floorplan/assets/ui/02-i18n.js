@@ -11,9 +11,9 @@
   document.documentElement.lang = SC.graph.meta.language || 'en';
 
   // where the viewer's own text lives: controls, headings, menus, the tour card, concept callouts
-  const TEXT = 'header button, header button span, header .menu .lh, #legend .lh, #legend legend, #legend label, #legend label span, #legend small, #palette .hint span, #panel h3, #panel .stats span, #panel button, #tour button, #modal button, #modal label span, #modal small, #modal h3, .ex-group h4, .ex-group button, .mt-head strong, .mt-head small, .mt-status, #map-tools-status, .cc b, .cc p, .dv-h, #view-toggle legend, #view-toggle label span';
+  const TEXT = 'header button, header button span, header .menu .lh, #legend .lh, #legend legend, #legend label, #legend label span, #legend small, #palette .hint span, #panel h3, #panel .stats span, #panel button, #ask-sheet .sh button, #tour button, #modal button, #modal label span, #modal small, #modal h3, .ex-group h4, .ex-group button, .mt-head strong, .mt-head small, .mt-status, #map-tools-status, .cc b, .cc p, .dv-h, #view-toggle legend, #view-toggle label span';
   const ATTRS = ['title', 'aria-label', 'placeholder'];
-  const attrSelector = 'header [title], header [aria-label], header [placeholder], #palette [placeholder], #ask-input, #panel-resize, #tour [title], #tour [aria-label], #modal [aria-label], #view-toggle [title], .ex-group[aria-label]';
+  const attrSelector = 'header [title], header [aria-label], header [placeholder], #palette [placeholder], #ask-input, #panel-resize, #tour [title], #tour [aria-label], #modal [aria-label], #ask-sheet .sh [title], #view-toggle [title], .ex-group[aria-label]';
   // names written by people or taken from the code, inside places that otherwise hold the viewer's words
   const authored = (el) => !!el.closest('#crumbs button:not([data-root]), header .menu') && !el.matches('header .menu .lh');
   function textOf(el) {
