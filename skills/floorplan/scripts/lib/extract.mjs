@@ -2106,6 +2106,24 @@ function phpStrings(t) {
   return phpPairs(t).map(([, v]) => phpStr(v)).filter((x) => x != null);
 }
 
+/**
+ * A route's path as [{ path, locale? }]: one, or one per language (['en' => '/about', 'fr' => '/a-propos']), each its
+ * own endpoint. Left out (or null), it adds nothing to the class's; [] when it can't be read without running the code.
+ */
+function sfPaths(t) {
+  if (t == null || /^\s*null\s*$/i.test(t)) return [{ path: '' }];
+  const s = phpStr(t);
+  if (s != null) return [{ path: s }];
+  return phpPairs(t).map(([k, v]) => ({ path: phpStr(v), ...(typeof k === 'string' && k && !/^\d+$/.test(k) ? { locale: k } : {}) })).filter((x) => x.path != null);
+}
+
+/** Two parts of an address put together, language by language: null when they're for different ones. */
+export function sfJoinLocale(a, b, join) {
+  if (a.locale && b.locale && a.locale !== b.locale) return null;
+  const locale = a.locale || b.locale;
+  return { path: join(a.path, b.path), ...(locale ? { locale } : {}) };
+}
+
 /** A #[Route(…)]'s arguments as { paths, name, methods, env }. */
 function sfRouteArgs(args) {
   const named = {};
@@ -2116,7 +2134,7 @@ function sfRouteArgs(args) {
     else if (pos < SF_ROUTE_ARGS.length) named[SF_ROUTE_ARGS[pos++]] = v;
   }
   return {
-    paths: phpStrings(named.path), name: named.name != null ? phpStr(named.name) : null,
+    paths: sfPaths(named.path), name: named.name != null ? phpStr(named.name) : null,
     methods: phpStrings(named.methods).map((x) => x.toUpperCase()), env: phpStrings(named.env),
   };
 }
@@ -2139,7 +2157,10 @@ function annotationArgs(text) {
     else if (i === 0) named.path = named.value = p;
   });
   const name = annotationValue(named.name)[0];
-  return { paths: annotationValue(named.path), name: name ?? null, methods: annotationValue(named.methods).map((x) => x.toUpperCase()), env: annotationValue(named.env) };
+  const byLocale = /^\s*\{/.test(named.path || '') ? phpSplit(named.path.trim().slice(1, -1)).map((p) => /^\s*["']?([\w-]+)["']?\s*=(?!>)\s*([\s\S]*)$/.exec(p)).filter(Boolean) : [];
+  const paths = byLocale.length ? byLocale.map(([, locale, v]) => ({ path: phpStr(v.trim()), locale })).filter((x) => x.path != null)
+    : named.path == null ? [{ path: '' }] : annotationValue(named.path).map((path) => ({ path }));
+  return { paths, values: annotationValue(named.path), name: name ?? null, methods: annotationValue(named.methods).map((x) => x.toUpperCase()), env: annotationValue(named.env) };
 }
 
 /**
@@ -2148,13 +2169,14 @@ function annotationArgs(text) {
  */
 function phpRouteAnnotations(src, code, bare, close, cls, spend) {
   const out = [];
-  if (!/@(?:Route|Method)\s*\(/.test(src)) return out;
+  // (written @Route, or through an import: @Routing\Route, @R; the resolved name below is what counts)
+  if (!/@(?:Route|Method)\s*\(|Routing\\(?:Annotation|Attribute)|FrameworkExtraBundle/.test(src)) return out;
   for (let from = src.indexOf('/**'); from >= 0;) {
     const end = src.indexOf('*/', from + 3);
     if (end < 0) break;
     const m = { index: from, 0: src.slice(from, end + 2) };
     from = src.indexOf('/**', end + 2);
-    if (code[m.index] !== ' ' || !/@(?:Route|Method)\s*\(/.test(m[0])) continue; // a string, not a comment; or no route
+    if (code[m.index] !== ' ' || !/@\\?[A-Za-z_][\w\\]*\s*\(/.test(m[0])) continue; // a string, not a comment; or no route
     const routes = [], methods = [];
     for (const a of m[0].matchAll(/@(\\?[A-Za-z_][\w\\]*)\s*\(/g)) {
       const full = (cls(a[1]) || '').toLowerCase();
@@ -2171,7 +2193,7 @@ function phpRouteAnnotations(src, code, bare, close, cls, spend) {
       if (depth !== 0) continue;
       const text = m[0].slice(a.index + a[0].length, j).replace(/\n\s*\*/g, ' ');
       const args = annotationArgs(text);
-      if (full === SF_METHOD) methods.push(...(args.paths.length ? args.paths : []).map((x) => x.toUpperCase()));
+      if (full === SF_METHOD) methods.push(...args.values.map((x) => x.toUpperCase()));
       else routes.push(args);
     }
     if (!routes.length) continue;
@@ -2185,8 +2207,12 @@ function phpRouteAnnotations(src, code, bare, close, cls, spend) {
   return out;
 }
 
-/** Symfony's default name for a route that doesn't give one (AttributeClassLoader::getDefaultRouteName). */
-const sfDefaultName = (fqcn, fn, index) => `${fqcn.replace(/\\/g, '_')}_${fn}`.toLowerCase() + (index > 0 ? `_${index}` : '');
+/** Symfony's default name for a route that doesn't give one: App\Controller\ProductController::list -> app_product_list (FrameworkBundle's AttributeRouteControllerLoader). */
+const sfDefaultName = (fqcn, fn, index) => {
+  let name = (`${fqcn.replace(/\\/g, '_')}_${fn}`.toLowerCase() + (index > 0 ? `_${index}` : '')).replace(/(?:bundle|controller)_/g, '_');
+  if (/(?:Action|_action)$/.test(fn)) name = name.replace(/action(_\d+)?$/, '$1');
+  return name.replace(/__/g, '_');
+};
 
 /**
  * The routes a Symfony controller class declares, as Symfony's attribute loader reads them: the first route on
@@ -2194,19 +2220,23 @@ const sfDefaultName = (fqcn, fn, index) => `${fqcn.replace(/\\/g, '_')}_${fn}`.t
  * methods but an __invoke() is itself the endpoint, once for each route on the class. An abstract class, and a
  * route (or class) only for another environment than production, declare none.
  */
-function sfClassRoutes(decl, fqcn, classRoutes, methodRoutes, methods, classDoc) {
+export function sfClassRoutes(decl, fqcn, classRoutes, methodRoutes, methods, classDoc) {
   if (decl.abstract) return [];
   const live = (r) => !r.env.length || r.env.includes(SF_ENV);
   const g = classRoutes[0];
   if (g && !live(g)) return [];
   const out = [];
-  for (const { fn, line, doc, routes } of methodRoutes) {
+  const over = g?.paths.length ? g.paths : [{ path: '' }];
+  for (const { fn, line, doc, routes, file } of methodRoutes) {
     let index = 0;
     for (const r of routes) {
       if (!live(r)) continue;
       const auto = r.name == null;
       const name = (g?.name || '') + (auto ? sfDefaultName(fqcn, fn, index++) : r.name);
-      for (const p of r.paths) out.push({ path: (g?.paths[0] || '') + p, methods: [...new Set([...(g?.methods || []), ...r.methods])], name, ...(auto ? { auto } : {}), line, fn, ...(doc ? { doc } : {}) });
+      for (const o of over) for (const p of r.paths) {
+        const at = sfJoinLocale(o, p, (a, b) => a + b);
+        if (at) out.push({ ...at, methods: [...new Set([...(g?.methods || []), ...r.methods])], name, ...(auto ? { auto } : {}), line, fn, ...(doc ? { doc } : {}), ...(file ? { file } : {}) });
+      }
     }
   }
   const invoke = !out.length && classRoutes.length ? methods.find((m) => m.name.toLowerCase() === '__invoke' && m.line > decl.line && m.line < decl.endLine) : null;
@@ -2217,7 +2247,7 @@ function sfClassRoutes(decl, fqcn, classRoutes, methodRoutes, methods, classDoc)
       const auto = r.name == null;
       const name = auto ? sfDefaultName(fqcn, '__invoke', index++) : r.name;
       const doc = classDoc || invoke.doc;
-      for (const p of r.paths) out.push({ path: p, methods: r.methods, name, ...(auto ? { auto } : {}), line: decl.line, fn: '__invoke', ...(doc ? { doc } : {}) });
+      for (const p of r.paths) out.push({ ...p, methods: r.methods, name, ...(auto ? { auto } : {}), line: decl.line, fn: '__invoke', ...(doc ? { doc } : {}) });
     }
   }
   return out;
@@ -2285,20 +2315,29 @@ function sfConfigEntries({ code, bare, close, spend, at, cls, consts }, from, to
     const val = sfPathExpr(code.slice(from + m.index + m[0].indexOf('=') + 1, from + m.index + m[0].length - 1), vars, consts, cls);
     if (typeof val === 'string' && vars[m[1]] == null) vars[m[1]] = val;
   }
-  // `if (…env…) { … }` blocks for another environment
-  const skipped = [];
-  for (const m of region.matchAll(/\bif\s*\(/g)) {
+  // `if (…env…) { … }` blocks for another environment, and the else branches after one for production
+  let skipped = [];
+  const pastSpace = (i) => { while (i < to && /\s/.test(bare[i])) i++; return i; };
+  for (const m of region.matchAll(/\b(?:else)?if\s*\(/g)) {
     const open = from + m.index + m[0].length - 1, end = close(open);
     if (end - open > 500) continue;
     const cond = code.slice(open + 1, end - 1);
     if (!/env\s*\(|environment|getEnvironment/.test(cond)) continue;
     const words = [...cond.matchAll(/(['"])(\w+)\1/g)].map((x) => x[2]);
     const forProd = words.includes(SF_ENV) === !/!==?|!\s*\$/.test(cond);
-    let b = end;
-    while (b < to && /\s/.test(bare[b])) b++;
-    // (blocks nest or sit apart, so only the outermost ones are kept, in order)
-    if (!forProd && bare[b] === '{' && !(skipped.length && b < skipped[skipped.length - 1][1])) skipped.push([b, close(b)]);
+    const b = pastSpace(end);
+    if (bare[b] !== '{') continue;
+    if (!forProd) { skipped.push([b, close(b)]); continue; }
+    for (let i = pastSpace(close(b)), n = 0; n < 50 && /^else(?!\w)|^elseif(?!\w)/.test(bare.slice(i, i + 7)); n++) {
+      const cond2 = /^else\s{0,50}if\s{0,50}\(/.exec(bare.slice(i, i + 120));
+      const o = pastSpace(cond2 ? close(i + cond2[0].length - 1) : i + 4);
+      if (bare[o] !== '{') break;
+      skipped.push([o, close(o)]);
+      i = pastSpace(close(o));
+    }
   }
+  // (blocks nest or sit apart, so only the outermost ones are kept, in order)
+  skipped = skipped.sort((a, b) => a[0] - b[0]).reduce((kept, x) => { if (!kept.length || x[0] >= kept[kept.length - 1][1]) kept.push(x); return kept; }, []);
   const inSkipped = (pos) => {
     let lo = 0, hi = skipped.length - 1;
     while (lo <= hi) { const mid = (lo + hi) >> 1; if (skipped[mid][0] < pos) { if (pos < skipped[mid][1]) return true; lo = mid + 1; } else hi = mid - 1; }
@@ -2332,15 +2371,16 @@ function sfConfigEntries({ code, bare, close, spend, at, cls, consts }, from, to
     if (m[1] === 'import') {
       const a = named(args, builder ? ['resource', 'prefix', 'type'] : ['resource', 'type', 'ignoreErrors', 'exclude']);
       const resource = sfPathExpr(a.resource, vars, consts, cls);
-      const e = { kind: 'import', resource, type: phpStr(a.type) ?? null, prefix: builder && a.prefix ? phpStrings(a.prefix) : [], namePrefix: '', exclude: phpStrings(a.exclude), line };
+      const e = { kind: 'import', resource, type: phpStr(a.type) ?? null, prefix: builder && a.prefix ? sfPaths(a.prefix) : [], namePrefix: '', exclude: phpStrings(a.exclude), line };
       for (const [name, cargs] of chain) {
-        if (name === 'prefix') e.prefix = phpStrings(cargs[0]);
+        if (name === 'prefix') e.prefix = sfPaths(cargs[0]);
+        else if (name === 'methods') e.methods = phpStrings(phpIsArray(cargs[0]) ? cargs[0] : `[${cargs.join(', ')}]`).map((x) => x.toUpperCase());
         else if (name === 'namePrefix') e.namePrefix = phpStr(cargs[0]) || '';
       }
       out.push(e);
     } else {
       const a = named(args, ['name', 'path']);
-      const e = { kind: 'route', name: phpStr(a.name), paths: phpStrings(a.path), methods: [], controller: null, line };
+      const e = { kind: 'route', name: phpStr(a.name), paths: sfPaths(a.path), methods: [], controller: null, line };
       for (const [name, cargs] of chain) {
         if (name === 'controller') e.controller = sfController(cargs[0], cls);
         else if (name === 'methods') e.methods = phpStrings(cargs[0]).map((x) => x.toUpperCase());
@@ -2379,6 +2419,22 @@ function symfonyFacts({ src, code, bare, close, spend, at, lines, cls, decls, me
   }
   const classes = [];
   const ns = decls.ns;
+  // what a controller passes on to the classes that extend it: PHP inherits the methods, and Symfony reads their
+  // routes again for each class, under that class's own prefix (put together across files in lib/symfony.mjs)
+  const family = [], familyOf = new Map(), named = new Map();
+  const inOrder = [...methods].sort((a, b) => a.line - b.line);
+  let next = 0;
+  for (const d of list) {
+    const mine = [];
+    for (; next < inOrder.length && inOrder[next].line <= d.endLine; next++) if (inOrder[next].line >= d.line) mine.push(inOrder[next].name.toLowerCase());
+    named.set(d, mine);
+  }
+  for (const d of list) {
+    const parent = /\bextends\s+(\\?[\w\\]+)/.exec(d.head)?.[1];
+    if (!parent && !own.has(d)) continue;
+    family.push({ cls: ns ? `${ns}\\${d.name}` : d.name, line: d.line, ...(parent ? { parent: cls(parent) } : {}), ...(d.abstract ? { abstract: true } : {}), methods: named.get(d) });
+    familyOf.set(d, family[family.length - 1]);
+  }
   for (const [d, xs] of own) {
     const fqcn = ns ? `${ns}\\${d.name}` : d.name;
     const onClass = xs.find((x) => x.target.kind === 'class');
@@ -2390,10 +2446,12 @@ function symfonyFacts({ src, code, bare, close, spend, at, lines, cls, decls, me
     const classDoc = commentBefore(lines, at(first ?? d.start) - 1, 'php');
     const routes = sfClassRoutes(d, fqcn, onClass?.routes || [], onMethods, methods, classDoc);
     if (routes.length) classes.push({ cls: fqcn, line: d.line, routes });
+    Object.assign(familyOf.get(d), { onClass: onClass?.routes || [], actions: onMethods });
   }
 
   const out = {};
   if (classes.length) out.classes = classes;
+  if (family.some((x) => x.parent || x.actions?.length)) out.family = family;
   // the Kernel: a class that uses MicroKernelTrait or extends Symfony's Kernel
   const consts = {};
   for (const m of bare.matchAll(/\bconst\s+(?:\w+\s+)?([A-Za-z_]\w*)\s*=\s*(['"])/g)) {
@@ -2535,7 +2593,7 @@ function extractPhp(src, filePath) {
   }
 
   // Symfony: routes on controller classes, the Kernel, and route config written in PHP (lib/symfony.mjs)
-  const symfony = /#\[|@(?:Route|Method)\s*\(|RoutingConfigurator|RouteCollectionBuilder|MicroKernelTrait|\bKernel\b/.test(bare) || /@Route\s*\(/.test(src)
+  const symfony = /#\[|@(?:Route|Method)\s*\(|RoutingConfigurator|RouteCollectionBuilder|MicroKernelTrait|\bKernel\b|\bextends\s/.test(bare) || /@Route\s*\(|Routing\\(?:Annotation|Attribute)/.test(src)
     ? symfonyFacts({ src, code, bare, close, spend, at, lines, cls, decls: { ns, list: decls }, methods, attributes, imports }) : null;
 
   const { calls, hosts } = extractCalls(code, at, { skip: /\bRoute\s*::|->(?:prefix|group|middleware)\(/ });
