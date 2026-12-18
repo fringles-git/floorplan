@@ -169,12 +169,13 @@ test('Health reads typed handlers kept in the options, long ones, and hooks writ
     `app.post<T>('/demo/long', opts, async (req, reply) => { if (!req.user) return reply.status(401).send();\n${long}});`,
     "app.post<T>('/demo/loads', { preHandler: async (req) => { const user = await lookup(req.body.email); req.context = { user }; } }, save);",
     "app.post<T>('/demo/refuses', { preHandler: [async (req, reply) => { if (!req.user) return reply.status(401).send(); }] }, save);",
+    "app.post<T>('/demo/hook-method', { async preHandler(req, reply) { if (!req.user) return reply.status(401).send(); } }, save);",
     "app.post<T>('/demo/both', { preHandler: [async (req) => { log(req); }, requireAuth] }, save);",
   ].join('\n');
   const routes = extract(src, 'typescript', 'api/app.ts').routes;
   const issues = findIssues(src, { lang: 'typescript', path: 'api/app.ts', category: 'code', routes }).filter((r) => r.k === 'route');
   assert.deepEqual(issues.map((r) => [r.guard, r.via]), [
-    [undefined, 'inline'], [undefined, 'inline'], [undefined, 'inline'], [undefined, undefined], [undefined, 'inline'], ['requireAuth', 'middleware'],
+    [undefined, 'inline'], [undefined, 'inline'], [undefined, 'inline'], [undefined, undefined], [undefined, 'inline'], [undefined, 'inline'], ['requireAuth', 'middleware'],
   ]);
 });
 
