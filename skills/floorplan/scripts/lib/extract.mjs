@@ -355,11 +355,29 @@ function globPatterns(arg) {
   const items = t.startsWith('[') && t.endsWith(']') ? callArgs(t, 1, 4000, ']') || [] : [t]; // ('./{a,b}/*.vue' is one item)
   const out = [];
   for (const s of items) {
-    const lit = /^(["'`])([^"'`\n$]+)\1$/.exec(s.trim());
+    const lit = /^(?:(["'])([^"'`\n]+)\1|`((?:[^"'`\n$]|\$(?!\{))+)`)$/.exec(s.trim());
     if (!lit) return null;
-    out.push(lit[2].replace(/\\(.)/g, '$1')); // '\\[id\\].vue' in the source is \[id\].vue, a literal bracket
+    out.push((lit[2] ?? lit[3]).replace(/\\(.)/g, '$1')); // '\\[id\\].vue' in the source is \[id\].vue, a literal bracket
   }
   return out.length ? out : null;
+}
+
+/** Where the ( of a call is, past its type arguments (glob<{ default: () => unknown }>(…)), or -1. */
+function callParen(code, i) {
+  const space = () => { while (i < code.length && /\s/.test(code[i])) i++; };
+  space();
+  if (code[i] === '<') {
+    let depth = 0;
+    const stop = Math.min(code.length, i + 2000);
+    for (; i < stop; i++) {
+      if (code[i] === '<') depth++;
+      else if (code[i] === '>' && code[i - 1] !== '=' && !--depth) break;
+    }
+    if (i >= stop) return -1;
+    i++;
+    space();
+  }
+  return code[i] === '(' ? i : -1;
 }
 
 function extractJs(src, filePath) {
@@ -392,9 +410,10 @@ function extractJs(src, filePath) {
   // Vite's import.meta.glob('./pages/*.vue') loads every file the patterns match: the scan expands them
   // against the files it found (lib/resolve.mjs). Lazy unless { eager: true }.
   let globs = 0;
-  for (const m of all(/\bimport\.meta\.glob\s*(?:<[^()]{0,200}>)?\s*\(/g, code)) {
+  for (const m of all(/\bimport\.meta\.glob\b/g, code)) {
     if (++globs > 200) break; // (each one is tried against every file)
-    const args = callArgs(code, m.index + m[0].length);
+    const paren = callParen(code, m.index + m[0].length);
+    const args = paren < 0 ? null : callArgs(code, paren + 1);
     const patterns = args && globPatterns(args[0]);
     if (!patterns) continue;
     const eager = /\beager\s*:\s*true\b/.test(args[1] || '');
