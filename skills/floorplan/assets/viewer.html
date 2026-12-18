@@ -2358,7 +2358,7 @@ function renderSaved() {
     const q = items[+b.dataset.i].question;
     saved.remove(q);
     const save = sheet.querySelector('[data-act="save"]');
-    if (save && askState.last?.question === q) { save.classList.remove('on'); save.title = 'Save to the list'; }
+    if (save && askState.last?.question === q) { save.classList.remove('on'); save.title = 'Save to the list'; save.setAttribute('aria-pressed', 'false'); }
     renderSaved();
   });
 }
