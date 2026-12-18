@@ -39,8 +39,9 @@ const withSlash = (p) => (p.startsWith('/') ? p : '/' + p);
 const withPrefix = (prefix, p) => { const t = (prefix || '').trim().replace(/^\/+|\/+$/g, ''); return t ? `/${t}${p}` : p; };
 const hasGlob = (p) => /[*?{[]/.test(p);
 /** A test for the files a resource names: the file, those its pattern matches, or everything in the folder. Null when it can't be read. */
-const filesAt = (target) => {
-  if (target === '.') return () => true;
+const filesAt = (resource) => {
+  const target = resource.replace(/^\.\//, '').replace(/\/$/, '');
+  if (target === '.' || !target) return () => true;
   if (!hasGlob(target)) return (p) => p === target || p.startsWith(target + '/');
   const at = projectGlob(target), under = projectGlob(target + '/**');
   return at && under ? (p) => at(p) || under(p) : null;
