@@ -301,3 +301,22 @@ test("an XML import isn't read, so the controllers it might load are still liste
   });
   assert.deepEqual(keys, ['GET /a']);
 });
+
+test('actions a controller takes from traits, its own and its base class\'s', () => {
+  const trait = (name, body, use = '') => controller('App\\Shared', name, `${use}${body}`).replace(`class ${name}`, `trait ${name}`);
+  const { keys } = symfony({ ...ALL,
+    'src/Shared/Common.php': trait('Common', "    #[Route('/a', methods: ['GET'])]\n    public function a() {}", '    use Deeper;\n\n'),
+    'src/Shared/Deeper.php': trait('Deeper', "    #[Route('/b', methods: ['GET'])]\n    public function b() {}"),
+    'src/Controller/One.php': controller('App\\Controller', 'One', '    use \\App\\Shared\\Common;').replace('class One', "#[Route('/api')]\nclass One"),
+    'src/Controller/Plain.php': '<?php\nnamespace App\\Controller;\nuse App\\Shared\\Deeper;\nclass Plain\n{\n    use Deeper;\n}\n',
+  });
+  assert.deepEqual(keys.sort(), ['GET /api/a', 'GET /api/b', 'GET /b']);
+});
+
+test('PHP route config chained through several add() calls, and methods joined with |', () => {
+  const { keys } = symfony({
+    'config/routes.php': "<?php\nuse Symfony\\Component\\Routing\\Loader\\Configurator\\RoutingConfigurator;\nuse App\\Controller\\A;\nreturn function (RoutingConfigurator $routes) {\n    $routes->add('first', '/first')->controller([A::class, 'one'])->methods(['GET'])\n        ->add('second', '/second')->controller([A::class, 'two'])->methods(['PUT|PATCH']);\n    $routes->import('../src/Controller/', 'attribute');\n};\n",
+    'src/Controller/A.php': controller('App\\Controller', 'A', "    public function one() {}\n\n    public function two() {}\n\n    #[Route('/items', methods: 'GET|POST')]\n    public function items() {}"),
+  });
+  assert.deepEqual(keys.sort(), ['GET /first', 'GET /items', 'PATCH /second', 'POST /items', 'PUT /second']);
+});

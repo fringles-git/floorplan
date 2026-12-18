@@ -556,23 +556,31 @@ function bracedBody(code, open) {
   return '';
 }
 
+/** The folder @fastify/autoload is given, relative to the file (dir: join(__dirname, 'routes')), or null when it can't be read. */
+function autoloadDir(arg) {
+  const t = /\bdir\s*:\s*([^\n;]{1,300})/.exec(arg)?.[1] || '';
+  const joined = /^(?:\w{1,20}\.)?(?:join|resolve)\(\s*(?:\w{0,30}dirname|import\.meta\.dirname)\s*,\s*((?:['"][^'"]{1,100}['"]\s*,?\s*){1,10})\)/i.exec(t)?.[1];
+  if (joined) return joined.match(/[^'",\s]+/g).join('/');
+  return /^(?:\w{1,20}\.)?(?:fileURLToPath\(\s*)?new URL\(\s*['"]([^'"]{1,200})['"]\s*,\s*import\.meta\.url/.exec(t)?.[1] || /^`\$\{__dirname\}\/([^`$]{1,200})`/.exec(t)?.[1] || null;
+}
+
 /** The plugin files an instance registers (any instance, without `v`), by the path they're imported from, and whether a folder is autoloaded. */
 function fastifyRegisters(code, v) {
   const registers = new Set();
-  let autoload = false;
+  const autoload = [];
   for (const m of [...code.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]{0,60})\s*\.register\s*\(/g)].slice(0, 500)) {
     if (v && m[1] !== v) continue;
     const arg = code.slice(m.index + m[0].length, m.index + m[0].length + 400).trimStart();
     const inline = /^(?:await\s+)?(?:import|require)\s*\(\s*["'`]([^"'`\n]{1,300})["'`]/.exec(arg)?.[1];
     const name = /^([A-Za-z_$][\w$]{0,60})/.exec(arg)?.[1];
     if (inline) registers.add(inline);
-    else if (name && /auto_?load/i.test(name)) autoload = true;
+    else if (name && /auto_?load/i.test(name)) { const dir = autoloadDir(arg); if (dir) autoload.push(dir); }
     else if (name) {
       const spec = new RegExp(`(?:\\bimport\\b[^;"'\`]{0,400}?(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])[^;"'\`]{0,400}?\\bfrom\\s*|(?<![\\w$])${name.replace(/\$/g, '\\$')}\\s*=\\s*(?:await\\s+)?(?:require|import)\\s*\\(\\s*)["'\`]([^"'\`\\n]{1,300})["'\`]`).exec(code.slice(0, 60000))?.[1];
       if (spec) registers.add(spec);
     }
   }
-  return { registers: [...registers], ...(autoload ? { autoload } : {}) };
+  return { registers: [...registers], ...(autoload.length ? { autoload } : {}) };
 }
 
 /** Variables that hold a secret from the environment wherever the file uses the name: one also declared as something else, or a parameter, isn't one. */
@@ -580,7 +588,8 @@ function envSecretNames(code) {
   const names = new Set(), other = new Set();
   for (const m of code.matchAll(/(?<![\w$.])(?:const|let|var)\s+(\{[^}]{0,500}\}|\[[^\]]{0,500}\]|[A-Za-z_$][\w$]{0,60})([^;\n]{0,300})/g)) {
     const single = /^[A-Za-z_$]/.test(m[1]);
-    const secret = single && /^\s*(?::[^=]{1,60})?=\s*process\.env(?:\.|\[\s*['"])\w{0,60}(?:SECRET|TOKEN|KEY|PASSWORD)/.test(m[2]);
+    // (the secret itself, or a fallback for it: `process.env.X ? 'v2' : 'v1'` holds no secret)
+    const secret = single && /^\s*(?::[^=]{1,60})?=\s*process\.env(?:\.\w{0,60}(?:SECRET|TOKEN|KEY|PASSWORD)\w{0,60}|\[\s*['"]\w{0,60}(?:SECRET|TOKEN|KEY|PASSWORD)\w{0,60}['"]\s*\])\s*(?:!\s*)?(?:as\s+string\s*)?(?:(?:\?\?|\|\|)[^?]{0,200}|,.*|\/\/.*)?$/.test(m[2]);
     for (const n of m[1].match(/[A-Za-z_$][\w$]*/g) || []) (secret ? names : other).add(n);
   }
   if (!names.size) return names;
@@ -840,9 +849,10 @@ function typedShorthandArgs(code, pathEnd) {
   const value = (names) => fields.flatMap((f) => { const m = /^\s*(["']?)([\w$]+)\1\s*:\s*([\s\S]*)$/.exec(f); return m && names.includes(m[2]) ? [m[3]] : []; });
   const given = value(['preHandler', 'onRequest', 'preValidation']).flatMap((v) => (v.startsWith('[') ? callArgs(v, 1, v.length, ']') || [v] : [v])).map((v) => v.trim());
   // (a function written in place is judged by what it does, not by the names in it: `const user = …` checks no one)
-  const inline = given.filter((v) => /^(?:async\b|function\b|\(|[\w$]+\s*=>)/.test(v));
+  const methods = (names) => fields.filter((f) => names.includes(/^\s*(?:async\s+)?([\w$]+)\s*\(/.exec(f)?.[1]));
+  const inline = [...given.filter((v) => /^(?:async\b|function\b|\(|[\w$]+\s*=>)/.test(v)), ...methods(['preHandler', 'onRequest', 'preValidation'])];
   const nextComma = /^\s*,\s*/.exec(tail.slice(fields.end + 1));
-  const own = nextComma ? last(fields.end + 1 + nextComma[0].length) : value(['handler']).join('\n') || fields.filter((f) => /^\s*(?:async\s+)?handler\s*\(/.test(f)).join('\n');
+  const own = nextComma ? last(fields.end + 1 + nextComma[0].length) : [...value(['handler']), ...methods(['handler'])].join('\n');
   return { hooks: given.filter((v) => !inline.includes(v)), handler: [...inline, own].join('\n') };
 }
 
@@ -1985,24 +1995,32 @@ export function buildHealth({ graph, scan, arch, root }) {
   const routeFinding = new Map(); // `${file}|${line}|${method}` -> finding
   // ASP.NET Core facts that span files: projects, mounted and inherited access, handler checks, base classes
   const cs = csBuildContext(scan, findings);
+  const ofTheApp = (p) => !TEST_FILE.test(p) && !/(^|\/)(scripts?|tools|bin|examples?)\//.test(p) && !(fileByPath.has(p) && kinds(fileByPath.get(p).n).some((k) => NOT_USED_KINDS.has(k)));
   const globalGuards = new Map(); // repo -> [{framework, name, file}]
   const guardDefs = new Map();    // name -> [{ file, wrapper }]
   for (const f of scan.files) for (const x of findings(f.path)) {
     if (x.k === 'route') routeFinding.set(`${f.path}|${x.line}|${x.method}`, x);
     // app-wide checks count only from the app itself, not from scripts or tests that spin up their own
-    if (x.k === 'global-guard' && !TEST_FILE.test(f.path) && !/(^|\/)(scripts?|tools|bin|examples?)\//.test(f.path) && !(fileByPath.has(f.path) && kinds(fileByPath.get(f.path).n).some((k) => NOT_USED_KINDS.has(k)))) { const k = f.repo ?? ''; if (!globalGuards.has(k)) globalGuards.set(k, []); globalGuards.get(k).push({ ...x, file: f.path }); }
+    if (x.k === 'global-guard' && ofTheApp(f.path)) { const k = f.repo ?? ''; if (!globalGuards.has(k)) globalGuards.set(k, []); globalGuards.get(k).push({ ...x, file: f.path }); }
     if (x.k === 'guard-def' && !TEST_FILE.test(f.path)) { if (!guardDefs.has(x.name)) guardDefs.set(x.name, []); guardDefs.get(x.name).push({ file: f.path, wrapper: !!x.wrapper, ...(x.base ? { base: true } : {}) }); }
   }
   // Checks registered for the whole app whose name doesn't settle it: a Nest APP_GUARD (AccessGuard) or an ASP.NET Core
   // filter added in MvcOptions.Filters. One whose own code turns callers away is a check like any other; one whose
   // name only suggests it (or that comes from a package) is said to be there, rather than "anyone could call this".
-  const ownChecks = new Map(); // `${repo}|${name}` -> whether the class's code turns callers away
-  for (const f of scan.files) if (!TEST_FILE.test(f.path)) for (const x of findings(f.path)) if (x.k === 'nest-guard' || x.k === 'cs-filter') { const k = `${f.repo ?? ''}|${x.name}`; ownChecks.set(k, !!ownChecks.get(k) || !!(x.checks || x.rejects)); }
+  const ownChecks = new Map(); // `${repo}|${name}` -> [{ file, checks }], each class of that name
+  for (const f of scan.files) if (!TEST_FILE.test(f.path)) for (const x of findings(f.path)) if (x.k === 'nest-guard' || x.k === 'cs-filter') { const k = `${f.repo ?? ''}|${x.name}`; if (!ownChecks.has(k)) ownChecks.set(k, []); ownChecks.get(k).push({ file: f.path, checks: !!(x.checks || x.rejects) }); }
+  // whether the class `name` used in `file` turns callers away: the one its own C# project defines, or else every one
+  // in the repo of that name; undefined when there's none to read
+  const turnsAway = (repo, name, file) => {
+    const all = ownChecks.get(`${repo}|${name}`) || [], near = /\.cs$/.test(file) ? all.filter((d) => cs.projectOf(d.file) === cs.projectOf(file)) : [];
+    const defs = near.length ? near : all;
+    return defs.length ? defs.every((d) => d.checks) : undefined;
+  };
   const unproven = new Map(); // repo -> [{ framework, name, file }]
-  for (const f of scan.files) if (!TEST_FILE.test(f.path)) for (const x of findings(f.path)) {
+  for (const f of scan.files) if (ofTheApp(f.path)) for (const x of findings(f.path)) {
     if (x.k !== 'nest-app-guard' && x.k !== 'cs-global-filter') continue;
     const repo = f.repo ?? '', g = { ...x, k: 'global-guard', framework: x.k === 'nest-app-guard' ? 'nest' : 'aspnet', ...(x.k === 'cs-global-filter' ? { controllersOnly: true } : {}), file: f.path };
-    const into = ownChecks.get(`${repo}|${x.name}`) ? globalGuards : suggestsCheck(x.name) ? unproven : null;
+    const into = turnsAway(repo, x.name, f.path) ? globalGuards : suggestsCheck(x.name) ? unproven : null;
     if (into) { if (!into.has(repo)) into.set(repo, []); into.get(repo).push(g); }
   }
   // Fastify: a hook on the instance covers the plugin files registered on it, and the ones those register in turn.
@@ -2018,7 +2036,7 @@ export function buildHealth({ graph, scan, arch, root }) {
       const tails = registers.map((x) => x.replace(/^(?:\.{0,2}\/|[@~]\/|#)+/, '').replace(/\.[cm]?[jt]sx?$/, ''));
       const isBarrel = /(^|\/)index\.[cm]?[jt]s$/.test(file) && file !== g.file;
       const next = (edgesFrom.get(file) || []).filter((to) => { const stem = '/' + to.replace(/\.[cm]?[jt]sx?$/, ''); return isBarrel || tails.some((t) => stem.endsWith('/' + t) || stem.endsWith('/' + (t ? t + '/' : '') + 'index')); });
-      if (autoload) { const dir = path.posix.dirname(file); for (const f of scan.files) if (f.path.startsWith(dir === '.' ? '' : dir + '/')) next.push(f.path); }
+      for (const given of autoload || []) { const dir = path.posix.join(path.posix.dirname(file), given).replace(/\/$/, ''); for (const f of scan.files) if (dir === '.' || f.path.startsWith(dir + '/')) next.push(f.path); }
       for (const to of next) {
         if (behind.has(to) || to === g.file) continue;
         behind.add(to);
@@ -2156,7 +2174,7 @@ export function buildHealth({ graph, scan, arch, root }) {
     const whole = functionCode(r.file, (p) => scanByPath.has(p), readSource); // (a check that is commented out checks nothing)
     // …nor does one only another method goes through, or one that's imported and not called
     const body = methodCode(whole, r.method).replace(/^[ \t]*import\b[^;'"]{0,2000}['"][^'"\n]{0,500}['"]/gm, '');
-    const rec = { k: 'route', line: r.line, method: r.method, fn: r.method };
+    const rec = { k: 'route', line: r.line, method: r.method, fn: r.method, vercel: true }; // (runs on its own, not behind an Express app in the same repo)
     const wrapper = /(?:\bexport\s+default|\bmodule\.exports\s*=)\s+((?:[A-Za-z_$][\w$.]{0,60}\s*\(\s*){1,5})/.exec(body)?.[1].match(/[A-Za-z_$][\w$]*(?=\s*\()/g)?.find(isJsGuardName);
     if (wrapper) Object.assign(rec, { guard: wrapper, via: 'wrapper' });
     else if (INLINE_CHECK.test(body) || NEXT_GUARD.test(body) || comparesEnvSecret(body, body)) rec.via = 'inline';
@@ -2228,13 +2246,13 @@ export function buildHealth({ graph, scan, arch, root }) {
     const csRoute = /\.cs$/.test(r.f);
     const covers = (g) => ((g.framework === 'flask' || g.framework === 'fastapi') && /\.py$/.test(r.f))
       || (g.framework === 'fastify' && fnd.js && !fnd.express && behindFastify(g).has(r.f))
-      || (g.framework === 'express' && !csRoute) || (g.framework === 'next' && !csRoute && fnd.fn === r.m)
+      || (g.framework === 'express' && !csRoute && !fnd.vercel) || (g.framework === 'next' && !csRoute && fnd.fn === r.m)
       || (g.framework === 'aspnet' && csRoute && !(g.controllersOnly && fnd.minimal) && cs.projectOf(g.file) === cs.projectOf(r.f))
       || (g.framework === 'nest' && fnd.nest && !fnd.nestPublic);
     const global = (globalGuards.get(repo) || []).find(covers);
     // an unrecognised decorator that turns out to be an auth wrapper defined elsewhere in the project
     // (a C# attribute is often defined in another project of the solution, so there the same repo is enough)
-    const viaWrapper = !fnd.via && fnd.decos?.find((d) => guardDefs.get(d)?.some((g) => (csRoute ? (scanByPath.get(g.file)?.repo ?? '') === repo : g.file.split('/')[0] === r.f.split('/')[0])));
+    const viaWrapper = !fnd.via && fnd.decos?.find((d) => !(csRoute && turnsAway(repo, `${d}Attribute`, r.f) === false) && guardDefs.get(d)?.some((g) => (csRoute ? (scanByPath.get(g.file)?.repo ?? '') === repo : g.file.split('/')[0] === r.f.split('/')[0])));
     const mounted = !fnd.via && mountGuard.get(`${r.f}|${r.l}|${r.m}`);
     // a parameter typed with a dependency alias that checks the caller: `user: AdminUser`
     const viaAlias = !fnd.via && fnd.types?.find((t) => depGuards.get(repo)?.aliases.has(t));
@@ -2270,7 +2288,7 @@ export function buildHealth({ graph, scan, arch, root }) {
     const entry = { i, r, fnd, write: !['GET', 'ANY'].includes(r.m), webhook };
     // behind a custom check that Floorplan can see but not judge: an app-wide one, or an attribute on the action
     const unsure = !webhook && !fnd.misplaced && ((unproven.get(repo) || []).find(covers)?.name
-      || (csRoute && fnd.decos?.find((d) => ownChecks.get(`${repo}|${d}Attribute`) === false && suggestsCheck(d))));
+      || (csRoute && fnd.decos?.find((d) => turnsAway(repo, `${d}Attribute`, r.f) === false && suggestsCheck(d))));
     if (unsure) { if (!pr.unsure.has(unsure)) pr.unsure.set(unsure, []); pr.unsure.get(unsure).push(entry); return; }
     if (fnd.misplaced) pr.misplaced.push(entry); else pr.open.push(entry);
   });

@@ -147,3 +147,17 @@ test('a handler passed on from another file, and a rewrite of the home page', ()
   assert.deepEqual(keys, ['ANY /', 'ANY /api/home', 'DELETE /api/orders', 'POST /api/safe']);
   assert.ok(open.includes('DELETE /api/orders'));
 });
+
+test('only a default export is a handler, a rewrite can name one record, and an app elsewhere guards nothing here', () => {
+  const { keys, open } = project({
+    'api/shared.js': "export { default as database } from '../src/database.js';\n",
+    'src/database.js': 'export default { query() {} };\n',
+    'api/users/[id].js': "export default function handler(req, res) { if (req.method !== 'GET') return res.status(405).end(); res.end(); }\n",
+    'api/users/me.js': "export default function handler(req, res) { if (req.method !== 'PUT') return res.status(405).end(); res.end(); }\n",
+    'api/update.js': "import { db } from './_lib/db.js';\nexport default async function handler(req, res) {\n  if (req.method !== 'PATCH') return res.status(405).end();\n  res.json(await db.query('update'));\n}\n",
+    'server.js': "import express from 'express';\nconst app = express();\napp.use(requireUser);\napp.post('/app', save);\napp.listen(3000);\n",
+  }, { rewrites: [{ source: '/featured', destination: '/api/users/123' }, { source: '/me', destination: '/api/users/me' }, { source: '/none', destination: '/api/users/1/2' }] });
+  assert.deepEqual(keys.filter((k) => !/safe/.test(k)).sort(), ['GET /api/users/[id]', 'GET /featured', 'PATCH /api/update', 'POST /app', 'PUT /api/users/me', 'PUT /me']);
+  assert.ok(open.includes('PATCH /api/update'));
+  assert.ok(!open.includes('POST /app'));
+});

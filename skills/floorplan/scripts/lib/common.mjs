@@ -132,23 +132,35 @@ function segmentTokens(s) {
   return out;
 }
 
-/** 'a/{b,c}.js' -> ['a/b.js', 'a/c.js'], nested ones too. Null past 64 choices, more than real patterns have. */
+/**
+ * 'a/{b,c}.js' -> ['a/b.js', 'a/c.js'], nested ones too, and the groups picomatch reads: (b|c), @(b|c), ?(b). Null
+ * past 64 choices, more than real patterns have, and for the repeating and negated groups: +(…), *(…), !(…).
+ * Brackets with no | in them are part of a name, as in SvelteKit's (app) folders.
+ */
 function expandBraces(glob) {
   const done = [], todo = [glob];
   while (todo.length) {
     if (done.length + todo.length > 64) return null;
     const g = todo.pop();
-    let open = -1, depth = 0, close = -1;
+    let open = -1, depth = 0, close = -1, from = 0, ends = '}', between = ',';
     const commas = [];
     for (let i = 0; i < g.length && close < 0; i++) {
-      if (g[i] === '\\') i++;
-      else if (g[i] === '{') { if (!depth++) open = i; }
-      else if (g[i] === ',' && depth === 1) commas.push(i);
-      else if (g[i] === '}' && depth && !--depth) close = i;
+      if (g[i] === '\\') { i++; continue; }
+      if (open < 0) {
+        const group = /^([@?+*!]?)\(([^()]*(?:\([^()]*\)[^()]*)*)\)/.exec(g[i] === '(' || g[i + 1] === '(' ? g.slice(i) : '');
+        if (group && /[+*!]/.test(group[1])) return null;
+        if (group && (group[1] || group[2].includes('|'))) {
+          [open, from, depth, ends, between] = [i, i + group[1].length, 1, ')', '|'];
+          if (group[1] === '?') todo.push(g.slice(0, i) + g.slice(i + group[0].length));
+          i = from;
+        } else if (g[i] === '{') [open, from, depth] = [i, i, 1];
+      } else if (g[i] === (ends === '}' ? '{' : '(')) depth++;
+      else if (g[i] === between && depth === 1) commas.push(i);
+      else if (g[i] === ends && !--depth) close = i;
     }
     if (open < 0) { done.push(g); continue; }
     if (close < 0) return null;
-    const edges = [open, ...commas, close];
+    const edges = [from, ...commas, close];
     for (let k = 1; k < edges.length; k++) todo.push(g.slice(0, open) + g.slice(edges[k - 1] + 1, edges[k]) + g.slice(close + 1));
   }
   return done;
