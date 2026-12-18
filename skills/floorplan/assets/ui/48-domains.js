@@ -109,7 +109,7 @@ body:not(.no-panel) #domains { padding-right: calc(var(--panel-w, 340px) + 36px)
       return;
     }
     if (root.hidden || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    if (ev.target.closest?.('input, textarea, [contenteditable], #palette, #modal')) return;
+    if (SC.isTyping(ev.target) || ev.target.closest?.('#palette, #modal')) return;
     if (ev.key === 'Escape') { ev.stopImmediatePropagation(); setView(false); return; }
     if (['Backspace', 'f', 'F', '+', '=', '-', 'Enter', 'ArrowLeft', 'ArrowRight'].includes(ev.key)) ev.stopImmediatePropagation();
   }, true);

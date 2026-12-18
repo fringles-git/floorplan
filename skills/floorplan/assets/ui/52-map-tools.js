@@ -547,7 +547,7 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
     }
     const target = event.target;
     if (event.altKey || event.ctrlKey || event.metaKey ||
-      target?.matches?.('input, textarea, select') || target?.isContentEditable) return;
+      SC.isTyping(target)) return;
     const key = event.key.toLowerCase();
     if (key === 'l') { event.preventDefault(); togglePanel(lensPanel); }
     else if (key === 'r') { event.preventDefault(); togglePanel(tracerPanel); }
