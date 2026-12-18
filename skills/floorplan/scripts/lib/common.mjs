@@ -52,11 +52,11 @@ export function globToRegExp(glob) {
     if (c === ',' && braces) { re += '|'; i++; continue; }
     // a bracketed dynamic route segment like [id], [...slug], [[...slug]] — as a folder or route file
     // (Next.js, Nuxt, SvelteKit, Astro, Expo Router: [id].tsx, [id].get.ts, [[...slug]].vue) — is literal,
-    // not a character class (while single-char ranges like [a-z].ts stay character classes).
+    // not a character class (while single-char ranges like [a-z].ts and [a-zA-Z0-9_].ts stay character classes).
     if (c === '[' && (i === 0 || g[i - 1] === '/')) {
       // (only the brackets: what follows is read as usual, so [id].{ts,tsx} and [id].* work too)
       const m = /^(?:\[\[(?:\.\.\.)?[A-Za-z_$][\w$-]*\]\]|\[((?:\.\.\.)?[A-Za-z_$][\w$-]*)\])(?=(\.)|\/|$)/.exec(g.slice(i));
-      if (m && !(m[2] && /^[A-Za-z]-[A-Za-z]$/.test(m[1] || ''))) {
+      if (m && !(m[2] && /^(?:[A-Za-z]-[A-Za-z]|\d-\d)+[_$-]*$/.test(m[1] || ''))) {
         re += m[0].replace(/[.[\]$\\]/g, '\\$&');
         i += m[0].length;
         continue;
