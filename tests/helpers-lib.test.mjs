@@ -36,6 +36,10 @@ test('globs: a bracketed folder name ([id], [...slug]) is a folder, not a charac
   assert.ok(g('pages/[id].*', 'pages/[id].vue'), 'with any extension');
   assert.ok(g('app/**/[id].tsx', 'app/(shop)/orders/[id].tsx'), 'after ** too');
   assert.ok(g('src/[a-z].ts', 'src/k.ts'), 'single-char range at file start remains a character class');
+  for (const [set, hit, miss] of [['a-zA-Z', 'K', '7'], ['a-z0-9', '7', 'K'], ['a-zA-Z0-9_', '_', '+']]) {
+    assert.ok(g(`src/[${set}].ts`, `src/${hit}.ts`) && !g(`src/[${set}].ts`, `src/${miss}.ts`), `[${set}] remains a character class`);
+  }
+  assert.ok(g('src/[e-mail].ts', 'src/[e-mail].ts'), 'a dynamic name with a hyphen is still literal');
   assert.ok(g('src/file[12].ts', 'src/file2.ts'), 'inside a name, brackets still match one character');
 });
 
