@@ -85,3 +85,15 @@ test('the list keeps at most 30 answers', () => {
   for (let i = 0; i < 40; i++) list.add(answer('Q' + i));
   assert.equal(list.items().length, 30);
 });
+
+test('a saved answer keeps stable names, so a rebuild that renumbers endpoints does not reopen other cards', () => {
+  const at = html.indexOf('function mapRefs(a, ref)');
+  const mapRefs = new Function(`return (${html.slice(at, html.indexOf('\n}', at) + 2)})`)();
+  const pinned = mapRefs({ answer: 'See [[r:2]].', items: [{ id: 'r:2', note: 'n' }], steps: [], followups: [] }, (id) => (id === 'r:2' ? 'route:GET /api/orders' : id));
+  assert.equal(pinned.answer, 'See [[route:GET /api/orders]].');
+  const live = mapRefs(pinned, (id) => (id === 'route:GET /api/orders' ? 'r:3' : null));
+  assert.equal(live.answer, 'See [[r:3]].');
+  assert.deepEqual(live.items, [{ id: 'r:3', note: 'n' }]);
+  assert.deepEqual(mapRefs(pinned, () => null).items, []);
+  assert.match(html, /closeSheet\(\); \/\/ on a phone the open details sheet hides the answer card/);
+});
