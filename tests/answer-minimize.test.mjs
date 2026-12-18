@@ -11,7 +11,7 @@ before(() => { root = shopApp(); scanAndBuild(root); html = fs.readFileSync(path
 after(() => cleanup(root));
 
 test('the answer card has a minimize button next to Close that names what it will do', () => {
-  assert.match(html, /data-act="min" title="\$\{askState\.min \? 'Expand' : 'Minimize'\}" aria-expanded="\$\{!askState\.min\}"/);
+  assert.match(html, /data-act="min" title="\$\{askState\.min \? 'Expand' : 'Minimize'\}" aria-label="\$\{askState\.min \? 'Expand' : 'Minimize'\}" aria-expanded="\$\{!askState\.min\}"/);
 });
 
 test('a minimized card hides its body and keeps the question line, which expands it again when clicked', () => {
