@@ -683,22 +683,26 @@ function pyRoutes(src, f, out) {
   }
 }
 
-/** Fastify hooks belong to the options argument, even when the handler is too long to read. */
+/**
+ * The options and handler of a typed shorthand route: `hooks` is the functions its options name, `handler` the code to
+ * look for a check in, inline hooks' included. A call too long to read to its end (4,000 characters) still gives its start.
+ */
 function typedShorthandArgs(code, pathEnd) {
   const tail = code.slice(pathEnd, pathEnd + 4000);
   const firstComma = /^\s*,\s*/.exec(tail);
   if (!firstComma) return { hooks: [], handler: '' };
-  let handlerStart = firstComma[0].length;
-  let hooks = [];
-  if (tail[handlerStart] === '{') {
-    const fields = callArgs(tail, handlerStart + 1, tail.length, '}');
-    if (!fields) return { hooks, handler: '' };
-    hooks = fields.flatMap((f) => /^\s*(["']?)(?:preHandler|onRequest|preValidation)\1\s*:\s*([\s\S]*)$/.exec(f)?.[2] ?? []);
-    const nextComma = /^\s*,\s*/.exec(tail.slice(fields.end + 1));
-    if (!nextComma) return { hooks, handler: '' };
-    handlerStart = fields.end + 1 + nextComma[0].length;
-  }
-  return { hooks, handler: callArgs(tail, handlerStart)?.at(-1) || '' };
+  const start = firstComma[0].length;
+  const last = (from) => { const args = callArgs(tail, from); return args ? args.at(-1) || '' : tail.slice(from); };
+  if (tail[start] !== '{') return { hooks: [], handler: last(start) };
+  const fields = callArgs(tail, start + 1, tail.length, '}');
+  if (!fields) return { hooks: [], handler: tail.slice(start) };
+  const value = (names) => fields.flatMap((f) => { const m = /^\s*(["']?)([\w$]+)\1\s*:\s*([\s\S]*)$/.exec(f); return m && names.includes(m[2]) ? [m[3]] : []; });
+  const given = value(['preHandler', 'onRequest', 'preValidation']).flatMap((v) => (v.startsWith('[') ? callArgs(v, 1, v.length, ']') || [v] : [v])).map((v) => v.trim());
+  // (a function written in place is judged by what it does, not by the names in it: `const user = …` checks no one)
+  const inline = given.filter((v) => /^(?:async\b|function\b|\(|[\w$]+\s*=>)/.test(v));
+  const nextComma = /^\s*,\s*/.exec(tail.slice(fields.end + 1));
+  const own = nextComma ? last(fields.end + 1 + nextComma[0].length) : value(['handler']).join('\n') || fields.filter((f) => /^\s*(?:async\s+)?handler\s*\(/.test(f)).join('\n');
+  return { hooks: given.filter((v) => !inline.includes(v)), handler: [...inline, own].join('\n') };
 }
 
 function jsRoutes(src, f, out) {
