@@ -133,7 +133,6 @@ const TABLE = [
   ['Visual style', 'Style visuel', 'Estilo visual', 'Darstellung', '表示スタイル', '视觉样式'],
   ['Classic', 'Classique', 'Clásico', 'Klassisch', 'クラシック', '经典'],
   ['Blueprint', 'Plan', 'Plano', 'Blaupause', 'ブループリント', '蓝图'],
-  ['Editorial', 'Éditorial', 'Editorial', 'Editorial', 'エディトリアル', '杂志'],
   ['Signal', 'Signal', 'Señal', 'Signal', 'シグナル', '信号'],
   ['Light or dark', 'Clair ou sombre', 'Claro u oscuro', 'Hell oder dunkel', 'ライト／ダーク', '浅色或深色'],
   ['Print or save as PDF', 'Imprimer ou enregistrer en PDF', 'Imprimir o guardar como PDF', 'Drucken oder als PDF speichern', '印刷または PDF 保存', '打印或存为 PDF'],

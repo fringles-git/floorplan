@@ -68,7 +68,7 @@ Upstream Floorplan (0.11) is the base: the map, its aesthetic, Health, screens, 
 | **[Archify](https://github.com/tt-a1i/archify)** — architecture diagnosis | Dependency cycles, coupling hubs and your own `layerRules` in Health, next to the security checks |
 | **Archify** — PR walkthrough | `--pr-walkthrough`: a paste-ready Markdown summary of a branch, with light and dark diagrams |
 | **Archify** — one-page explainer | `--explainer`: one offline page that walks through each flow, with source excerpts pinned to the scanned commit |
-| **Archify** — shareable output | Share cards and PNG, JPEG, WebP and SVG export; Lens (`L`), Route and Reach (`R`), Radar (`M`), four map styles (`S`) |
+| **Archify** — shareable output | Share cards and PNG, JPEG, WebP and SVG export; Lens (`L`), Route and Reach (`R`), Radar (`M`), two map styles (`S`) |
 | **[Understand Anything](https://github.com/KnowifyLab/Understand-Anything)** — diff impact | `--diff`: changed files and everything that imports or calls them, hop by hop, with affected screens and endpoints |
 | **Understand Anything** — domain view | A Structural / Domain switch that lays the app out by what it does, each flow a lane of ordered steps |
 | **Understand Anything** — persona UI, tours, concepts | Overview / Learn / Deep Dive views, a dependency-ordered Start here tour, patterns explained where they appear |
@@ -142,7 +142,7 @@ New in 0.12:
 
 - **See what a change touches:** `build.mjs --diff` marks the files you changed and everything that imports or calls them, hop by hop.
 - **Architecture findings:** dependency cycles, coupling hubs and your own `layerRules` show up in Health, next to the security checks.
-- **Export and explore:** share cards and PNG, JPEG, WebP and SVG export; Lens (`L`), Route and Reach (`R`), Radar (`M`) and four map styles (`S`).
+- **Export and explore:** share cards and PNG, JPEG, WebP and SVG export; Lens (`L`), Route and Reach (`R`), Radar (`M`) and two map styles (`S`).
 - **Three views and a Domain view:** Overview, Learn and Deep Dive, plus a Structural / Domain switch that lays the app out by what it does. `--language fr` (es, de, ja, zh) translates the viewer.
 - **Walkthroughs:** `--pr-walkthrough` writes a paste-ready summary of a branch, and `--explainer` writes one offline page that walks through each flow.
 - **Notes as a map:** `--knowledge <folder>` maps Markdown notes, an Obsidian vault or an LLM wiki, with broken links and orphan notes in Health.

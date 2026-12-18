@@ -6,8 +6,8 @@
 
   const G = SC.graph;
   const svg = document.getElementById('svg');
-  const STYLE_NAMES = ['classic', 'blueprint', 'editorial', 'signal'];
-  const STYLE_LABELS = { classic: 'Classic', blueprint: 'Blueprint', editorial: 'Editorial', signal: 'Signal' };
+  const STYLE_NAMES = ['classic', 'signal'];
+  const STYLE_LABELS = { classic: 'Classic', signal: 'Signal' };
   const kindCounts = new Map();
   for (const node of G.nodes) kindCounts.set(node.kind, (kindCounts.get(node.kind) || 0) + 1);
   const kinds = [...kindCounts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
@@ -19,17 +19,6 @@
       '--map-grid-image': 'radial-gradient(var(--grid) 1px, transparent 1px)',
       '--map-grid-size': '24px',
     },
-    blueprint: {
-      '--r-card': '5px',
-      '--map-grid-image': 'linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px)',
-      '--map-grid-size': '28px',
-    },
-    editorial: {
-      '--r-card': '3px',
-      '--map-grid-image': 'none',
-      '--map-grid-size': '24px',
-      '--sans': '"Iowan Old Style", "Palatino Linotype", Georgia, serif',
-    },
     signal: {
       '--r-card': '12px',
       '--map-grid-image': 'radial-gradient(color-mix(in srgb, var(--k-http) 34%, transparent) 1px, transparent 1px)',
@@ -37,11 +26,7 @@
     },
   };
   const styleText = `
-:root[data-map-style="blueprint"] { --grid: color-mix(in srgb, var(--k-http) 17%, var(--bg)); }
 :root[data-map-style="signal"] { --grid: color-mix(in srgb, var(--k-http) 12%, var(--bg)); }
-svg[data-map-style="blueprint"] .card:not(.connector) { border: 1px dashed var(--hair-2); }
-svg[data-map-style="editorial"] .card:not(.connector) { border-bottom: 2px solid var(--hair-2); box-shadow: 0 1px 0 rgba(var(--ink), .06); }
-svg[data-map-style="editorial"] .card .title { font-family: var(--sans); letter-spacing: -.025em; }
 svg[data-map-style="signal"] .edge .trace { stroke-opacity: .82; }
 svg[data-map-style="signal"] .card:not(.connector) { border: 1px solid color-mix(in srgb, var(--k-http) 28%, transparent); }
 #map-tools-menu { position: fixed; z-index: 36; top: calc(var(--hh, 64px) + 4px); right: 12px; width: min(300px, calc(100vw - 24px)); padding: 8px; border-radius: 16px; }
