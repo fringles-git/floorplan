@@ -2262,7 +2262,7 @@ function sheetShell(question, body, answer) {
   sheet.querySelector('[data-act="min"]').onclick = () => setMin(!askState.min);
   sheet.querySelector('[data-act="save"]')?.addEventListener('click', (e) => {
     const b = e.currentTarget, on = !saved.has(answer.question);
-    if (on) saved.add(answer); else saved.remove(answer.question);
+    if (on) saved.add(mapRefs(answer, (id) => (Q.exists(id) ? stableRef(id) : id))); else saved.remove(answer.question);
     b.classList.toggle('on', on); b.title = on ? 'Remove from saved' : 'Save to the list'; b.setAttribute('aria-pressed', String(on));
     renderSaved();
   });
@@ -2339,6 +2339,13 @@ function savedAnswers(store, key) {
 /* saved-answers:end */
 const saved = savedAnswers(store, `saved:${G.project.name}|${G.meta.root || ''}`), savedEl = $('#saved');
 savedEl.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation(); });
+// Endpoints and exports are numbered by position, which a rebuild can change, so a saved answer keeps their
+// stable names (as custom flows do) and finds the current numbers when it is reopened. Cards that are gone drop out.
+function mapRefs(a, ref) {
+  const cards = (list) => (list || []).map((x) => ({ ...x, id: ref(x.id) })).filter((x) => x.id);
+  const text = (s) => String(s).replace(/\[\[([^\]]+)\]\]/g, (_, id) => `[[${ref(id.trim()) || id}]]`);
+  return { ...a, answer: text(a.answer), followups: (a.followups || []).map(text), items: cards(a.items), steps: cards(a.steps) };
+}
 function renderSaved() {
   const items = saved.items(), open = saved.open(!matchMedia('(max-width: 700px)').matches);
   savedEl.hidden = !saved.used();
@@ -2352,7 +2359,8 @@ function renderSaved() {
   savedEl.querySelectorAll('.sv-open').forEach((b) => b.onclick = () => {
     const a = items[+b.dataset.i];
     askState.min = false;
-    openAnswer({ ...a, items: a.items.filter((x) => Q.exists(x.id)), steps: (a.steps || []).filter((x) => Q.exists(x.id)) }); // the map may have changed since it was saved
+    closeSheet(); // on a phone the open details sheet hides the answer card
+    openAnswer(mapRefs(a, liveRef)); // the map may have changed since it was saved
   });
   savedEl.querySelectorAll('.sv-x').forEach((b) => b.onclick = () => {
     const q = items[+b.dataset.i].question;
