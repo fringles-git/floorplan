@@ -60,9 +60,10 @@ test('Fastify: a folder of autoloaded plugins is behind the hook too', () => {
   const { open } = health({ ...PKG,
     'src/app.ts': "import Fastify from 'fastify';\nimport AutoLoad from '@fastify/autoload';\nconst app = Fastify();\napp.addHook('onRequest', app.authenticate);\napp.register(AutoLoad, { dir: join(__dirname, 'routes') });\n",
     'src/routes/orders.ts': "export default async function orders(fastify) {\n  fastify.post('/orders', save);\n}\n",
+    'src/independent.ts': "import Fastify from 'fastify';\nconst server = Fastify();\nserver.post('/independent', save);\n",
     'src/web.ts': "import express from 'express';\nconst web = express();\nweb.post('/express', save);\n",
   });
-  assert.deepEqual(open, ['POST /express']);
+  assert.deepEqual(open, ['POST /express', 'POST /independent']);
 });
 
 test('a secret\'s name reused for something the caller sent is not a check', () => {
@@ -78,9 +79,11 @@ test('a secret read into a variable and compared with what the caller sent is a 
     'src/guarded.ts': "export default async function g(app) {\n  app.post('/guarded', { preHandler: requireAuth }, save);\n}\n",
     'src/a.ts': route('a', 'if (got !== expected) return reply.send({ ok: false });'),
     'src/b.ts': route('b', 'if (req.headers.authorization !== `Bearer ${expected}`) return reply.send({ ok: false });'),
+    'src/d.ts': route('d', 'if (got !== expected) return reply.send({ ok: false });').replace('SECRET;', "SECRET ? 'v2' : 'v1';"),
+    'src/e.ts': route('e', 'if (got !== expected) return reply.send({ ok: false });').replace('SECRET;', "SECRET ?? '';"),
     'src/c.ts': route('c', 'if (expected === undefined) return reply.send({ ok: false });'),
   });
-  assert.deepEqual(open, ['POST /c']);
+  assert.deepEqual(open, ['POST /c', 'POST /d']);
 });
 
 const nest = (guard, body) => ({
@@ -109,6 +112,13 @@ test('NestJS: a guard is judged by its own class, not the next one in the file',
   files['src/access/guard.ts'] = "import { CanActivate } from '@nestjs/common';\nexport class AccessGuard implements CanActivate { canActivate() { return true; } }\nexport class OtherGuard implements CanActivate {\n  canActivate(c) { if (!c.user) throw new UnauthorizedException(); return true; }\n}\n";
   const { custom } = health(files);
   assert.deepEqual(custom, [['low', 'AccessGuard', 2]], 'said to be unconfirmed, not taken for a check');
+});
+
+test('NestJS: a guard only an example registers protects nothing', () => {
+  const files = nest('AccessGuard', '    if (!context.user) throw new UnauthorizedException();\n    return true;');
+  files['examples/demo.ts'] = files['src/access/access.module.ts'];
+  delete files['src/access/access.module.ts'];
+  assert.equal(health(files).open.length, 2);
 });
 
 test('NestJS: a decorator that applies a guard itself counts', () => {
@@ -151,6 +161,18 @@ test('ASP.NET Core: an attribute that is a resource or action filter counts when
     'A.cs': controller('Keyed', ', ResourceKey'), 'B.cs': controller('Stored', ', Cached'), 'C.cs': controller('Tenant', ', TenantAccess'),
   }));
   assert.deepEqual([open, custom], [['POST /stored'], [['low', 'TenantAccess', 1]]]);
+});
+
+test('ASP.NET Core: filters of the same name in two projects are judged apart', () => {
+  const api = { 'Api/Api.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>', 'Admin/Admin.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>',
+    'Api/Safe.cs': controller('Safe', ', Authorize'), 'Api/Orders.cs': controller('Orders'), 'Api/Tagged.cs': controller('Tagged', ', Stamp'),
+    'Api/Program.cs': 'var builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddControllers(o => o.Filters.Add<AccessFilter>());\nbuilder.Build().Run();\n',
+    'Api/AccessFilter.cs': filter('AccessFilter', 'IActionFilter', 'log.Info("call");'), 'Api/Stamp.cs': filter('StampAttribute', 'ActionFilterAttribute', 'log.Info("call");'),
+    'Admin/AccessFilter.cs': filter('AccessFilter', 'IActionFilter', 'context.Result = new UnauthorizedResult();'), 'Admin/Stamp.cs': filter('StampAttribute', 'ActionFilterAttribute', 'context.Result = new UnauthorizedResult();') };
+  const { custom } = health(api);
+  assert.deepEqual(custom, [['low', 'AccessFilter', 2]]);
+  delete api['Api/Program.cs'];
+  assert.deepEqual(health(api).open, ['POST /orders', 'POST /tagged']);
 });
 
 test('ASP.NET Core: RequireAuthorization on a group whose prefix is not a literal (upstream #186)', () => {

@@ -68,16 +68,36 @@ test('brackets are a set of characters unless escaped, and base moves where rela
   } finally { cleanup(root); }
 });
 
+test('dollar signs, groups and function types in a glob call', () => {
+  const page = 'export {};';
+  const root = makeProject({
+    'package.json': '{}',
+    'src/a.js': "import.meta.glob('./routes/$*.tsx');\nimport.meta.glob(`./routes/${name}.tsx`);\n",
+    'src/b.js': "import.meta.glob(['./routes/*.tsx', '!./routes/*.@(test|spec).tsx']);\n",
+    'src/c.ts': "import.meta.glob<{ default: (a: Array<string>) => unknown }>('./routes/home.tsx');\n",
+    'src/d.js': "import.meta.glob(['./routes/*.tsx', '!./routes/!(home).tsx']);\n",
+    'src/routes/$id.tsx': page, 'src/routes/home.tsx': page, 'src/routes/home.test.tsx': page,
+  }, { repos: ['.'], arch: ARCH });
+  try {
+    scanAndBuild(root);
+    const to = (from) => readGraph(root).links.filter((l) => l.k === 'import' && l.a === `f:src/${from}`).map((l) => l.b.slice(13)).sort();
+    assert.deepEqual([to('a.js'), to('b.js'), to('c.ts'), to('d.js')], [['$id.tsx'], ['$id.tsx', 'home.tsx'], ['home.tsx'], []]);
+  } finally { cleanup(root); }
+});
+
 test('a project glob matches what its tool would, and never slowly', async () => {
   const { projectGlob } = await lib('common.mjs');
   const g = (p, f) => projectGlob(p)(f);
   for (const [p, yes, no] of [
     ['src/**', ['src/a', 'src/a/b.js'], ['src', 'lib/a']], ['src/**/x.js', ['src/x.js', 'src/a/b/x.js'], ['src/ax.js']],
     ['a/*.{js,{c,m}ts}', ['a/b.js', 'a/b.mts'], ['a/b.ts', 'a/b/c.js']], ['a/[!a-c]?.js', ['a/dz.js'], ['a/bz.js', 'a/d.js']],
+    ['a/*.@(test|spec).js', ['a/b.test.js', 'a/b.spec.js'], ['a/b.js']], ['a/b?(.min|.{x,y}).js', ['a/b.js', 'a/b.min.js', 'a/b.y.js'], ['a/b.z.js']],
+    ['(app)/(a|b(c|d)).js', ['(app)/a.js', '(app)/bd.js'], ['app/a.js', '(app)/b.js']],
     ['a/\\{b\\}.js', ['a/{b}.js'], ['a/b.js']], ['a*b*c', ['abc', 'aXbbXc'], ['acb']],
   ]) { for (const f of yes) assert.ok(g(p, f), `${p} ~ ${f}`); for (const f of no) assert.ok(!g(p, f), `${p} !~ ${f}`); }
   assert.equal(projectGlob('a/{b,c'), null);
   assert.equal(projectGlob('a/[b'), null);
+  for (const p of ['a/!(b).js', 'a/+(b|c).js', 'a/*(b|c).js']) assert.equal(projectGlob(p), null, p);
   assert.equal(projectGlob('{a,b}'.repeat(40)), null);
   const t = performance.now();
   for (let i = 0; i < 200; i++) assert.equal(g('src/*a*a*a*a*a*a*a*ab.js', `src/${'a'.repeat(250)}.js`), false);
