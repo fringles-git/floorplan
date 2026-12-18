@@ -57,6 +57,7 @@
   --k-import: #6e6e6e; --k-http: #7aa7ff; --k-call: #b49cff; --k-rpc: #8f9bff; --k-event: #f19ac7; --k-queue: #f0c36b; --k-data: #63d2b8; --k-config: #6b7280; --k-contains: #4a4a4a;
   --n-ui: #7cc4ff; --n-service: #b49cff; --n-worker: #f0c36b; --n-library: #6fd7a8; --n-feature: #8fb4ff; --n-data: #63d2b8; --n-config: #a3a3a3;
   --n-test: #f19ac7; --n-script: #f5a66b; --n-infra: #f28b8b; --n-external: #e3a6f0; --n-misc: #8b8b8b; --n-dir: #a3a3a3; --n-file: #a3a3a3;
+  --n-storage: #67d4f5; --n-payment: #f0c36b; --n-auth: #f28ba8; --n-cron: #f5a66b;
   --n-module: #a3a3a3; --n-symbol: #c7b8ff; --n-route: #7aa7ff; --n-connector: #8b8b8b;
   --m-GET: #6fd7a8; --m-POST: #7aa7ff; --m-PUT: #f0c36b; --m-PATCH: #c7a3ff; --m-DELETE: #f28b8b; --m-CALL: #6fcfd9; --m-ANY: #a3a3a3;
   --panel-w: 360px; --pw: calc(var(--panel-w) + 32px); --gutter: 28px;
@@ -85,6 +86,7 @@
   --k-import: #50555c; --k-http: #1f5fd6; --k-call: #6a45d6; --k-rpc: #4450cf; --k-event: #c43a85; --k-queue: #a8710c; --k-data: #0b7f6b; --k-config: #4f5661; --k-contains: #8d8d8d;
   --n-ui: #1f7ac4; --n-service: #7a5ad8; --n-worker: #a8710c; --n-library: #1a8a5b; --n-feature: #3b6fd1; --n-data: #0f8a76; --n-config: #666666;
   --n-test: #c43c86; --n-script: #c06a1d; --n-infra: #c94a4a; --n-external: #a24dbb; --n-misc: #666666; --n-dir: #666666; --n-file: #666666;
+  --n-storage: #0b7897; --n-payment: #8a5a06; --n-auth: #c02f5a; --n-cron: #ad5a10;
   --n-module: #666666; --n-symbol: #6a55c4; --n-route: #2f6fe0; --n-connector: #666666;
   --m-GET: #1a8a5b; --m-POST: #2f6fe0; --m-PUT: #a8710c; --m-PATCH: #7a4fd0; --m-DELETE: #c94a4a; --m-CALL: #0d7f8c; --m-ANY: #666666;
 }
@@ -176,8 +178,8 @@ body.in-flow #context { opacity: 0; }
 .node.flash .card { animation: flash 1.2s var(--ease) 2; }
 @keyframes flash { 50% { box-shadow: 0 0 0 1.5px rgba(var(--ink), .6), 0 0 0 10px rgba(var(--ink), .08); } }
 .head { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.ico { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; flex: none; color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent); }
-.ico svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ico { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; flex: none; color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); }
+.ico svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .title { font-size: 15px; font-weight: 600; letter-spacing: -.015em; line-height: 1.3; overflow: hidden; min-width: 0; flex: 1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .card > .title { flex: none; } /* an endpoint's name, on its own row under the method and path */
 /* footer: size on the left, recent-work pill on the right, pinned to the bottom of the card */
@@ -792,8 +794,14 @@ const P = {
   left: '<path d="m15 18-6-6 6-6"/>',
   right: '<path d="m9 18 6-6-6-6"/>',
 };
-const icon = (k) => `<svg viewBox="0 0 24 24">${P[k] || P.file}</svg>`;
-const iconI = (k) => `<svg class="i" viewBox="0 0 24 24">${P[k] || P.file}</svg>`;
+Object.assign(P, {
+  storage: '<path d="M5.5 5h13L22 13v5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-5z"/><path d="M2 13h20M6 16h.01M10 16h.01"/>',
+  payment: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
+  auth: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  cron: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+});
+const icon = (k) => `<svg aria-hidden="true" viewBox="0 0 24 24">${P[k] || P.file}</svg>`;
+const iconI = (k) => `<svg class="i" aria-hidden="true" viewBox="0 0 24 24">${P[k] || P.file}</svg>`;
 const symIcon = (kind) => (['class', 'interface', 'protocol', 'actor', 'struct', 'type', 'enum', 'record', 'trait', 'object'].includes(kind) ? 'class' : 'function');
 
 // ======================= model =======================
@@ -926,8 +934,25 @@ const nameOf = (item) => info(item.startsWith('x:') ? connEntity(item) : item).n
 const visibleKids = (item) => (kids.get(item) || []).filter((k) => (technical() || !k.startsWith('s:')) && !(persona === 'overview' && k.startsWith('r:')));
 const drillable = (item) => /^(n:|d:|f:)/.test(item) && visibleKids(item).length > 0;
 const methodVar = (m) => `var(--m-${m in METHODS ? m : 'ANY'})`;
-const colorOf = (i) => i.type === 'route' ? methodVar(i.r.m) : `var(--n-${i.type === 'node' ? i.kind : i.type === 'symbol' ? 'symbol' : i.type})`;
-const iconKey = (i) => i.type === 'node' ? i.kind : i.type === 'symbol' ? i.kind : i.type;
+/** What an outside service or a data store is for, so it gets its own icon and tint; other parts keep their kind. */
+function categoryOf(n) {
+  if (n.kind !== 'external' && n.kind !== 'data') return n.kind;
+  const rules = [
+    ['cron', /pg_?cron|cron|queue|schedul|rabbitmq|(^|[^a-z])sqs/i],
+    ['auth', /(^|[^a-z])(o?auth[0-9]?)(?![a-z])|clerk|okta|sign-?in/i],
+    ['storage', /indexed ?db|local ?storage|storage|bucket|(^|[^a-z0-9])s3(?![a-z0-9])|blob|cloudinary/i],
+    ['payment', /stripe|paypal|paddle|billing|payment/i],
+    ['data', /postgres|mysql|mongo|redis|sqlite|supabase|firestore|dynamo|database|(^|[^a-z])db(?![a-z])/i],
+  ];
+  // what the code imports and calls says most, then the id, then the label
+  for (const text of [[...(n.packages || []), ...(n.hosts || [])].join(' '), n.id, n.label]) {
+    const hit = rules.find(([, re]) => re.test(text || ''));
+    if (hit) return hit[0];
+  }
+  return n.kind;
+}
+const colorOf = (i) => i.type === 'route' ? methodVar(i.r.m) : `var(--n-${i.type === 'node' ? categoryOf(i.n) : i.type === 'symbol' ? 'symbol' : i.type})`;
+const iconKey = (i) => i.type === 'node' ? categoryOf(i.n) : i.type === 'symbol' ? i.kind : i.type;
 
 function statsOf(item) {
   const i = info(item);
@@ -1098,7 +1123,7 @@ function cardHTML(item) {
   if (i.type === 'node') {
     const n = i.n;
     if (n.kind === 'external') cls += ' external';
-    head = `<span class="ico">${icon(n.kind)}</span><div class="title">${h(n.label)}</div>`;
+    head = `<span class="ico">${icon(iconKey(i))}</span><div class="title">${h(n.label)}</div>`;
     desc = dsc(n.summary, 3);
   } else if (i.type === 'dir') {
     head = `<span class="ico">${icon('dir')}</span><div class="title">${h(i.name)}</div>`;
