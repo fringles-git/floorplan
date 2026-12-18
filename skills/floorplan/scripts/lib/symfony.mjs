@@ -15,6 +15,7 @@
 import path from 'node:path';
 import { parseYaml } from './serverless.mjs';
 import { projectGlob } from './common.mjs';
+import { sfClassRoutes, sfJoinLocale } from './extract.mjs';
 
 const P = path.posix;
 const ENV = 'prod';
@@ -26,7 +27,7 @@ const MAX_LOADS = 2000;
 // a route config file the default Kernel loads (MicroKernelTrait::configureRoutes)
 const ROUTE_CONFIG = /^(?:(.*)\/)?config\/routes(?:\.(?:ya?ml|php)|\/[^/]+\.(?:ya?ml|php))$/;
 // loaders that read code or config the scan doesn't map (API Platform's resources, services), not files
-const FILE_TYPES = new Set(['attribute', 'annotation', 'glob', 'yaml', 'yml', 'php', 'directory']);
+const FILE_TYPES = new Set(['attribute', 'annotation', 'glob', 'yaml', 'yml', 'php', 'xml', 'directory']);
 
 /** A route's address as the map shows it: one slash between parts, none at the end, and {id<\d+>?1} as {id}. */
 export const sfPath = (p) => {
@@ -48,6 +49,10 @@ const filesAt = (resource) => {
 };
 const list = (v) => (v == null ? [] : Array.isArray(v) ? v : typeof v === 'object' ? Object.values(v) : [v]).filter((x) => typeof x === 'string');
 
+/** A path or prefix in YAML, as sfPaths reads one in PHP: one, or one per language. */
+const localized = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v).filter(([, p]) => typeof p === 'string').map(([locale, path]) => ({ path, locale })) : list(v).map((path) => ({ path })));
+const verbs = (v) => (typeof v === 'string' ? v.split(/[|,]/) : list(v)).map((x) => x.trim().toUpperCase()).filter(Boolean);
+
 /**
  * Symfony's endpoints, as scan routes ({ file, method, path, line, handler, framework: 'symfony', … }), with the
  * route config files read, the imports whose path couldn't be read, and how many endpoints are listed at their
@@ -55,7 +60,7 @@ const list = (v) => (v == null ? [] : Array.isArray(v) ? v : typeof v === 'objec
  */
 export function symfonyRoutes(files, read) {
   const empty = { routes: [], configs: [], unread: [], loose: 0 };
-  const sf = files.filter((f) => f.lang === 'php' && f.symfony && !TEST_DIR.test(f.path));
+  const sf = files.filter((f) => f.lang === 'php' && f.symfony && !TEST_DIR.test(f.path) && (f.symfony.classes || f.symfony.kernel || f.symfony.config || f.symfony.family?.some((x) => x.actions?.length)));
   if (!sf.length && !files.some((f) => ROUTE_CONFIG.test(f.path))) return empty;
   const byPath = new Map(files.map((f) => [f.path, f]));
   const paths = files.map((f) => f.path).sort();
@@ -85,6 +90,33 @@ export function symfonyRoutes(files, read) {
     return appMemo.get(dir);
   };
 
+  // the controller classes a file declares, with the actions each one inherits: routes on the methods of the classes
+  // it extends (in its own app), except those it declares again itself
+  const kin = new Map(); // `${app root}|${class}` -> { file, entry }
+  const kinKey = (p, cls) => `${appOf(p)?.root ?? ''}|${cls.toLowerCase()}`;
+  for (const f of files) if (f.lang === 'php') for (const x of f.symfony?.family || []) { const k = kinKey(f.path, x.cls); if (!kin.has(k)) kin.set(k, { file: f.path, x }); }
+  const classMemo = new Map();
+  const classesOf = (f) => {
+    if (!f?.symfony) return [];
+    if (classMemo.has(f.path)) return classMemo.get(f.path);
+    const own = new Map((f.symfony.classes || []).map((c) => [c.cls, c]));
+    for (const x of f.symfony.family || []) {
+      if (x.abstract || !x.parent) continue;
+      const declared = new Set(x.methods), inherited = [], seen = new Set([x.cls.toLowerCase()]);
+      for (let up = kin.get(kinKey(f.path, x.parent)), n = 0; up && n < 20 && !seen.has(up.x.cls.toLowerCase()); n++) {
+        seen.add(up.x.cls.toLowerCase());
+        for (const a of up.x.actions || []) if (!declared.has(a.fn.toLowerCase())) inherited.push({ ...a, file: up.file });
+        for (const m of up.x.methods) declared.add(m);
+        up = up.x.parent && kin.get(kinKey(f.path, up.x.parent));
+      }
+      if (!inherited.length) continue;
+      const routes = sfClassRoutes({}, x.cls, x.onClass || [], [...(x.actions || []), ...inherited], [], null);
+      if (routes.length) own.set(x.cls, { cls: x.cls, line: x.line, routes });
+    }
+    classMemo.set(f.path, [...own.values()]);
+    return classMemo.get(f.path);
+  };
+
   const configs = new Set(), unread = [];
   const loaded = new Set(); // `${file}|${class}` of every class some import loaded
   const routes = []; // per app, in the order Symfony would collect them
@@ -95,22 +127,28 @@ export function symfonyRoutes(files, read) {
     const classFile = new Map();
     for (const f of files) if (f.lang === 'php' && appOf(f.path) === app) for (const c of f.classes || []) if (!classFile.has(c.toLowerCase())) classFile.set(c.toLowerCase(), f);
     const byName = new Map(); // name -> route: a name loaded again replaces the earlier route, and goes last
-    const keep = (r) => { byName.delete(r.name); byName.set(r.name, r); };
+    // (a route with a path per language is one route for each, named name.en, name.fr)
+    const keep = ({ locale, ...r }) => { const name = locale ? `${r.name}.${locale}` : r.name; byName.delete(name); byName.set(name, r); };
+    // the methods an import sets replace those of every route it brings in
+    const methodsOf = (r, ctx) => (ctx.methods?.length ? ctx.methods : r.methods);
     let unreadHere = false, loads = 0;
     const abs = (spec, from) => (spec.startsWith('@base') ? P.normalize(P.join(app.root, spec.slice(5) || '.')) : P.normalize(P.join(P.dirname(from), spec)));
 
     const loadClass = (f, c, ctx) => {
       loaded.add(`${f.path}|${c.cls}`);
-      for (const r of c.routes) for (const prefix of ctx.prefixes) keep({
-        name: ctx.names + r.name, file: f.path, line: r.line, handler: r.fn, methods: r.methods, path: sfPath(prefix + withSlash(r.path)),
-        ...(r.doc ? { doc: r.doc } : {}), ...(r.auto ? {} : { routeName: ctx.names + r.name }),
-      });
+      for (const r of c.routes) for (const prefix of ctx.prefixes) {
+        const at = sfJoinLocale(prefix, r, (a, b) => sfPath(a + withSlash(b)));
+        if (at) keep({
+          name: ctx.names + r.name, file: r.file || f.path, line: r.line, handler: r.fn, methods: methodsOf(r, ctx), ...at,
+          ...(r.doc ? { doc: r.doc } : {}), ...(r.auto ? {} : { routeName: ctx.names + r.name }),
+        });
+      }
     };
     const loadConfigRoute = (e, from, line, ctx) => {
       const f = e.controller && classFile.get(e.controller.cls.toLowerCase());
       const m = f && (f.methods || []).find((x) => x.name.toLowerCase() === e.controller.fn.toLowerCase());
-      for (const p of e.paths) for (const prefix of ctx.prefixes) keep({
-        name: ctx.names + e.name, routeName: ctx.names + e.name, methods: e.methods, path: sfPath(prefix + withSlash(p)),
+      for (const p of e.paths) for (const prefix of ctx.prefixes) if (sfJoinLocale(prefix, p, () => '')) keep({
+        name: ctx.names + e.name, routeName: ctx.names + e.name, methods: methodsOf(e, ctx), ...sfJoinLocale(prefix, p, (a, b) => sfPath(a + withSlash(b))),
         file: f ? f.path : from, line: f ? m?.line || (f.symbols || []).find((s) => s.kind === 'class')?.line || 1 : line,
         ...(f ? { handler: e.controller.fn, defFile: from, defLine: line } : {}), ...(m?.doc ? { doc: m.doc } : {}),
       });
@@ -121,7 +159,8 @@ export function symfonyRoutes(files, read) {
       if (depth > MAX_DEPTH) return;
       if (e.kind === 'route') return loadConfigRoute(e, from, e.line, ctx);
       const next = {
-        prefixes: e.prefix.length ? ctx.prefixes.flatMap((o) => e.prefix.map((p) => withPrefix(o, withPrefix(p, '')))) : ctx.prefixes,
+        prefixes: e.prefix.length ? ctx.prefixes.flatMap((o) => e.prefix.map((p) => sfJoinLocale(o, p, (a, b) => withPrefix(a, withPrefix(b, ''))))).filter(Boolean) : ctx.prefixes,
+        methods: ctx.methods?.length ? ctx.methods : e.methods,
         names: ctx.names + (e.namePrefix || ''),
       };
       if (e.resource == null) { unread.push({ file: from, line: e.line }); unreadHere = true; return; }
@@ -129,7 +168,7 @@ export function symfonyRoutes(files, read) {
       const attribute = e.type === 'attribute' || e.type === 'annotation';
       if (typeof e.resource === 'object') {
         const f = e.resource.cls && classFile.get(e.resource.cls.toLowerCase());
-        const c = f?.symfony?.classes?.find((x) => x.cls.toLowerCase() === e.resource.cls.toLowerCase());
+        const c = classesOf(f).find((x) => x.cls.toLowerCase() === e.resource.cls.toLowerCase());
         if (c) loadClass(f, c, next);
         return;
       }
@@ -142,7 +181,7 @@ export function symfonyRoutes(files, read) {
       const hits = paths.filter((p) => match(p) && !excluded.some((x) => x(p)) && !p.split('/').some((s) => s.startsWith('.')));
       for (const p of hits) {
         const f = byPath.get(p);
-        if (attribute) { if (/\.php$/i.test(p)) for (const c of f?.symfony?.classes || []) loadClass(f, c, next); continue; }
+        if (attribute) { if (/\.php$/i.test(p)) for (const c of classesOf(f)) loadClass(f, c, next); continue; }
         // route config files: by a glob, or one file (a folder is only read with type: directory)
         if (!hasGlob(target) && p !== target && e.type !== 'directory') continue;
         if (chain.has(p) || ++loads > MAX_LOADS) continue;
@@ -173,12 +212,11 @@ export function symfonyRoutes(files, read) {
           if ('resource' in v) {
             const res = typeof v.resource === 'string' ? v.resource : v.resource && typeof v.resource === 'object' ? v.resource.path : null;
             const resource = typeof res !== 'string' ? null : /^[A-Za-z_][\w\\]*\\[A-Za-z_]\w*$/.test(res) && !/\.\w+$/.test(res) ? { cls: res } : res;
-            load({ kind: 'import', resource, type: v.type ?? null, prefix: list(v.prefix), namePrefix: typeof v.name_prefix === 'string' ? v.name_prefix : '', exclude: list(v.exclude), line: lineOf(key) }, p, ctx, depth, chain);
+            load({ kind: 'import', resource, type: v.type ?? null, prefix: localized(v.prefix), methods: verbs(v.methods), namePrefix: typeof v.name_prefix === 'string' ? v.name_prefix : '', exclude: list(v.exclude), line: lineOf(key) }, p, ctx, depth, chain);
           } else if ('path' in v) {
             const raw = v.controller ?? v.defaults?._controller;
             const [cls, fn] = typeof raw === 'string' ? raw.replace(/^\\/, '').split('::') : [];
-            const methods = (typeof v.methods === 'string' ? v.methods.split(/[|,]/) : list(v.methods)).map((x) => x.trim().toUpperCase()).filter(Boolean);
-            loadConfigRoute({ name: key, paths: list(v.path), methods, controller: cls ? { cls, fn: fn || '__invoke' } : null }, p, lineOf(key), ctx);
+            loadConfigRoute({ name: key, paths: localized(v.path), methods: verbs(v.methods), controller: cls ? { cls, fn: fn || '__invoke' } : null }, p, lineOf(key), ctx);
           }
         }
       };
@@ -187,7 +225,7 @@ export function symfonyRoutes(files, read) {
 
     // what the Kernel imports: its own configureRoutes(), or MicroKernelTrait's (the production folder, then
     // config/routes/, then config/routes.yaml or else config/routes.php, then routes on the Kernel itself)
-    const top = { prefixes: [''], names: '' };
+    const top = { prefixes: [{ path: '' }], names: '' };
     const kernelPath = app.kernel?.path ?? P.join(app.root, 'src', 'Kernel.php');
     if (app.kernel?.symfony.kernel.overrides) {
       configs.add(app.kernel.path);
@@ -206,11 +244,11 @@ export function symfonyRoutes(files, read) {
   // controllers nothing loaded: Symfony doesn't serve them, unless an import we couldn't read might load them
   // (or no route config was found for their app at all), in which case they're listed at their own address
   let loose = 0;
-  for (const f of sf) for (const c of f.symfony.classes || []) {
+  for (const f of files) if (f.lang === 'php' && f.symfony && !TEST_DIR.test(f.path)) for (const c of classesOf(f)) {
     if (loaded.has(`${f.path}|${c.cls}`)) continue;
     const app = appOf(f.path);
     if (app && !app.unread) continue;
-    for (const r of c.routes) { loose++; routes.push({ name: r.name, file: f.path, line: r.line, handler: r.fn, methods: r.methods, path: sfPath(r.path), ...(r.doc ? { doc: r.doc } : {}), ...(r.auto ? {} : { routeName: r.name }), loose: true }); }
+    for (const r of c.routes) { loose++; routes.push({ name: r.name, file: r.file || f.path, line: r.line, handler: r.fn, methods: r.methods, path: sfPath(r.path), ...(r.doc ? { doc: r.doc } : {}), ...(r.auto ? {} : { routeName: r.name }), loose: true }); }
   }
 
   const out = [], seen = new Set();
