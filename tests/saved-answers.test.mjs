@@ -60,7 +60,7 @@ test('a finished answer has a Save button; progress lines do not', () => {
 test('the list sits at the left above the zoom buttons, the Ask bar narrows while it is open, and it is left out of exports and phones', () => {
   assert.match(html, /<div id="saved" class="glass" hidden><\/div>/);
   assert.match(html, /#saved \{ position: absolute; left: 16px; bottom: 66px;/);
-  assert.match(html, /body\.saved-open #ask \{ width: min\(700px, calc\(100% - var\(--pw\) - 520px\)\); \}/);
+  assert.match(html, /body\.saved-open #ask \{ left: 252px; transform: none;/);
   assert.match(html, /body\.exported #saved \{ display: none; \}/);
   assert.match(html, /aria-label="Delete saved answer"/);
 });
