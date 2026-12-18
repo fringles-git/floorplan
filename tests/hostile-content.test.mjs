@@ -671,3 +671,13 @@ test('the map shows invisible and reordering characters as a visible marker, and
     assert.deepEqual([...viewer.matchAll(/data-(?:go|sel|ref|flow|play|open|follow|del|rm|copy|cf|sc)="\$\{(?:SC\.)?h\(/g)].map((m) => m[0]), []);
   } finally { cleanup(root); }
 });
+
+test('a YAML value of endless anchors and tags is read in linear time, and a real anchor still works', async () => {
+  const { parseYaml } = await import(new URL('../skills/floorplan/scripts/lib/serverless.mjs', import.meta.url));
+  for (const unit of ['&!', '!&', '&a ', '!t ']) {
+    const t = Date.now();
+    parseYaml(`a:\n  b: ${unit.repeat(20000)} z\n    c: 1\n`);
+    assert.ok(Date.now() - t < 2000, `${unit} took ${Date.now() - t} ms`);
+  }
+  assert.deepEqual(parseYaml('a: &x\n  b: 1\n').a, { b: 1 });
+});

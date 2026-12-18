@@ -4,6 +4,7 @@ import { forwardIndexOf, importStatements, callArgs } from './common.mjs';
 import { dataRoutes } from './route-tables.mjs';
 
 import path from 'node:path';
+const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // every regex character, backslash included
 
 const P = path.posix;
 
@@ -469,7 +470,7 @@ function extractJs(src, filePath) {
   const serverLine = /\b\w+\.(use|route)\(\s*["'`]\/|\b(?:app|server|fastify|hono|routes?|router|[a-z][\w$]*(?:Router|Routes))\.(?:get|post|put|patch|delete|all|options|head)\(\s*["'`]\/|\bprefix\s*:\s*["'`]\//;
   // nor is a route on a router this file made, whatever it's called (frentes.get('/lista', …))
   const routeOnVar = routerVars.size && routes.some((r) => r.var && !ROUTER_NAME.test(r.var))
-    ? new RegExp(`(?<![\\w$])(?:${[...routerVars].slice(0, 200).map((v) => v.replace(/\$/g, '\\$')).join('|')})\\.(?:get|post|put|patch|delete|all|options|head)\\(\\s*["'\`]\\/`)
+    ? new RegExp(`(?<![\\w$])(?:${[...routerVars].slice(0, 200).map(escapeRe).join('|')})\\.(?:get|post|put|patch|delete|all|options|head)\\(\\s*["'\`]\\/`)
     : null;
   const { calls, hosts } = extractCalls(code, at, { skip: routeOnVar ? { test: (line) => serverLine.test(line) || routeOnVar.test(line) } : serverLine });
   // a route object's own `url: '/api/x'` reads like a request (because of `url`), and so can a route listed as
@@ -651,7 +652,7 @@ const URL_BUILDER_CHAIN = /^[ \t]*(?:(?:private|protected|public|static|readonly
 // `.post<Order>(` at the end of a line: the call's arguments start on the next one
 const WRAPPED_CALL = /\.(get|post|put|patch|delete)\s*(?:<[^\n]{0,200}>)?\s*\(\s*$/i;
 const paramNames = (s) => s.split(',').map((p) => /^[A-Za-z_$][\w$]*/.exec(p.trim())?.[0]).filter(Boolean);
-const usesParam = (expr, p) => new RegExp(`(?<![\\w$.])${p.replace(/\$/g, '\\$')}(?![\\w$])`).test(expr);
+const usesParam = (expr, p) => new RegExp(`(?<![\\w$.])${escapeRe(p)}(?![\\w$])`).test(expr);
 
 /** Top-level arguments of the call whose `(` is at code[open], trimmed, or null when it doesn't close nearby; `end` is its `)`. */
 const argsAt = (code, open) => { const a = callArgs(code, open + 1, 800); return a && Object.assign(a.map((x) => x.trim()), { end: a.end }); };
