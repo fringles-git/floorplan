@@ -105,3 +105,45 @@ test('a large or hostile function file is read quickly', () => {
     assert.ok(performance.now() - t < 2000, `${unit} took ${Math.round(performance.now() - t)} ms`);
   }
 });
+
+const DB = "import { db } from './_lib/db.js';\nimport { requireUser } from './_lib/auth.js';\n";
+function project(files, config = {}) {
+  const dir = makeProject({
+    'package.json': '{"name":"goals"}', 'vercel.json': JSON.stringify(config),
+    'api/_lib/auth.js': 'export async function requireUser(req, res) { if (!req.headers.authorization) res.status(401).end(); }\n',
+    'api/_lib/db.js': 'export const db = { query: async () => [] };\n',
+    'api/safe.js': `${DB}export default async function handler(req, res) {\n  if (req.method !== 'POST') return res.status(405).end();\n  await requireUser(req, res);\n  res.json(await db.query('insert'));\n}\n`,
+    ...files,
+  }, ARCH);
+  try { run('scan.mjs', dir); run('build.mjs', dir, '--no-claude-md'); const g = readGraph(dir); return { keys: routeKeys(g), open: openEndpoints(g) }; } finally { cleanup(dir); }
+}
+
+test('a check in one method\'s branch protects that method only', () => {
+  const write = "return res.json(await db.query('insert'));";
+  const { open } = project({
+    'api/branch.js': `${DB}export default async function handler(req, res) {\n  if (req.method === 'GET') {\n    await requireUser(req, res);\n    return res.json({});\n  }\n  if (req.method === 'POST') { ${write} }\n  return res.status(405).end();\n}\n`,
+    'api/cases.js': `${DB}export default async function handler(req, res) {\n  switch (req.method) {\n    case 'GET': await requireUser(req, res); return res.json({});\n    case 'PUT':\n    case 'DELETE': ${write}\n    default: return res.status(405).end();\n  }\n}\n`,
+    'api/both.js': `${DB}export default async function handler(req, res) {\n  await requireUser(req, res);\n  if (req.method === 'GET') { return res.json({}); } else if (req.method === 'PATCH') { ${write} }\n  res.status(405).end();\n}\n`,
+    'api/web.js': `${DB}export async function GET(request) {\n  await requireUser(request);\n  return Response.json({});\n}\nexport async function POST(request) {\n  return Response.json(await db.query('insert'));\n}\n`,
+  });
+  assert.deepEqual(open.filter((k) => !k.startsWith('GET')), ['DELETE /api/cases', 'POST /api/branch', 'POST /api/web', 'PUT /api/cases']);
+});
+
+test('a method singled out to be refused is not one the function answers', () => {
+  const { keys } = project({
+    'api/logout.js': "export default function handler(req, res) {\n  if (req.method === 'GET') return res.status(405).end();\n  res.end();\n}\n",
+    'api/listed.js': "export default function handler(req, res) {\n  if (['GET', 'PUT'].includes(req.method)) return res.status(405).end();\n  res.end();\n}\n",
+    'api/allowed.js': "export default function handler(req, res) {\n  if (!['GET', 'PUT'].includes(req.method)) return res.status(405).end();\n  res.end();\n}\n",
+  });
+  assert.deepEqual(keys, ['ANY /api/listed', 'ANY /api/logout', 'GET /api/allowed', 'POST /api/safe', 'PUT /api/allowed']);
+});
+
+test('a handler passed on from another file, and a rewrite of the home page', () => {
+  const { keys, open } = project({
+    'api/orders.js': "export { default } from '../src/orders.js';\n",
+    'api/home.js': "export default function handler(req, res) { res.end('home'); }\n",
+    'src/orders.js': "import { db } from '../api/_lib/db.js';\nexport default async function handler(req, res) {\n  if (req.method !== 'DELETE') return res.status(405).end();\n  res.json(await db.query('delete'));\n}\n",
+  }, { rewrites: [{ source: '/', destination: '/api/home' }, { source: '/(.*)', destination: '/api/home' }] });
+  assert.deepEqual(keys, ['ANY /', 'ANY /api/home', 'DELETE /api/orders', 'POST /api/safe']);
+  assert.ok(open.includes('DELETE /api/orders'));
+});
