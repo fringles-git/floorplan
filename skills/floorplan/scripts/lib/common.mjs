@@ -78,10 +78,81 @@ export function globToRegExp(glob) {
 }
 
 /**
- * A glob written in the mapped project's own code or config (import.meta.glob, a Symfony route import), where a
- * pattern stuffed with wildcards could be there to make matching slow: one with more than real patterns have isn't read.
+ * A glob written in the mapped project's own code or config (import.meta.glob, a Symfony route import), as a test on
+ * paths, or null when it can't be read. It isn't turned into a RegExp: a few stars in one are enough to take minutes
+ * on a long file name, and the pattern is the project's. Here a star that fails only ever moves on from the last one,
+ * so a test costs at most pattern × path. Brackets are always a set of characters, as in those tools, unless escaped.
  */
-export const reasonableGlob = (p) => p.length <= 300 && (p.replace(/(?:\*\*\/)+/g, '**/').match(/\*+|\{/g) || []).length <= 8;
+export function projectGlob(glob) {
+  const choices = glob.length <= 300 ? expandBraces(glob) : null;
+  if (!choices) return null;
+  const patterns = [];
+  for (const g of choices) {
+    const parts = g.split('/').filter((s, i, all) => s !== '**' || all[i - 1] !== '**');
+    if (parts[parts.length - 1] === '**') parts.push('*'); // src/** is what's in src, not src itself
+    const compiled = parts.map((s) => (s === '**' ? ANY : segmentTokens(s)));
+    if (compiled.includes(null)) return null;
+    patterns.push(compiled);
+  }
+  return (p) => { const segs = p.split('/'); return patterns.some((t) => wildMatch(t, segs, (want, seg) => wildMatch(want, seg, (c, ch) => c(ch)))); };
+}
+const ANY = Symbol('any number of these');
+
+/** Whether `items` fit `want`, where ANY stands for any number of them. Only the last ANY is ever retried. */
+function wildMatch(want, items, fits) {
+  let w = 0, i = 0, star = -1, from = 0;
+  while (i < items.length) {
+    if (w < want.length && want[w] === ANY) { star = w++; from = i; }
+    else if (w < want.length && fits(want[w], items[i])) { w++; i++; }
+    else if (star >= 0) { w = star + 1; i = ++from; }
+    else return false;
+  }
+  while (w < want.length && want[w] === ANY) w++;
+  return w === want.length;
+}
+
+/** One path segment of a glob, as a test per character, with ANY for a star. Null when a [ is never closed. */
+function segmentTokens(s) {
+  const out = [];
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '*') { if (out[out.length - 1] !== ANY) out.push(ANY); }
+    else if (c === '?') out.push(() => true);
+    else if (c === '[') {
+      const end = s.indexOf(']', i + 2);
+      if (end < 0) return null;
+      const not = s[i + 1] === '!' || s[i + 1] === '^';
+      const set = s.slice(i + 1 + not, end);
+      const ranges = [];
+      for (let k = 0; k < set.length; k++) { const to = set[k + 1] === '-' && k + 2 < set.length ? set[k + 2] : set[k]; ranges.push([set[k], to]); if (to !== set[k] || set[k + 1] === '-' && k + 2 < set.length) k += 2; }
+      out.push((ch) => ranges.some(([a, b]) => ch >= a && ch <= b) !== not);
+      i = end;
+    } else { const lit = c === '\\' && i + 1 < s.length ? s[++i] : c; out.push((ch) => ch === lit); }
+  }
+  return out;
+}
+
+/** 'a/{b,c}.js' -> ['a/b.js', 'a/c.js'], nested ones too. Null past 64 choices, more than real patterns have. */
+function expandBraces(glob) {
+  const done = [], todo = [glob];
+  while (todo.length) {
+    if (done.length + todo.length > 64) return null;
+    const g = todo.pop();
+    let open = -1, depth = 0, close = -1;
+    const commas = [];
+    for (let i = 0; i < g.length && close < 0; i++) {
+      if (g[i] === '\\') i++;
+      else if (g[i] === '{') { if (!depth++) open = i; }
+      else if (g[i] === ',' && depth === 1) commas.push(i);
+      else if (g[i] === '}' && depth && !--depth) close = i;
+    }
+    if (open < 0) { done.push(g); continue; }
+    if (close < 0) return null;
+    const edges = [open, ...commas, close];
+    for (let k = 1; k < edges.length; k++) todo.push(g.slice(0, open) + g.slice(edges[k - 1] + 1, edges[k]) + g.slice(close + 1));
+  }
+  return done;
+}
 
 /**
  * Compile a glob. A pattern with no wildcards also matches everything under it as a directory. Throws an error

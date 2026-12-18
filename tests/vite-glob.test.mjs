@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { makeProject, scanAndBuild, readGraph, cleanup } from './helpers.mjs';
+import { lib, makeProject, scanAndBuild, readGraph, cleanup } from './helpers.mjs';
 
 const ARCH = { project: { name: 'App', summary: 'A sample app.' }, nodes: [{ id: 'app', label: 'App', kind: 'service', summary: 'The app.', paths: ['**'] }] };
 
@@ -49,6 +49,40 @@ test('import.meta.glob: each pattern links to the files it matches', () => {
   } finally {
     cleanup(root);
   }
+});
+
+test('brackets are a set of characters unless escaped, and base moves where relative patterns start', () => {
+  const page = '<template><p>page</p></template>';
+  const root = makeProject({
+    'package.json': '{}',
+    'src/main.js': "import.meta.glob('./pages/[ab].vue');\nimport.meta.glob('./pages/\\\\[id\\\\].vue');\n",
+    'src/based.js': "import.meta.glob(['./**/*.js', '!**/*.test.js'], { base: './lib' });\nimport.meta.glob('./*.vue', { base: name });\n",
+    'src/pages/a.vue': page, 'src/pages/b.vue': page, 'src/pages/i.vue': page, 'src/pages/[id].vue': page, 'src/Top.vue': page,
+    'src/lib/one.js': 'export {};', 'src/lib/deep/two.js': 'export {};', 'src/lib/one.test.js': 'export {};', 'src/other.js': 'export {};',
+  }, { repos: ['.'], arch: ARCH });
+  try {
+    scanAndBuild(root);
+    const to = (from) => readGraph(root).links.filter((l) => l.k === 'import' && l.a === `f:${from}`).map((l) => l.b.slice(2)).sort();
+    assert.deepEqual(to('src/main.js'), ['src/pages/[id].vue', 'src/pages/a.vue', 'src/pages/b.vue']);
+    assert.deepEqual(to('src/based.js'), ['src/lib/deep/two.js', 'src/lib/one.js']);
+  } finally { cleanup(root); }
+});
+
+test('a project glob matches what its tool would, and never slowly', async () => {
+  const { projectGlob } = await lib('common.mjs');
+  const g = (p, f) => projectGlob(p)(f);
+  for (const [p, yes, no] of [
+    ['src/**', ['src/a', 'src/a/b.js'], ['src', 'lib/a']], ['src/**/x.js', ['src/x.js', 'src/a/b/x.js'], ['src/ax.js']],
+    ['a/*.{js,{c,m}ts}', ['a/b.js', 'a/b.mts'], ['a/b.ts', 'a/b/c.js']], ['a/[!a-c]?.js', ['a/dz.js'], ['a/bz.js', 'a/d.js']],
+    ['a/\\{b\\}.js', ['a/{b}.js'], ['a/b.js']], ['a*b*c', ['abc', 'aXbbXc'], ['acb']],
+  ]) { for (const f of yes) assert.ok(g(p, f), `${p} ~ ${f}`); for (const f of no) assert.ok(!g(p, f), `${p} !~ ${f}`); }
+  assert.equal(projectGlob('a/{b,c'), null);
+  assert.equal(projectGlob('a/[b'), null);
+  assert.equal(projectGlob('{a,b}'.repeat(40)), null);
+  const t = performance.now();
+  for (let i = 0; i < 200; i++) assert.equal(g('src/*a*a*a*a*a*a*a*ab.js', `src/${'a'.repeat(250)}.js`), false);
+  assert.equal(g('**/a/'.repeat(50) + 'b.js', 'a/'.repeat(2000) + 'c.js'), false);
+  assert.ok(performance.now() - t < 2000, `took ${Math.round(performance.now() - t)} ms`);
 });
 
 test('a pattern stuffed with wildcards, or a file full of globs, is read quickly', () => {

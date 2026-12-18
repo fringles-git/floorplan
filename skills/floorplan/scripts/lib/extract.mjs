@@ -311,7 +311,7 @@ function globPatterns(arg) {
   for (const s of items) {
     const lit = /^(["'`])([^"'`\n$]+)\1$/.exec(s.trim());
     if (!lit) return null;
-    out.push(lit[2]);
+    out.push(lit[2].replace(/\\(.)/g, '$1')); // '\\[id\\].vue' in the source is \[id\].vue, a literal bracket
   }
   return out.length ? out : null;
 }
@@ -352,7 +352,10 @@ function extractJs(src, filePath) {
     const patterns = args && globPatterns(args[0]);
     if (!patterns) continue;
     const eager = /\beager\s*:\s*true\b/.test(args[1] || '');
-    imports.push({ spec: patterns.join(','), glob: patterns, names: [], line: at(m.index), ...(eager ? {} : { dynamic: true }) });
+    // the folder relative patterns start from; one worked out at run time leaves the files unknown
+    const base = /\bbase\s*:\s*(?:(["'`])([^"'`\n$\\]{1,300})\1)?/.exec(args[1] || '');
+    if (base && !base[2]) continue;
+    imports.push({ spec: patterns.join(','), glob: patterns, ...(base ? { base: base[2] } : {}), names: [], line: at(m.index), ...(eager ? {} : { dynamic: true }) });
   }
 
   const symbols = [];
