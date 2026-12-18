@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Dynamic route files match by name:** a pattern in architecture.json such as `pages/orders/[id].tsx`, `docs/[...slug].tsx` or `docs/[[...slug]].tsx` now matches that file, instead of reading the brackets as "one of these letters" and matching nothing. `[a-z].ts` and `file[12].ts` keep their old meaning (upstream [#187](https://github.com/haydenschmitty/floorplan/pull/187)).
 - **Architecture in the details panel:** a collapsible section with a part's entry points and diagram, or a file's outline, imports and endpoints, with links into your editor. Open in Deep Dive, closed in Overview and Learn (upstream [#229](https://github.com/haydenschmitty/floorplan/pull/229)).
 - **Save answers:** Save on an answer card keeps it in a list at the left of the map, in this browser, one list per map, up to 30, each with its own delete (upstream [#182](https://github.com/haydenschmitty/floorplan/pull/182)).
 - **Minimize an answer:** a button on the Ask answer card folds it to its question line and back, keeping the answer and its board (upstream [#181](https://github.com/haydenschmitty/floorplan/pull/181)).
