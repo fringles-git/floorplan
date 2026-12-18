@@ -9,27 +9,29 @@
 
 **See how your app actually fits together.**
 
-Claude or Codex reads your codebase and draws an interactive map of it. Every part, file and web request gets a plain-English name, and every connection between them is shown.
+Your AI coding tool reads your codebase and draws an interactive map of it. Every part, file and web request gets a plain-English name, and every connection between them is shown.
+
+**This is the Fringles fork** of [Hayden Smith's Floorplan](https://github.com/haydenschmitty/floorplan): the same plain-English map and aesthetic, extended with the ideas people reach for in [Archify](https://github.com/tt-a1i/archify) and [Understand Anything](https://github.com/KnowifyLab/Understand-Anything) — diff impact, architecture findings, a Domain view, persona views, exports, a PR walkthrough, an Explainer page and knowledge maps. [What this fork adds](#what-this-fork-adds) · [Install this fork](#install)
 
 [![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757?style=flat-square)](https://code.claude.com/docs/en/overview)
 [![Codex plugin](https://img.shields.io/badge/Codex-plugin-111?style=flat-square)](docs/codex.md)
-[![Tests](https://img.shields.io/github/actions/workflow/status/haydenschmitty/floorplan/test.yml?branch=main&style=flat-square&label=tests)](https://github.com/haydenschmitty/floorplan/actions/workflows/test.yml)
+[![Tests](https://img.shields.io/github/actions/workflow/status/fringles-git/floorplan/test.yml?branch=main&style=flat-square&label=tests)](https://github.com/fringles-git/floorplan/actions/workflows/test.yml)
+[![Fork](https://img.shields.io/badge/fork-fringles--git-111?style=flat-square)](https://github.com/fringles-git/floorplan)
+[![Upstream](https://img.shields.io/badge/upstream-haydenschmitty%2Ffloorplan-111?style=flat-square)](https://github.com/haydenschmitty/floorplan)
 [![Version](https://img.shields.io/badge/version-0.12.0-111?style=flat-square)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111?style=flat-square)](LICENSE)
 [![Node 18+](https://img.shields.io/badge/node-%E2%89%A518-111?style=flat-square)](https://nodejs.org)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-0-111?style=flat-square)](#how-it-works)
 
-<a href="https://trendshift.io/repositories/322616"><img src="https://trendshift.io/api/badge/trendshift/repositories/322616/daily?language=JavaScript" alt="Floorplan on Trendshift" width="250" height="55"></a>
-
-**[Try the live demo](https://haydenschmitty.github.io/floorplan-demo/)** · [Watch the video](https://youtu.be/NTUUzC7L_NQ) · [Install](#install) · [Quick start](#quick-start) · [Compared](#floorplan-archify-or-understand-anything) · [Features](#features) · [See it in action](#see-it-in-action) · [How it works](#how-it-works) · [Docs](docs/README.md) · [FAQ](#faq)
+**[Try the upstream live demo](https://haydenschmitty.github.io/floorplan-demo/)** · [Watch the upstream video](https://youtu.be/NTUUzC7L_NQ) · [Install this fork](#install) · [Quick start](#quick-start) · [Compared](#floorplan-archify-or-understand-anything) · [Features](#features) · [See it in action](#see-it-in-action) · [How it works](#how-it-works) · [Docs](docs/README.md) · [FAQ](#faq)
 
 </div>
 
 <p align="center">
   <a href="https://youtu.be/NTUUzC7L_NQ"><img src="docs/images/video.jpg" alt="Watch the walkthrough on YouTube: installing Floorplan, then a tour of the map of Brewline, a coffee subscription app" width="100%"></a>
 </p>
-<p align="center"><sub>▶ <a href="https://youtu.be/NTUUzC7L_NQ">Watch the walkthrough</a>: installing Floorplan, then a tour of Brewline, a demo coffee-subscription app built across four repos.</sub></p>
-<p align="center"><b><a href="https://haydenschmitty.github.io/floorplan-demo/">Try the live demo →</a></b> Explore the Brewline map in your browser, no install needed.</p>
+<p align="center"><sub>▶ <a href="https://youtu.be/NTUUzC7L_NQ">Watch the upstream walkthrough</a>: installing the original Floorplan, then a tour of Brewline, a demo coffee-subscription app built across four repos. The demo and video show the upstream 0.11 map; this fork's additions are listed below.</sub></p>
+<p align="center"><b><a href="https://haydenschmitty.github.io/floorplan-demo/">Try the upstream live demo →</a></b> Explore the Brewline map in your browser, no install needed.</p>
 
 ## Why Floorplan?
 
@@ -45,17 +47,35 @@ Floorplan gives you the diagram nobody drew. Ask Claude Code or Codex for a floo
 
 All three turn code into something you can see, and all three are worth knowing. They answer different questions:
 
-| | **Floorplan** | **[Archify](https://github.com/tt-a1i/archify)** | **[Understand Anything](https://github.com/Egonex-AI/Understand-Anything)** |
+| | **Floorplan** | **[Archify](https://github.com/tt-a1i/archify)** | **[Understand Anything](https://github.com/KnowifyLab/Understand-Anything)** |
 |---|---|---|---|
 | **The question it answers** | How does the app I built actually work, and what should I worry about? | How do I show this clearly? | How does this big codebase work, down to the functions? |
 | **Made for** | People who build with AI and don't read the code | Anyone explaining a system, a process or an idea | Developers getting to know a large codebase |
 | **What you get** | A zoomable map of your whole app: parts, files and endpoints, the screens, the requests between frontend and backend (even across repos), and outside services | A polished diagram in one of 10 types (architecture, sequence, ERD…) or a one-page explainer, from a repo or just a description | A knowledge graph of every file, function and class, with layers, a business-domain view and guided tours |
-| **Only here** | **Health check** (keys in code, open Supabase tables and Firebase rules, fakeable Stripe webhooks, endpoints anyone can use), **Recent work** (what your AI just changed, and why), blueprints from a PRD | 10 diagram types, image and video exports, diagrams of things that aren't code | Diff impact, a dashboard that adapts to your role, knowledge-base graphs |
-| **Runs in** | Claude Code, Codex | Claude Code, Codex, Cursor, OpenCode and more | Claude Code, Codex, Cursor, Copilot, Gemini CLI and more |
+| **Only here** | **Health check** (keys in code, open Supabase tables and Firebase rules, fakeable Stripe webhooks, endpoints anyone can use), **Recent work** (what your AI just changed, and why), blueprints from a PRD, screens matched to the requests behind them | 10 diagram types, Story video, diagrams of things that aren't code | A function-and-class graph, tree-sitter extraction, a multi-agent pipeline, cloud sharing |
+| **Runs in** | Claude Code, Codex, Cursor, Copilot, Gemini CLI, OpenCode | Claude Code, Codex, Cursor, OpenCode and more | Claude Code, Codex, Cursor, Copilot, Gemini CLI and more |
 
 **Pick Floorplan** to understand and check an app you own. **Pick Archify** to draw a diagram for a doc, a talk or a decision. **Pick Understand Anything** to study a large codebase function by function.
 
 They also work together: map your app with Floorplan, then use Archify to draw one flow for a presentation.
+
+## What this fork adds
+
+Upstream Floorplan (0.11) is the base: the map, its aesthetic, Health, screens, flows, Recent work and blueprints are Hayden Smith's work. This fork keeps that surface and bridges in the capabilities people otherwise leave Floorplan for. It is an independent reimplementation of those ideas in Floorplan's own zero-dependency style, not code copied from either project.
+
+| Bridged from | Shipped here |
+|---|---|
+| **[Archify](https://github.com/tt-a1i/archify)** — architecture diagnosis | Dependency cycles, coupling hubs and your own `layerRules` in Health, next to the security checks |
+| **Archify** — PR walkthrough | `--pr-walkthrough`: a paste-ready Markdown summary of a branch, with light and dark diagrams |
+| **Archify** — one-page explainer | `--explainer`: one offline page that walks through each flow, with source excerpts pinned to the scanned commit |
+| **Archify** — shareable output | Share cards and PNG, JPEG, WebP and SVG export; Lens (`L`), Route and Reach (`R`), Radar (`M`), four map styles (`S`) |
+| **[Understand Anything](https://github.com/KnowifyLab/Understand-Anything)** — diff impact | `--diff`: changed files and everything that imports or calls them, hop by hop, with affected screens and endpoints |
+| **Understand Anything** — domain view | A Structural / Domain switch that lays the app out by what it does, each flow a lane of ordered steps |
+| **Understand Anything** — persona UI, tours, concepts | Overview / Learn / Deep Dive views, a dependency-ordered Start here tour, patterns explained where they appear |
+| **Understand Anything** — knowledge bases | `--knowledge <folder>`: Markdown notes, an Obsidian vault or an LLM wiki as a map, broken links and orphans in Health |
+| **Understand Anything** — language and platforms | `--language fr` (es, de, ja, zh); Cursor, Copilot, Gemini CLI and OpenCode adapters beside Claude Code and Codex |
+
+What it deliberately does not become: Archify's 10 diagram types and Story video, or Understand Anything's function-level graph, tree-sitter pipeline and cloud. Floorplan stays the plain-English map of the app you own — now with the diagnosis, impact and sharing layers around it.
 
 ## Features
 
@@ -136,7 +156,7 @@ Floorplan is made for mapping code you already have. It can also start from a PR
 
 ## See it in action
 
-Want to click around yourself? Open the [live demo](https://haydenschmitty.github.io/floorplan-demo/): the real Brewline map beside a scripted conversation, in Claude Code or Codex.
+Want to click around yourself? Open the [upstream live demo](https://haydenschmitty.github.io/floorplan-demo/): the real Brewline map beside a scripted conversation, in Claude Code or Codex. It shows the upstream map, not this fork's 0.12 additions.
 
 <table>
 <tr>
@@ -173,15 +193,17 @@ Want to click around yourself? Open the [live demo](https://haydenschmitty.githu
 
 ## Install
 
-You need [Node.js 18+](https://nodejs.org) and either Claude Code or Codex. Floorplan runs on the plan you already have, with no API keys.
+You need [Node.js 18+](https://nodejs.org) and one of Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI or OpenCode. Floorplan runs on the plan you already have, with no API keys.
+
+These commands install **this fork** (`fringles-git/floorplan`, marketplace `floorplan-fringles`). For Hayden Smith's original instead, add `haydenschmitty/floorplan` and install `floorplan@floorplan`. Don't install both: they ship the same `floorplan` skill.
 
 ### Claude Code
 
 In the desktop app's Code tab or the CLI:
 
 ```bash
-claude plugin marketplace add haydenschmitty/floorplan
-claude plugin install floorplan@floorplan
+claude plugin marketplace add fringles-git/floorplan
+claude plugin install floorplan@floorplan-fringles
 ```
 
 Start a new session and it's ready. Installing the Claude Code CLI is recommended even if you use the desktop app, because it lets the map's Ask bar read your real code. More in [Getting started](docs/getting-started.md).
@@ -191,14 +213,14 @@ Start a new session and it's ready. Installing the Claude Code CLI is recommende
 Signed in with ChatGPT. No terminal needed:
 
 1. In the Codex app, open **Plugins** and choose **Add a marketplace**.
-2. For **Source**, enter `haydenschmitty/floorplan` and click **Add marketplace**.
+2. For **Source**, enter `fringles-git/floorplan` and click **Add marketplace**.
 3. Find **Floorplan** and click **+** to install it.
 
 Or, from a terminal:
 
 ```bash
-codex plugin marketplace add haydenschmitty/floorplan
-codex plugin add floorplan@floorplan
+codex plugin marketplace add fringles-git/floorplan
+codex plugin add floorplan@floorplan-fringles
 ```
 
 Start a new chat and ask for a floorplan, or type `$floorplan`. The map's Ask bar runs on your own Codex sign-in, with no API key. More in [Floorplan in Codex](docs/codex.md).
@@ -209,12 +231,12 @@ They read the same skill, from this repository, with nothing to build or install
 
 | Platform | How |
 | --- | --- |
-| **Cursor** | Clone this repository and open it in Cursor, or add `https://github.com/haydenschmitty/floorplan` under **Cursor Settings → Plugins** (it reads `.cursor-plugin/plugin.json`). |
-| **VS Code + GitHub Copilot** | Clone and open the folder (it reads `.copilot-plugin/plugin.json`). For Copilot CLI: `copilot plugin install haydenschmitty/floorplan`. |
-| **Gemini CLI** | `gemini extensions install https://github.com/haydenschmitty/floorplan` (it reads `gemini-extension.json`). |
+| **Cursor** | Clone this repository and open it in Cursor, or add `https://github.com/fringles-git/floorplan` under **Cursor Settings → Plugins** (it reads `.cursor-plugin/plugin.json`). |
+| **VS Code + GitHub Copilot** | Clone and open the folder (it reads `.copilot-plugin/plugin.json`). For Copilot CLI: `copilot plugin install fringles-git/floorplan`. |
+| **Gemini CLI** | `gemini extensions install https://github.com/fringles-git/floorplan` (it reads `gemini-extension.json`). |
 | **OpenCode** | Copy `skills/floorplan` into `.opencode/skills/`. Steps in [`.opencode/INSTALL.md`](.opencode/INSTALL.md). |
 
-These four were written from each platform's skill format and have not been run on the platforms themselves, so if one doesn't pick the skill up, [open an issue](https://github.com/haydenschmitty/floorplan/issues).
+These four were written from each platform's skill format and have not been run on the platforms themselves, so if one doesn't pick the skill up, [open an issue](https://github.com/fringles-git/floorplan/issues).
 
 ## Quick start
 
@@ -283,7 +305,7 @@ A `floorplan/` folder holding the map. In Claude Code, if you say yes, it also a
 - No dependencies or install scripts, and the map works offline: its layout engine and fonts are built in.
 - Questions on the map go to your own account, through the Claude Code CLI or Codex, which can read your code but not change it.
 - The Health check never stores or shows secret values, only where they are.
-- No analytics or tracking. The map may ask once whether you'd like an email when Floorplan Cloud launches. Nothing is sent unless you sign up, and then only your email and "just me" or "with my team".
+- No analytics or tracking. The map may ask once whether you'd like an email when Floorplan Cloud launches. That waitlist is the upstream project's: nothing is sent unless you sign up, and then only your email and "just me" or "with my team", to Hayden Smith's waitlist service.
 
 More in [Privacy and security](docs/privacy-and-security.md). Wondering whether a plugin is safe to install? [Is it safe to install?](docs/is-it-safe.md) lists everything Floorplan does on your computer, how a test checks that on every change, and how to verify your copy.
 
@@ -364,15 +386,6 @@ Yes. Point it at a monorepo, a subfolder of one, or a plain folder that holds se
 Archify draws diagrams of anything, and Understand Anything builds a developer's knowledge graph of a codebase. Floorplan maps the app you built, in plain English, and tells you what's risky and what your AI just changed. See [Floorplan, Archify or Understand Anything?](#floorplan-archify-or-understand-anything)
 </details>
 
-## Star history
-
-<a href="https://star-history.com/#haydenschmitty/floorplan&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=haydenschmitty/floorplan&type=Date&theme=dark">
-    <img src="https://api.star-history.com/svg?repos=haydenschmitty/floorplan&type=Date" alt="Floorplan's GitHub stars over time" width="100%">
-  </picture>
-</a>
-
 ## Contributing
 
 Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and [Developing Floorplan](docs/development.md).
@@ -381,4 +394,4 @@ Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and
 
 [MIT](LICENSE) © 2026 [Hayden Smith](https://github.com/haydenschmitty)
 
-This fork is maintained by Brandon Lazarre ([@fringles-git](https://github.com/fringles-git)), who added the diff overlay, architecture findings, exports, map tools, personas and tours, the Domain view, `--language`, the PR walkthrough and Explainer, the Cursor, Copilot, Gemini CLI and OpenCode adapters, and `--knowledge` notes maps. The original work and the license stay Hayden Smith's.
+This fork is maintained by Brandon Lazarre ([@fringles-git](https://github.com/fringles-git)), who added the diff overlay, architecture findings, exports, map tools, personas and tours, the Domain view, `--language`, the PR walkthrough and Explainer, the Cursor, Copilot, Gemini CLI and OpenCode adapters, and `--knowledge` notes maps. The original work and the license stay Hayden Smith's. Ideas bridged from [Archify](https://github.com/tt-a1i/archify) and [Understand Anything](https://github.com/KnowifyLab/Understand-Anything) are credited in [What this fork adds](#what-this-fork-adds).

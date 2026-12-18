@@ -1,13 +1,13 @@
 {
   "name": "floorplan",
   "version": "0.12.0",
-  "description": "See how your app actually fits together: an interactive map of your codebase where every part, file and web request has a plain-English name and description, with a health check, screens, guided flows, questions answered on the map, and highlights of what was just worked on.",
+  "description": "See how your app actually fits together: an interactive, plain-English map of your codebase, with a health check, screens, guided flows and recent-work highlights — plus, in this fork, diff impact, architecture findings, a Domain view, persona views and tours, image exports, a PR walkthrough, an Explainer page and Markdown knowledge maps, in Claude Code, Codex, Cursor, Copilot, Gemini CLI and OpenCode.",
   "author": {
-    "name": "Hayden Smith",
-    "url": "https://github.com/haydenschmitty"
+    "name": "Brandon Lazarre (Fringles), fork of Hayden Smith's Floorplan",
+    "url": "https://github.com/fringles-git"
   },
-  "homepage": "https://github.com/haydenschmitty/floorplan",
-  "repository": "https://github.com/haydenschmitty/floorplan",
+  "homepage": "https://github.com/fringles-git/floorplan",
+  "repository": "https://github.com/fringles-git/floorplan",
   "license": "MIT",
   "keywords": [
     "codebase",
@@ -21,18 +21,18 @@
   "skills": "./skills/",
   "requires_local_executor": true,
   "interface": {
-    "displayName": "Floorplan",
+    "displayName": "Floorplan (Fringles fork)",
     "shortDescription": "See how your app fits together",
-    "longDescription": "Codex reads your codebase and draws an interactive map of it. Every part, file and web request gets a plain-English name and description, and every connection between them is shown. It adds a health check for exposed keys and endpoints anyone can change, your app's screens, guided flows, highlights of what was just worked on, and an Ask bar that answers questions on the map using your own Codex sign-in.",
-    "developerName": "Hayden Smith",
+    "longDescription": "Codex reads your codebase and draws an interactive map of it. Every part, file and web request gets a plain-English name and description, and every connection between them is shown. This fork of Hayden Smith's Floorplan adds diff impact, architecture findings, a Domain view, persona views and guided tours, image exports, a PR walkthrough, an Explainer page and Markdown knowledge maps, on top of the health check, screens, guided flows, recent-work highlights and an Ask bar that answers questions on the map using your own Codex sign-in.",
+    "developerName": "Brandon Lazarre (Fringles)",
     "category": "Developer Tools",
     "capabilities": [
       "Interactive",
       "Read",
       "Write"
     ],
-    "websiteURL": "https://github.com/haydenschmitty/floorplan",
-    "privacyPolicyURL": "https://github.com/haydenschmitty/floorplan/blob/main/docs/privacy-and-security.md",
+    "websiteURL": "https://github.com/fringles-git/floorplan",
+    "privacyPolicyURL": "https://github.com/fringles-git/floorplan/blob/main/docs/privacy-and-security.md",
     "defaultPrompt": [
       "Draw a floorplan of this codebase",
       "Update the floorplan with what we just changed",

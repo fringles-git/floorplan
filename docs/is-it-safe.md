@@ -78,7 +78,7 @@ node --test tests/supply-chain.test.mjs
 Every release includes `CHECKSUMS.txt`: a SHA-256 fingerprint of every file the plugin runs from (the skill, the manifests for Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI and OpenCode, and the marketplace files). To compare your installed copy with the release on GitHub:
 
 ```bash
-git clone --depth 1 --branch floorplan--v<version> https://github.com/haydenschmitty/floorplan floorplan-check
+git clone --depth 1 --branch floorplan--v<version> https://github.com/fringles-git/floorplan floorplan-check
 node floorplan-check/tools/checksums.mjs --check <installed folder>
 ```
 
