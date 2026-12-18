@@ -95,12 +95,13 @@ After every make or update, the AI records what was just worked on in `recent-wo
 `refresh.mjs` re-scans and compares against the last build, using each file's fingerprint:
 
 - **exact content**, which spots edits, renames and moves;
-- **signature**: its exports, endpoints and doc comments. Edits inside function bodies don't count.
+- **signature**: its exports, endpoints and doc comments. Edits inside function bodies don't count;
+- **sketch**: short hashes of a few of its lines, enough to tell a rewrite from a small edit.
 
 It then:
 - carries descriptions over to moved and renamed files and endpoints;
 - drops entries for deleted files;
-- flags entries whose signature changed, for review.
+- flags entries whose signature changed, or whose code was largely rewritten behind the same signature, for review.
 
 Then it rebuilds. The AI only has to describe what's new or flagged, and check the structure if the change was large. That's why updates are quick.
 

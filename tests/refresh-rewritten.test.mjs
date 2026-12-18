@@ -1,0 +1,81 @@
+// A refresh asks for a file's description to be checked when the code behind its unchanged exports was rewritten
+// (upstream #193), and leaves small edits, reformatting and moved lines alone.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { lib, makeProject, run, readJson, readGraph, writeJson, cleanup } from './helpers.mjs';
+
+const { sketch, likeness, rewritten } = await lib('sketch.mjs');
+const ARCH = { project: { name: 'Parts', summary: 'Reads part lists.' }, nodes: [{ id: 'lib', label: 'Library', kind: 'library', summary: 'Reads parts.', paths: ['src/**', 'scripts/**'] }] };
+const CSV = "//! Part list import.\n\n/// Reads the part names in `path`.\npub fn read(path: &str) -> Vec<String> {\n    let text = std::fs::read_to_string(path).unwrap_or_default();\n    text.lines().map(|line| line.split(',').next().unwrap_or(\"\").to_string()).collect()\n}\n";
+const JSON_ = "//! Part list import.\n\n/// Reads the part names in `path`.\npub fn read(path: &str) -> Vec<String> {\n    let text = std::fs::read_to_string(path).unwrap_or_default();\n    let mut names: Vec<String> = serde_json::from_str(&text).unwrap_or_default();\n    names.sort();\n    names.dedup();\n    names\n}\n";
+const body = (from, to, word) => Array.from({ length: to - from }, (_, i) => `  step${from + i}('${word}');`).join('\n');
+const long = (changed) => `/** Runs every step. */\nexport function runAll() {\n${body(0, changed, 'new')}\n${body(changed, 40, 'old')}\n}\n`;
+
+/** A described project: edit(files) writes files and refreshes; review() gives each file's review note. */
+function mapped(files) {
+  const root = makeProject(files, { arch: ARCH });
+  const described = path.join(root, 'floorplan/descriptions/lib.json');
+  writeJson(described, { files: Object.fromEntries(Object.keys(files).map((p) => [p, { name: 'A file', description: 'Does what it did first.' }])) });
+  run('scan.mjs', root); run('build.mjs', root, '--no-claude-md');
+  return {
+    root,
+    edit(changes) { for (const [p, t] of Object.entries(changes)) fs.writeFileSync(path.join(root, p), t); return JSON.parse(run('refresh.mjs', root, '--json')); },
+    review: () => Object.fromEntries(Object.entries(readJson(described).files).filter(([, v]) => v.review).map(([p, v]) => [p, v.review])),
+  };
+}
+
+test('code rewritten behind the same exports is queued for review; a small edit is not', () => {
+  const p = mapped({
+    'src/import.rs': CSV, 'src/all.js': long(0), 'src/limit.js': 'export const LIMIT = 10;\n',
+    'scripts/build.ps1': "#Requires -Version 7.4\n<#\n.SYNOPSIS\nBuilds the release binary.\n#>\nparam([string] $Profile = 'release')\n\nfunction Invoke-Build {\n    cargo build --profile $Profile\n}\n\nInvoke-Build\n",
+  });
+  try {
+    const r = p.edit({
+      'src/import.rs': JSON_, 'src/all.js': long(2), 'src/limit.js': 'export const LIMIT = 20;\n',
+      'scripts/build.ps1': "#Requires -Version 7.4\n<#\n.SYNOPSIS\nRuns the tests and publishes the documentation.\n#>\nparam([string] $Site = 'docs')\n\nfunction Invoke-Test {\n    cargo test --workspace\n}\n\nInvoke-Test\n",
+    });
+    assert.deepEqual(Object.keys(p.review()).sort(), ['scripts/build.ps1', 'src/import.rs']);
+    assert.match(p.review()['src/import.rs'], /rewritten behind the same exports/);
+    assert.deepEqual([r.changes.files.edited, r.changes.files.digestChanged, r.changes.files.rewritten, r.changes.descriptions.flagged], [4, 0, 2, 2]);
+    assert.ok(r.next.some((n) => n.code === 'describe'), 'the describe step comes back');
+    const sheets = JSON.parse(run('describe.mjs', p.root, '--json'));
+    assert.equal(sheets.worksheets.reduce((n, w) => n + w.files, 0), 2);
+  } finally { cleanup(p.root); }
+});
+
+test('a rewrite spread over several refreshes is noticed in the end', () => {
+  const p = mapped({ 'src/all.js': long(0) });
+  try {
+    for (const n of [2, 3]) { p.edit({ 'src/all.js': long(n) }); assert.deepEqual(p.review(), {}); }
+    for (const n of [12, 20, 28, 36]) p.edit({ 'src/all.js': long(n) });
+    assert.deepEqual(Object.keys(p.review()), ['src/all.js']);
+  } finally { cleanup(p.root); }
+});
+
+test('a map made before sketches refreshes as it did', () => {
+  const p = mapped({ 'src/import.rs': CSV });
+  try {
+    const file = path.join(p.root, 'floorplan/graph.json');
+    const graph = readGraph(p.root);
+    for (const f of graph.files) delete f.sk;
+    fs.writeFileSync(file, JSON.stringify(graph));
+    p.edit({ 'src/import.rs': JSON_ });
+    assert.deepEqual(p.review(), {});
+    assert.equal(typeof readGraph(p.root).files[0].sk, 'string');
+  } finally { cleanup(p.root); }
+});
+
+test('a sketch is small, ignores layout, order and imports, and holds no text of the file', () => {
+  const s = sketch(long(0));
+  assert.ok(s.length <= 96);
+  assert.equal(sketch(long(0).replace(/^ {2}/gm, '\t\t').split('\n').reverse().join('\n')), s);
+  assert.equal(sketch("import { a } from './a';\n\n" + long(0)), s);
+  assert.equal(likeness(s, s), 1);
+  assert.equal(rewritten(s, sketch(long(40))), true);
+  assert.equal(rewritten(undefined, s), false);
+  const t = performance.now();
+  sketch('import '.repeat(300000)); sketch('a\n'.repeat(500000)); sketch(Array.from({ length: 50000 }, (_, i) => `x${i}`).join('\n'));
+  assert.ok(performance.now() - t < 2000);
+});

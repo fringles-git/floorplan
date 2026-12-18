@@ -96,7 +96,7 @@ If the build stops on something it didn't expect (a file it can't write, say), i
 | Field | What it is |
 |---|---|
 | `map` | false when there's no map to refresh |
-| `changes` | `files` ({ new, deleted, moved, edited, digestChanged }), `routes` ({ new, removed, repathed }), `descriptions` ({ carried, removed, flagged }), `large`, and `fingerprints` (false for a map too old to compare edits) |
+| `changes` | `files` ({ new, deleted, moved, edited, digestChanged, rewritten }), `routes` ({ new, removed, repathed }), `descriptions` ({ carried, removed, flagged }), `large`, and `fingerprints` (false for a map too old to compare edits) |
 | `newFilesByDirectory[]` | `{ dir, files }` |
 | `build` | the build's own `--json` result, in full |
 | `next[]` | what's left to do, in order, each `{ code, text }` plus details |

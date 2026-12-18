@@ -14,6 +14,7 @@ import path from 'node:path';
 import { discover, listGitFiles, explainGitError, gitInfo, classify, themeRoots, toPosix, parseArgs, fmtNum, HARD_IGNORE_DIRS, MAP_DIR, LEGACY_MAP_DIR, isMapDir, mapDir, keepOutOfGit, unattendedMode, printJson, skippedConfigs, MAX_CONFIG_BYTES, readJsonFile, notMapped } from './lib/common.mjs';
 import { extract, callableCallsVia, phpPages } from './lib/extract.mjs';
 import { findConcepts } from './lib/concepts.mjs';
+import { sketch } from './lib/sketch.mjs';
 import { findIssues } from './lib/health.mjs';
 import { findScreens } from './lib/screens.mjs';
 import { createResolver, applyGlobalUsings } from './lib/resolve.mjs';
@@ -100,6 +101,8 @@ for (const { path: p, repo } of fileList) {
       // h: exact content. sig: the parts a description depends on (exports, routes, docstring),
       // so edits inside function bodies don't mark a file's description as stale.
       f.h = hash(src);
+      // sk: which lines it has, to tell code rewritten behind the same exports from a small edit (lib/sketch.mjs)
+      f.sk = sketch(src);
       const concepts = findConcepts(src, p);
       if (concepts.length) f.concepts = concepts;
       f.sig = hash(JSON.stringify([(f.symbols || []).map((s) => s.name).sort(), [...(f.routes || []), ...(f.symfony?.classes || []).flatMap((c) => c.routes)].map((r) => `${r.method || r.methods} ${r.path}`).sort(), f.doc || '']));
@@ -224,7 +227,7 @@ const scan = {
   files: files.map((f) => ({
     path: f.path, repo: f.repo, category: f.category, lang: f.lang, loc: f.loc, bytes: f.bytes,
     ...(f.doc ? { doc: f.doc } : {}),
-    ...(f.h ? { h: f.h, sig: f.sig } : {}),
+    ...(f.h ? { h: f.h, sig: f.sig, sk: f.sk } : {}),
     ...(f.symbols?.length ? { symbols: f.symbols } : {}),
     ...(f.tooLarge ? { tooLarge: true } : {}),
     ...(f.issues ? { issues: f.issues } : {}),
