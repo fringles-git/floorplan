@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Credit:** the fork's additions in 0.12.0 (diff overlay, architecture findings, exports, map tools, personas and tours, Domain view, `--language`, PR walkthrough, Explainer, the four platform adapters and `--knowledge`) are by Brandon Lazarre ([@fringles-git](https://github.com/fringles-git)), on top of Hayden Smith's Floorplan. The license and its copyright are unchanged.
+- **Test fixtures no longer look like Stripe keys:** the placeholder used by the Explainer and notes tests is plainly fake (`EXAMPLE…`) and built at run time. A new test fails if any tracked file holds a live-key-shaped string.
+
 ## 0.12.0 (2026-12-18)
 
 - **Outside services that start things now lead the layout:** a webhook sender (Stripe) or a scheduler (pg_cron) sits left of the part it starts, so its flow reads left to right. Before, every outside service was pushed to the right edge and its connections looped back around. Services that only receive (a database) still trail, and one that does both is left to the layout.

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { makeProject, cleanup, run } from './helpers.mjs';
 
-const FAKE_KEY = 'sk_live_' + 'a1B2c3D4e5F6g7H8i9J0k1L2';
+const FAKE_KEY = 'sk_live_' + 'EXAMPLE'.repeat(4); // built at run time, plainly a placeholder
 const files = {
   'package.json': JSON.stringify({ name: 'shop', type: 'module', dependencies: { express: '^4' } }),
   'api/routes.js': `import express from 'express';\nimport { rows } from '../db/rows.js';\nconst app = express();\napp.get('/api/orders', (req, res) => {\n  const key = "${FAKE_KEY}";\n  res.json(rows());\n});\n`,

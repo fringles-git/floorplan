@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { makeProject, cleanup, run, readGraph, lib, SKILL } from './helpers.mjs';
 
-const FAKE_KEY = 'sk_live_' + 'a1B2c3D4e5F6g7H8i9J0k1L2';
+const FAKE_KEY = 'sk_live_' + 'EXAMPLE'.repeat(4); // built at run time, plainly a placeholder
 const wiki = {
   'wiki/Home.md': '---\ntitle: Home\ntags: [index, start]\ncategory: Hub\n---\n# Home\nWelcome. See [[Ada Lovelace]], [[ideas/Engines|the engine]] and [[Missing Page]].\n',
   'wiki/people/Ada.md': '---\ncategories:\n  - People\naliases: [Ada]\n---\n# Ada Lovelace\nWrote the first program. Worked with [Babbage](Charles%20Babbage.md) and [[Home]].\n\n```\n[[not a link]]\n```\n',
