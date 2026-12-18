@@ -380,3 +380,5 @@ Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and
 ## License
 
 [MIT](LICENSE) © 2026 [Hayden Smith](https://github.com/haydenschmitty)
+
+This fork is maintained by Brandon Lazarre ([@fringles-git](https://github.com/fringles-git)), who added the diff overlay, architecture findings, exports, map tools, personas and tours, the Domain view, `--language`, the PR walkthrough and Explainer, the Cursor, Copilot, Gemini CLI and OpenCode adapters, and `--knowledge` notes maps. The original work and the license stay Hayden Smith's.
