@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Vite's `import.meta.glob` links the files it loads:** a file that loads pages or modules with `import.meta.glob('./pages/*.vue')` is now linked to every file its patterns match. `./` is relative to the file and `/` to the Vite root (the nearest folder with a `vite.config` or `package.json`), an array counts each pattern, `!` leaves files out, and the link is lazy unless the call says `eager: true`. A pattern built at run time, or one starting with an alias (`@/pages/*.vue`), stays unlinked (upstream [#206](https://github.com/haydenschmitty/floorplan/pull/206), for [#204](https://github.com/haydenschmitty/floorplan/issues/204)).
 - **Dynamic route files match by name:** a pattern in architecture.json such as `pages/orders/[id].tsx`, `docs/[...slug].tsx` or `docs/[[...slug]].tsx` now matches that file, instead of reading the brackets as "one of these letters" and matching nothing. `[a-z].ts` and `file[12].ts` keep their old meaning (upstream [#187](https://github.com/haydenschmitty/floorplan/pull/187)).
 - **Architecture in the details panel:** a collapsible section with a part's entry points and diagram, or a file's outline, imports and endpoints, with links into your editor. Open in Deep Dive, closed in Overview and Learn (upstream [#229](https://github.com/haydenschmitty/floorplan/pull/229)).
 - **Save answers:** Save on an answer card keeps it in a list at the left of the map, in this browser, one list per map, up to 30, each with its own delete (upstream [#182](https://github.com/haydenschmitty/floorplan/pull/182)).

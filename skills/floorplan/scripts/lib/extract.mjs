@@ -303,6 +303,19 @@ function mountArg(arg) {
   return m[0].length === t.length ? { name } : {};
 }
 
+/** The patterns of an import.meta.glob first argument: one literal or an array of literals, else null. */
+function globPatterns(arg) {
+  const t = (arg || '').trim();
+  const items = t.startsWith('[') && t.endsWith(']') ? callArgs(t, 1, 4000, ']') || [] : [t]; // ('./{a,b}/*.vue' is one item)
+  const out = [];
+  for (const s of items) {
+    const lit = /^(["'`])([^"'`\n$]+)\1$/.exec(s.trim());
+    if (!lit) return null;
+    out.push(lit[2]);
+  }
+  return out.length ? out : null;
+}
+
 function extractJs(src, filePath) {
   const code = stripCStyle(src);
   const at = lineIndex(code);
@@ -330,6 +343,17 @@ function extractJs(src, filePath) {
     imports.push({ spec: m[1], names: Object.values(locals), locals, line: at(m.index) });
   }
   for (const m of all(/\bimport\(\s*["']([^"'\n]+)["']\s*\)/g, code)) imports.push({ spec: m[1], names: [], line: at(m.index), dynamic: true });
+  // Vite's import.meta.glob('./pages/*.vue') loads every file the patterns match: the scan expands them
+  // against the files it found (lib/resolve.mjs). Lazy unless { eager: true }.
+  let globs = 0;
+  for (const m of all(/\bimport\.meta\.glob\s*(?:<[^()]{0,200}>)?\s*\(/g, code)) {
+    if (++globs > 200) break; // (each one is tried against every file)
+    const args = callArgs(code, m.index + m[0].length);
+    const patterns = args && globPatterns(args[0]);
+    if (!patterns) continue;
+    const eager = /\beager\s*:\s*true\b/.test(args[1] || '');
+    imports.push({ spec: patterns.join(','), glob: patterns, names: [], line: at(m.index), ...(eager ? {} : { dynamic: true }) });
+  }
 
   const symbols = [];
   const seen = new Set();
