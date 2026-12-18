@@ -93,7 +93,7 @@ Build with `--diff` to compare staged and unstaged changes with `HEAD`, or use `
 ### Explore the map
 Open **Explore** or use **L** for the Semantic Lens. One selected part kind highlights all its incoming and outgoing connections; two kinds show only direct connections between those kinds. Press **R** to trace a shortest directed path by clicking its start and end cards, or use **Upstream**/**Downstream** to follow the authored links from a selected card. These are static map relationships, not runtime traces or impact claims. With a route or reach active, the Export menu offers the matching Route or Reach Share Card.
 
-Press **M** for the Semantic Radar: click its overview to jump, drag the viewport box to pan, or select a small card to navigate directly. **S** cycles the Classic, Blueprint, Editorial and Signal visual styles; **T** cycles the theme: Auto (follows your device), Light and Dark. Both choices are saved in this browser.
+Press **M** for the Semantic Radar: click its overview to jump, drag the viewport box to pan, or select a small card to navigate directly. **S** cycles between the Classic and Signal visual styles; **T** cycles the theme: Auto (follows your device), Light and Dark. Both choices are saved in this browser.
 
 ### Screens
 Every page of your app that Floorplan detected. Pick one to see everything behind it: its components, the requests it makes, the server code that answers them, the data they touch, and outside services.

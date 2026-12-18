@@ -28,12 +28,13 @@ function core() {
   return context.window.FloorplanMapToolsCore;
 }
 
-test('viewer exposes Semantic Lens, Route/Reach, Radar, four styles and light/dark shortcuts', () => {
+test('viewer exposes Semantic Lens, Route/Reach, Radar, two styles and light/dark shortcuts', () => {
   for (const id of ['btn-explore', 'map-tools-menu', 'map-lens', 'map-tracer', 'map-radar']) {
     assert.ok(page.includes(`id="${id}"`) || toolsSource.includes(id), `viewer includes ${id}`);
   }
   for (const key of ['l', 'r', 'm', 's', 't']) assert.ok(toolsSource.includes(`key === '${key}'`), `${key.toUpperCase()} handler exists`);
-  for (const style of ['classic', 'blueprint', 'editorial', 'signal']) {
+  assert.ok(toolsSource.includes("STYLE_NAMES = ['classic', 'signal']"), 'only Classic and Signal are offered');
+  for (const style of ['classic', 'signal']) {
     assert.ok(toolsSource.includes(style), `${style} style is available`);
     assert.ok(page.includes(`data-style-option="\${name}"`), `${style} is included in the built style picker`);
   }
