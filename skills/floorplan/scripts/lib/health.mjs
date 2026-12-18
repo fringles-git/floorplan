@@ -376,6 +376,9 @@ const NOT_GUARD_MIDDLEWARE = /^(cors|helmet|compression|morgan|cookie_parser|bod
 const NOT_A_CHECK = /(^|_)(optional|maybe|soft|load|loads|attach|attaches|populate|parse|parser|extract|deserialize|current|context|with|init|setup|xss|ddos|csrf|xsrf|brute|spam|clickjacking)(_|$)/;
 // words that add nothing to what a name checks (authMiddleware is auth, createShutdownGuard is shutdown)
 const FILLER = /(^|_)(guard|guards|middleware|middlewares|mw|handler|create|make|build|get|use|express|hono|koa|fastify|plugin|global|app)(?=_|$)/g;
+// A filter or guard whose name suggests it decides who may call, though nothing Floorplan read proves it
+const SUGGESTS_CHECK = /(^|_)(access|auth\w{0,20}|log_?in|sign_?in|logged|session|user|role|roles|permission|permissions|admin|tenant|api_?key|token|policy)(_|$)/;
+const suggestsCheck = (name) => SUGGESTS_CHECK.test(snake(name)) && !NOT_A_CHECK.test(snake(name)) && !RATE_GUARD.test(snake(name)) && !/(^|_)(log|logging|audit|cache|metrics|validation|validate|exception|error)(_|$)/.test(snake(name));
 // on their own, these name a session, a cookie or a user being made available, not checked
 const NOT_ENOUGH = /^(session|sessions|cookie|cookies|user|users|store|device|member|members)(_(session|sessions|cookie|cookies|user|users|store))*$/;
 /**
@@ -408,7 +411,8 @@ function useArgName(arg) {
   return [...segs].reverse().find(isUseGuard) || null;
 }
 // NestJS guards that check the caller (AuthGuard, JwtAuthGuard, RolesGuard), not rate limits or quotas
-const isNestAuthGuard = (name) => isGuardName(name) && !/rate_?limit|throttl|quota|limiter/i.test(snake(name));
+const RATE_GUARD = /rate_?limit|throttl|quota|limiter/i;
+const isNestAuthGuard = (name) => isGuardName(name) && !RATE_GUARD.test(snake(name));
 // an app-wide one also needs a name that says what it checks, past the word "guard" (see isUseGuard)
 const isNestGlobalGuard = (name) => isNestAuthGuard(name) && isUseGuard(name);
 // decorators that open a route past a global NestJS guard
@@ -419,7 +423,7 @@ const DB_DEPENDENCY = /^(get_|new_|create_)?(async_)?(db|database|session|db_ses
 const isDbDep = (name) => DB_DEPENDENCY.test(snake(name));
 const isGuardDep = (name) => isGuardName(name) && !isDbDep(name);
 // A handler body that inspects the caller itself.
-const INLINE_CHECK = bounded(/request\.headers(?:\.get)?\(?\s*\[?\s*['"](authorization|x-api-key|x-[\w-]*(token|key|secret|signature)[\w-]*)['"]|req\.headers(?:\.|\[\s*['"])(authorization|x-api-key)|\b(verify|check|require|validate|authenticate|authorize)_?\w*(auth|token|session|user|key|signature|webhook|hmac|jwt|device|staff|admin|permission|role|request|caller)\w*\s*\(|\bcurrent_user\b|get_jwt_identity|verify_jwt_in_request|compare_digest|abort\(\s*40[13]\b|,\s*40[13]\s*\)?\s*$|status(?:Code)?\s*[:=(]\s*40[13]\b|\.status\(\s*40[13]\s*\)|req\.user\b|req\.session\.user|req\.auth\b|jwt\.verify|jwtVerify|getServerSession|auth\(\)|currentUser\(|getAuth\(|auth\.getUser|getSession\(|verifyIdToken|getToken\(|\b(?:verify|check|require|validate|authenticate|authorize)\w*(?:Auth|Token|Session|Signature|Webhook|Hmac|Jwt|Secret|Permission|Role)\w*\s*\(|\bis_?(?:[Vv]alid_?)?(?:[Aa]uthorized|[Aa]uthenticated|[Ss]ignature|[Tt]oken|[Ss]ecret|[Aa]pi_?[Kk]ey)\w*\s*\(|timingSafeEqual|safeCompare|[!=]==?\s*(?:[`'"]Bearer\s+\$\{\s*)?process\.env\.\w*(?:SECRET|TOKEN|KEY|PASSWORD)|process\.env\.\w*(?:SECRET|TOKEN|KEY|PASSWORD)\w*\s*[!=]==?/m);
+const INLINE_CHECK = bounded(/request\.headers(?:\.get)?\(?\s*\[?\s*['"](authorization|x-api-key|x-[\w-]*(token|key|secret|signature)[\w-]*)['"]|req\.headers(?:\.|\[\s*['"])(authorization|x-api-key)|\b(verify|check|require|validate|authenticate|authorize)_?\w*(auth|token|session|user|key|signature|webhook|hmac|jwt|device|staff|admin|permission|role|request|caller)\w*\s*\(|\bcurrent_user\b|get_jwt_identity|verify_jwt_in_request|compare_digest|abort\(\s*40[13]\b|,\s*40[13]\s*\)?\s*$|status(?:Code)?\s*[:=(]\s*40[13]\b|\.(?:status|code|sendStatus)\(\s*40[13]\s*\)|req\.user\b|req\.session\.user|req\.auth\b|jwt\.verify|jwtVerify|getServerSession|auth\(\)|currentUser\(|getAuth\(|auth\.getUser|getSession\(|verifyIdToken|getToken\(|\b(?:verify|check|require|validate|authenticate|authorize)\w*(?:Auth|Token|Session|Signature|Webhook|Hmac|Jwt|Secret|Permission|Role)\w*\s*\(|\bis_?(?:[Vv]alid_?)?(?:[Aa]uthorized|[Aa]uthenticated|[Ss]ignature|[Tt]oken|[Ss]ecret|[Aa]pi_?[Kk]ey)\w*\s*\(|timingSafeEqual|safeCompare|[!=]==?\s*(?:[`'"]Bearer\s+\$\{\s*)?process\.env\.\w*(?:SECRET|TOKEN|KEY|PASSWORD)|process\.env\.\w*(?:SECRET|TOKEN|KEY|PASSWORD)\w*\s*[!=]==?/m);
 // A Header parameter alone is NOT authentication. Count it only when the
 // handler checks that token and rejects a bad value with HTTP 401/403.
 function pyValidatedHeader(sig, body) {
@@ -474,6 +478,60 @@ function pyRejectsCaller(body, stmt = 'return|raise') {
       else if (')]}'.includes(body[i])) depth--;
     }
     if (PY_DENIED.test(body.slice(m.index, i))) return true;
+  }
+  return false;
+}
+
+/**
+ * Sign-in hooks a Fastify plugin adds to its own instance: app.addHook('preHandler', requireAuth). One protects every
+ * route of the block it's added in, above it or below, and the plugins registered there, but nothing outside
+ * (Fastify's encapsulation), so each is { name, from, to }: the lines of the innermost { } around it. `root` is set
+ * when the instance is made in that same block (const app = Fastify()), so every plugin registered on it is behind it.
+ */
+function fastifyHooks(code) {
+  const hooks = [];
+  if (!/\.addHook\s*\(/.test(code)) return hooks;
+  const at = lineIndex(code);
+  for (const m of code.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]{0,60})\s*\.addHook\s*\(\s*(['"`])(?:onRequest|preParsing|preValidation|preHandler)\2\s*,/g)) {
+    if (hooks.length >= 200) break;
+    const arg = callArgs(code, m.index + m[0].length, 4000)?.[0]?.trim();
+    if (!arg) continue;
+    const name = arg.replace(/^\[\s*/, '').split(',').map(useArgName).find(Boolean) || (/^(?:async\b|function\b|\()/.test(arg) && HOOK_REJECTS.test(arg) ? 'addHook' : null);
+    if (name) hooks.push({ name, v: m[1], index: m.index, from: 1, to: Infinity, block: -1 });
+  }
+  if (!hooks.length) return hooks;
+  // the braces around each hook, in one pass over the code outside strings
+  const makers = [...code.matchAll(/(?<![\w$.])(?:const|let|var)\s+([A-Za-z_$][\w$]{0,60})\s*(?::[^=;\n]{1,200}?)?=\s*(?:await\s+)?(?:[Ff]astify)\s*(?:<[^;()]{0,200}?>\s*)?\(/g)].map((m) => ({ v: m[1], index: m.index, block: -1 }));
+  const marks = [...hooks, ...makers].sort((a, b) => a.index - b.index);
+  const open = [];
+  let quote = '', k = 0;
+  for (let i = 0; i < code.length; i++) {
+    while (k < marks.length && marks[k].index === i) marks[k++].block = open.length ? open[open.length - 1] : -1;
+    const c = code[i];
+    if (quote) { if (c === '\\') i++; else if (c === quote || (c === '\n' && quote !== '`')) quote = ''; }
+    else if (c === '"' || c === "'" || c === '`') quote = c;
+    else if (c === '{') open.push(i);
+    else if (c === '}' && open.length) { const b = open.pop(); for (const h of hooks) if (h.block === b) { h.from = at(b); h.to = at(i); } }
+  }
+  for (const h of hooks) if (makers.some((x) => x.v === h.v && x.block === h.block)) h.root = true;
+  return hooks;
+}
+// an inline hook that turns the caller away for lack of a sign-in (one that only logs, or answers 429, doesn't count)
+const HOOK_REJECTS = /\.(?:code|status|sendStatus)\(\s*40[13]\b|\bjwtVerify\s*\(|\b(?:Unauthorized|Forbidden)\w{0,20}\s*\(|\bunauthorized\s*\(/;
+
+/**
+ * Whether a handler compares what it was sent with a secret kept in a variable first: `const expected =
+ * process.env.CRON_SECRET;` anywhere in the file, then `if (req.headers['x-cron'] !== expected)` in the handler.
+ * (A check that the variable is set at all, `expected === undefined`, compares nothing.)
+ */
+function comparesEnvSecret(code, body) {
+  if (!/\bheaders?\b|\bquery\b/i.test(body)) return false;
+  const names = new Set([...code.matchAll(/(?<![\w$.])(?:const|let|var)\s+([A-Za-z_$][\w$]{0,60})\s*(?::[^=;\n]{1,60})?=\s*process\.env(?:\.|\[\s*['"])\w{0,60}(?:SECRET|TOKEN|KEY|PASSWORD)/g)].map((m) => m[1]));
+  if (!names.size) return false;
+  for (const m of body.matchAll(/([\w$.\])'"`]{1,80})\s*[!=]==?\s*(?:[`'"]Bearer\s+\$\{\s*)?([\w$.'"`]{1,80})/g)) {
+    const [a, b] = [m[1].split(/[^\w$]/).pop(), m[2].split(/[^\w$.]/)[0] || m[2]];
+    const other = names.has(b) ? m[1] : names.has(a) ? m[2] : null;
+    if (other && !/^(?:undefined|null|''|""|``|true|false|['"`]\w{0,20}['"`]?)$/.test(other) && !/^typeof\b/.test(other)) return true;
   }
   return false;
 }
@@ -715,21 +773,39 @@ function jsRoutes(src, f, out) {
   // route tables (keyed, listed, Bun.serve's) are checked by the dispatcher or inside the handler, where this can't
   // see; leaving them out also keeps them from cutting short the code read for the routes around them
   const routes = (f.routes || []).filter((r) => r.framework !== 'table');
-  if (!routes.length && !/\.use\(/.test(src) && !/(^|\/)middleware\.(t|j)s$/.test(f.path) && !/\bAPP_GUARD\b|\.useGlobalGuards\s*\(/.test(src)) return;
+  if (!routes.length && !/\.use\(/.test(src) && !/(^|\/)middleware\.(t|j)s$/.test(f.path) && !/\bAPP_GUARD\b|\.useGlobalGuards\s*\(|\bCanActivate\b|\bapplyDecorators\s*\(|\.addHook\s*\(/.test(src)) return;
   const lines = src.split('\n');
   // NestJS: `{ provide: APP_GUARD, useClass: AuthGuard }` in a module, or `app.useGlobalGuards(new JwtAuthGuard())`
   // in main.ts, guards every Nest route of the app, except the ones a @Public()-style decorator opens. It turns
   // off the open-endpoint check for all of them, so its name must say what it checks, as for app.use() (#72):
   // a rate-limit or quota guard, or one named only "guard" (MaintenanceGuard), isn't a sign-in check.
   const commented = (i) => { const before = src.slice(Math.max(0, i - 300), i); return /(^|[^:])\/\//.test(before.slice(before.lastIndexOf('\n') + 1)); };
-  for (const m of src.matchAll(/\bprovide\s*:\s*APP_GUARD\s*,\s*useClass\s*:\s*([A-Za-z_$][\w$]*)/g)) {
-    if (!commented(m.index) && isNestGlobalGuard(m[1])) out.push({ k: 'global-guard', framework: 'nest', name: m[1], line: lineIndex(src)(m.index) });
+  // One whose name doesn't say (AccessGuard) is left for build to judge by the guard's own code (nest-guard).
+  const appGuard = (name, index) => {
+    if (isNestGlobalGuard(name)) out.push({ k: 'global-guard', framework: 'nest', name, line: lineIndex(src)(index) });
+    else if (!RATE_GUARD.test(snake(name))) out.push({ k: 'nest-app-guard', name, line: lineIndex(src)(index) });
+  };
+  for (const m of src.matchAll(/\bprovide\s*:\s*APP_GUARD\s*,\s*use(?:Class|Existing)\s*:\s*([A-Za-z_$][\w$]*)/g)) if (!commented(m.index)) appGuard(m[1], m.index);
+  if (/\bCanActivate\b/.test(src)) {
+    const code = stripCStyle(src);
+    for (const m of [...code.matchAll(/\bclass\s+([A-Za-z_$][\w$]{0,80})[^{;]{0,200}\bimplements\b[^{;]{0,200}\bCanActivate\b/g)].slice(0, 50)) {
+      const body = code.slice(m.index + m[0].length, m.index + 12000).split(/^\}/m)[0];
+      // it reads who is calling, and turns some callers away
+      const checks = /\.user\b|\bheaders\b|\bauthorization\b|\bsession\b|\bcookies\b/i.test(body) && /\b(?:Unauthorized|Forbidden)Exception\b|\breturn\s+false\b|\breturn\s+(?:!!|Boolean\s*\()/.test(body);
+      out.push({ k: 'nest-guard', name: m[1], line: lineIndex(code)(m.index), ...(checks ? { checks } : {}) });
+    }
+  }
+  // a decorator that applies a guard itself: const Auth = (...roles) => applyDecorators(UseGuards(JwtAuthGuard), …)
+  for (const m of [...src.matchAll(/\b(?:function|const)\s+([A-Za-z_$][\w$]{0,80})[^;]{0,400}?\bapplyDecorators\s*\(/g)].slice(0, 50)) {
+    const args = callArgs(src, m.index + m[0].length)?.join(' ') || '';
+    const guards = [...args.matchAll(/\bUseGuards\s*\(([^)]{0,500})\)/g)].flatMap((g) => g[1].match(/[A-Za-z_$][\w$]*/g) || []);
+    if (!commented(m.index) && guards.some(isNestAuthGuard)) out.push({ k: 'guard-def', name: m[1], line: lineIndex(src)(m.index), wrapper: true });
   }
   for (const m of src.matchAll(/(?<![\w$])[A-Za-z_$][\w$]*\.useGlobalGuards\s*\(/g)) {
     if (commented(m.index)) continue;
     const names = (callArgs(src, m.index + m[0].length) || []).map((a) => /^(?:new\s+)?([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)/.exec(a.replace(JS_STRING, '""').trim())?.[1]?.split('.').pop());
-    const name = names.find(isNestGlobalGuard);
-    if (name) out.push({ k: 'global-guard', framework: 'nest', name, line: lineIndex(src)(m.index) });
+    const name = names.find(isNestGlobalGuard) || names.find(Boolean);
+    if (name) appGuard(name, m.index);
   }
   // Next.js middleware.ts protecting the app
   if (/(^|\/)(src\/)?middleware\.(t|j)s$/.test(f.path) && NEXT_MIDDLEWARE_GUARD.test(src)) {
@@ -744,7 +820,9 @@ function jsRoutes(src, f, out) {
   const lineOf = lineIndex(src);
   const typed = new Map();
   const routeId = (line, receiver, method, url) => `${line}:${receiver}:${method}:${url}`;
-  const jsCode = routes.length ? stripCStyle(src) : '';
+  const jsCode = routes.length || /\.addHook\s*\(/.test(src) ? stripCStyle(src) : '';
+  const hooks = fastifyHooks(jsCode);
+  for (const h of hooks) if (h.root) out.push({ k: 'global-guard', framework: 'fastify', ...(h.name === 'addHook' ? {} : { name: h.name }), line: lineOf(h.index) });
   for (const head of jsShorthandHeads(jsCode)) {
     if (head.typed) typed.set(routeId(lineOf(head.start), head.receiver, head.method, head.path), head);
   }
@@ -778,6 +856,8 @@ function jsRoutes(src, f, out) {
       const guard = guards.find(isNestAuthGuard);
       rec.nest = true; // only Nest routes are behind a Nest app-wide guard
       if (NEST_PUBLIC.test(decos)) rec.nestPublic = true;
+      const custom = [...new Set([...decos.matchAll(/^\s*@([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]))].filter((d) => !/^(?:Get|Post|Put|Patch|Delete|All|Options|Head|Controller|UseGuards|HttpCode|Header)$/.test(d));
+      if (custom.length) rec.decos = custom;
       const next = routes.slice(idx + 1).find((x) => x.line > r.line)?.line || r.line + 80;
       const body = lines.slice(hIdx, Math.min(next - 1, hIdx + 80)).join('\n');
       if (guard) Object.assign(rec, { guard, via: 'decorator' });
@@ -793,7 +873,7 @@ function jsRoutes(src, f, out) {
       // checks a token or signature itself, like any other handler
       const next = routes.slice(idx + 1).find((x) => x.line > r.line)?.line || r.line + 80;
       const body = lines.slice(r.line - 1, Math.min(next - 1, r.line + 80)).join('\n');
-      if (FIREBASE_CHECK.test(body) || INLINE_CHECK.test(body)) rec.via = 'inline';
+      if (FIREBASE_CHECK.test(body) || INLINE_CHECK.test(body) || comparesEnvSecret(jsCode, body)) rec.via = 'inline';
       if (SIGNATURE_CHECK.test(body)) rec.signed = true;
       rec.fn = r.handler;
       out.push(rec);
@@ -801,7 +881,7 @@ function jsRoutes(src, f, out) {
     }
     if (r.framework === 'next') {
       if (SELF_CHECKING_ROUTES.test(src)) rec.via = 'library';
-      else if (NEXT_GUARD.test(src) || INLINE_CHECK.test(src)) rec.via = 'inline';
+      else if (NEXT_GUARD.test(src) || INLINE_CHECK.test(src) || comparesEnvSecret(jsCode, jsCode)) rec.via = 'inline';
       if (SIGNATURE_CHECK.test(src)) rec.signed = true;
       const handler = nextHandler(src, r.method);
       if (METHOD_NOT_ALLOWED.test(handler) && !READS_PRIVATE.test(handler)) rec.notAllowed = true;
@@ -835,9 +915,12 @@ function jsRoutes(src, f, out) {
     const next = Math.min(...routes.map((x) => x.line).filter((l) => l > r.line), r.line + 60);
     const body = typedArgs?.handler ?? lines.slice(r.line - 1, Math.min(next - 1, r.line + 60)).join('\n');
     const prior = uses.find((u) => u.v === r.var && u.line < r.line);
+    const hook = hooks.find((h) => r.line >= h.from && r.line <= h.to);
+    rec.js = true;
     if (mw) Object.assign(rec, { guard: mw, via: 'middleware' });
     else if (prior) Object.assign(rec, { guard: prior.name, via: 'router' });
-    else if (INLINE_CHECK.test(body)) rec.via = 'inline';
+    else if (hook) Object.assign(rec, hook.name === 'addHook' ? { via: 'hook' } : { guard: hook.name, via: 'hook' });
+    else if (INLINE_CHECK.test(body) || comparesEnvSecret(jsCode, body)) rec.via = 'inline';
     if (SIGNATURE_CHECK.test(body)) rec.signed = true;
     if (PUBLIC_RESPONSE.test(body)) rec.publicResponse = true;
     out.push(rec);
@@ -1830,6 +1913,21 @@ export function buildHealth({ graph, scan, arch, root }) {
     if (x.k === 'global-guard' && !TEST_FILE.test(f.path) && !/(^|\/)(scripts?|tools|bin|examples?)\//.test(f.path) && !(fileByPath.has(f.path) && kinds(fileByPath.get(f.path).n).some((k) => NOT_USED_KINDS.has(k)))) { const k = f.repo ?? ''; if (!globalGuards.has(k)) globalGuards.set(k, []); globalGuards.get(k).push({ ...x, file: f.path }); }
     if (x.k === 'guard-def' && !TEST_FILE.test(f.path)) { if (!guardDefs.has(x.name)) guardDefs.set(x.name, []); guardDefs.get(x.name).push({ file: f.path, wrapper: !!x.wrapper, ...(x.base ? { base: true } : {}) }); }
   }
+  // Checks registered for the whole app whose name doesn't settle it: a Nest APP_GUARD (AccessGuard) or an ASP.NET Core
+  // filter added in MvcOptions.Filters. One whose own code turns callers away is a check like any other; one whose
+  // name only suggests it (or that comes from a package) is said to be there, rather than "anyone could call this".
+  const ownChecks = new Map(); // `${repo}|${name}` -> whether the class's code turns callers away
+  for (const f of scan.files) if (!TEST_FILE.test(f.path)) for (const x of findings(f.path)) if (x.k === 'nest-guard' || x.k === 'cs-filter') { const k = `${f.repo ?? ''}|${x.name}`; ownChecks.set(k, !!ownChecks.get(k) || !!(x.checks || x.rejects)); }
+  const unproven = new Map(); // repo -> [{ framework, name, file }]
+  for (const f of scan.files) if (!TEST_FILE.test(f.path)) for (const x of findings(f.path)) {
+    if (x.k !== 'nest-app-guard' && x.k !== 'cs-global-filter') continue;
+    const repo = f.repo ?? '', g = { ...x, k: 'global-guard', framework: x.k === 'nest-app-guard' ? 'nest' : 'aspnet', ...(x.k === 'cs-global-filter' ? { controllersOnly: true } : {}), file: f.path };
+    const into = ownChecks.get(`${repo}|${x.name}`) ? globalGuards : suggestsCheck(x.name) ? unproven : null;
+    if (into) { if (!into.has(repo)) into.set(repo, []); into.get(repo).push(g); }
+  }
+  // the package a file belongs to (its nearest package.json), so a Fastify instance's hook covers its own app's routes
+  const packageDirs = new Set(scan.files.filter((f) => /(^|\/)package\.json$/.test(f.path)).map((f) => path.posix.dirname(f.path)));
+  const packageOf = (p) => { let d = path.posix.dirname(p); while (d !== '.' && !packageDirs.has(d)) d = path.posix.dirname(d); return d; };
   const verifiedHelpers = new Map();
   for (const f of scan.files) {
     if (TEST_FILE.test(f.path)) continue;
@@ -1959,7 +2057,7 @@ export function buildHealth({ graph, scan, arch, root }) {
     const rec = { k: 'route', line: r.line, method: r.method, fn: r.method };
     const wrapper = /(?:\bexport\s+default|\bmodule\.exports\s*=)\s+((?:[A-Za-z_$][\w$.]{0,60}\s*\(\s*){1,5})/.exec(body)?.[1].match(/[A-Za-z_$][\w$]*(?=\s*\()/g)?.find(isJsGuardName);
     if (wrapper) Object.assign(rec, { guard: wrapper, via: 'wrapper' });
-    else if (INLINE_CHECK.test(body) || NEXT_GUARD.test(body)) rec.via = 'inline';
+    else if (INLINE_CHECK.test(body) || NEXT_GUARD.test(body) || comparesEnvSecret(body, body)) rec.via = 'inline';
     if (SIGNATURE_CHECK.test(body)) rec.signed = true;
     if (PUBLIC_RESPONSE.test(body)) rec.publicResponse = true;
     if (r.method === 'GET') rec.nextGet = true; // a read that gives out nothing private is judged as in Next.js
@@ -2018,7 +2116,7 @@ export function buildHealth({ graph, scan, arch, root }) {
     const gf = fileByPath.get(r.f);
     if (!gf || kinds(gf.n).some((k) => NOT_USED_KINDS.has(k)) || TEST_FILE.test(r.f)) return;
     const repo = gf.r ?? '';
-    if (!perRepo.has(repo)) perRepo.set(repo, { guarded: 0, total: 0, open: [], misplaced: [], guardCounts: new Map(), fileGuards: new Map(), guardedIn: new Map() });
+    if (!perRepo.has(repo)) perRepo.set(repo, { guarded: 0, total: 0, open: [], misplaced: [], unsure: new Map(), guardCounts: new Map(), fileGuards: new Map(), guardedIn: new Map() });
     const pr = perRepo.get(repo);
     pr.total++; // checked, so "What was checked" counts it
     if (fnd.public) return; // [AllowAnonymous] / .AllowAnonymous(): public on purpose
@@ -2026,12 +2124,15 @@ export function buildHealth({ graph, scan, arch, root }) {
     // a Nest APP_GUARD or useGlobalGuards() guards Nest's controllers, not an Express or Next.js server beside it;
     // an ASP.NET Core fallback policy guards its own project (the .csproj folder), and nothing else guards C# endpoints
     const csRoute = /\.cs$/.test(r.f);
-    const global = (globalGuards.get(repo) || []).find((g) => ((g.framework === 'flask' || g.framework === 'fastapi') && /\.py$/.test(r.f))
+    const covers = (g) => ((g.framework === 'flask' || g.framework === 'fastapi') && /\.py$/.test(r.f))
+      || (g.framework === 'fastify' && fnd.js && packageOf(g.file) === packageOf(r.f))
       || (g.framework === 'express' && !csRoute) || (g.framework === 'next' && !csRoute && fnd.fn === r.m)
-      || (g.framework === 'aspnet' && csRoute && cs.projectOf(g.file) === cs.projectOf(r.f))
-      || (g.framework === 'nest' && fnd.nest && !fnd.nestPublic));
+      || (g.framework === 'aspnet' && csRoute && !(g.controllersOnly && fnd.minimal) && cs.projectOf(g.file) === cs.projectOf(r.f))
+      || (g.framework === 'nest' && fnd.nest && !fnd.nestPublic);
+    const global = (globalGuards.get(repo) || []).find(covers);
     // an unrecognised decorator that turns out to be an auth wrapper defined elsewhere in the project
-    const viaWrapper = !fnd.via && fnd.decos?.find((d) => guardDefs.get(d)?.some((g) => (g.file.split('/')[0] === r.f.split('/')[0])));
+    // (a C# attribute is often defined in another project of the solution, so there the same repo is enough)
+    const viaWrapper = !fnd.via && fnd.decos?.find((d) => guardDefs.get(d)?.some((g) => (csRoute ? (scanByPath.get(g.file)?.repo ?? '') === repo : g.file.split('/')[0] === r.f.split('/')[0])));
     const mounted = !fnd.via && mountGuard.get(`${r.f}|${r.l}|${r.m}`);
     // a parameter typed with a dependency alias that checks the caller: `user: AdminUser`
     const viaAlias = !fnd.via && fnd.types?.find((t) => depGuards.get(repo)?.aliases.has(t));
@@ -2065,6 +2166,10 @@ export function buildHealth({ graph, scan, arch, root }) {
     if ((r.p === '/' || LEGAL_PAGE.test(r.p)) && r.m === 'GET') return;
     if (!webhook && publicByDesign(r, fnd, repo)) return;
     const entry = { i, r, fnd, write: !['GET', 'ANY'].includes(r.m), webhook };
+    // behind a custom check that Floorplan can see but not judge: an app-wide one, or an attribute on the action
+    const unsure = !webhook && !fnd.misplaced && ((unproven.get(repo) || []).find(covers)?.name
+      || (csRoute && fnd.decos?.find((d) => ownChecks.get(`${repo}|${d}Attribute`) === false && suggestsCheck(d))));
+    if (unsure) { if (!pr.unsure.has(unsure)) pr.unsure.set(unsure, []); pr.unsure.get(unsure).push(entry); return; }
     if (fnd.misplaced) pr.misplaced.push(entry); else pr.open.push(entry);
   });
   for (const [repo, pr] of perRepo) {
@@ -2093,6 +2198,17 @@ export function buildHealth({ graph, scan, arch, root }) {
         notes: Object.fromEntries(list.slice(0, 24).map((e) => ['r:' + e.i, `@${e.fnd.misplaced} sits above the route line, so it is skipped`])),
         locations: list.map((e) => ({ file: e.r.f, line: e.r.l })),
         fix: [`Security fix: these endpoints have their auth decorator above the route decorator, so the framework registers the unprotected function:`, ...list.map(routeLine), ``, `Move each auth decorator directly below the @…route(...) line (route decorator first, then the auth decorator, then def). Change nothing else, then run the tests that cover these endpoints.`].join('\n'),
+      });
+    }
+    for (const [name, list] of pr.unsure) {
+      issues.push({
+        id: `custom-guard:${repo}:${name}`, kind: 'unprotected-endpoint', severity: 'low',
+        title: `${plural(list.length, 'endpoint')} ${list.length === 1 ? 'relies' : 'rely'} on ${name} to check who is calling`,
+        detail: `The project puts ${name} in front of ${list.length === 1 ? 'this endpoint' : 'these endpoints'}. Its name suggests a sign-in check, but Floorplan couldn’t confirm from its code that it turns strangers away. If it does, there’s nothing to fix.`,
+        items: list.slice(0, 24).map((e) => 'r:' + e.i),
+        notes: Object.fromEntries(list.slice(0, 24).map((e) => ['r:' + e.i, `Guarded by ${name}, not confirmed`])),
+        locations: list.map((e) => ({ file: e.r.f, line: e.r.l })),
+        fix: [`Check that ${name} turns away callers who aren't signed in. It is the only check in front of these endpoints:`, ...list.slice(0, 40).map(routeLine), list.length > 40 ? `- …and ${list.length - 40} more` : null, ``, `Read its code and tell me in plain words which requests it lets through without a sign-in, and whether that's right for these endpoints. Don't change anything until I've answered.`].filter((x) => x !== null).join('\n'),
       });
     }
     if (!pr.open.length) continue;

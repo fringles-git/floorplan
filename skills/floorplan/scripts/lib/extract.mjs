@@ -1092,7 +1092,8 @@ const CS_TYPE = /(^|\])([ \t]*)((?:(?:public|internal|private|protected|static|a
 // and SignalR hubs: app.MapHub<ChatHub>("/hubs/chat")
 const CS_MAP = /\b(\w+)\s*\.\s*Map(Get|Post|Put|Patch|Delete|Methods)\s*\(\s*(?:pattern\s*:\s*)?@?"([^"\n]{0,500})"\s*,\s*([\w.]+(?=\s*[,)]))?(?:\s*,\s*([\w.]+(?=\s*[,)])))?/g;
 const CS_HUB = /\b(\w+)\s*\.\s*MapHub\s*<\s*(\w+)\s*>\s*\(\s*(?:pattern\s*:\s*)?@?"([^"\n]{0,500})"/g;
-const CS_GROUP = /\b(\w+)\s*=\s*(\w+)\s*\.\s*MapGroup\s*\(\s*(?:prefix\s*:\s*)?@?"([^"\n]{0,500})"/g;
+// (a prefix kept in a constant, MapGroup(Routes.Agent), isn't known, but who may call the group still is)
+const CS_GROUP = /\b(\w+)\s*=\s*(\w+)\s*\.\s*MapGroup\s*\(\s*(?:prefix\s*:\s*)?(?:@?"([^"\n]{0,500})"|[\w.]{1,200}\s*\))/g;
 // Conventional routing, for controllers without route attributes: app.MapControllerRoute(…, "{controller=Home}/{action=Index}/{id?}")
 const CS_CONVENTION = /\bMapControllerRoute\s*\(|\bMapDefaultControllerRoute\s*\(/g;
 const CS_DEFAULT_CONVENTION = '{controller=Home}/{action=Index}/{id?}';
@@ -1356,7 +1357,7 @@ function csStatement(code, idx, from, budget) {
 // public static RouteGroupBuilder MapOrders(this RouteGroupBuilder group) { group.MapGet(…) }
 const CS_MAPPER = /\bstatic\s+[\w<>?.]+\s+(Map\w+)\s*\(\s*this\s+[\w<>?.]+\s+(\w+)/g;
 // …and its call sites: api.MapOrders(), app.MapGroup("/api").RequireAuthorization().MapOrders()
-const CS_MAPPER_CALL = /\b(\w+)((?:\s*\.\s*MapGroup\s*\(\s*(?:prefix\s*:\s*)?@?"([^"\n]{0,500})"\s*\))?(?:\s*\.\s*(?:RequireAuthorization|AllowAnonymous|WithTags|WithName|WithOpenApi|WithGroupName|RequireCors|RequireRateLimiting|DisableAntiforgery)\s*\([^()]*\))*)\s*\.\s*(Map\w+)\s*\(\s*\)/g;
+const CS_MAPPER_CALL = /\b(\w+)((?:\s*\.\s*MapGroup\s*\(\s*(?:prefix\s*:\s*)?(?:@?"([^"\n]{0,500})"|[\w.]{1,200})\s*\))?(?:\s*\.\s*(?:RequireAuthorization|AllowAnonymous|WithTags|WithName|WithOpenApi|WithGroupName|RequireCors|RequireRateLimiting|DisableAntiforgery)\s*\([^()]*\))*)\s*\.\s*(Map\w+)\s*\(\s*\)/g;
 // ASP.NET Core's own parameterless Map… calls, which aren't project mappers
 const CS_BUILTIN_MAPS = /^Map(Controllers|DefaultControllerRoute|RazorPages|StaticAssets|OpenApi|BlazorHub|FallbackToPage|Group|Hub)$/;
 

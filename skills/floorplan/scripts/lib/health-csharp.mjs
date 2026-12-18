@@ -18,6 +18,12 @@ const CS_GLOBAL_GUARDS = [
 ];
 // Custom attributes that check the caller: class FeatureAttribute : AuthorizeAttribute
 const CS_AUTH_BASE = /^(AuthorizeAttribute|IAuthorizationFilter|IAsyncAuthorizationFilter|IAuthorizeData)$/;
+// The other MVC filters. They serve for caching, logging and validation as much as for sign-in, so one counts as a
+// check only when its own code turns callers away (CS_REJECTS); otherwise build goes by its name, and only says so.
+const CS_FILTER_BASE = /^(?:I(?:Async)?(?:Resource|Action|Authorization)Filter|ActionFilterAttribute)$/;
+const CS_REJECTS = /\b(?:Unauthorized|Forbid|Challenge)\w{0,40}\s*\(|\bStatus40[13]\w{0,40}|\b40[13]\b|\b\w{0,40}Redirect\w{0,40}\s*\([^;]{0,200}?(?:log-?in|sign-?in)/i;
+// A filter registered once for every controller: options.Filters.Add<CheckLoginFilter>(), .Add(new X(…)), .Add(typeof(X))
+const CS_GLOBAL_FILTER = /\bFilters\s*\.\s*Add(?:Service)?\s*(?:<\s*([\w.]{1,200})\s*>|\(\s*(?:new\s+|typeof\s*\(\s*)([\w.]{1,200}))/g;
 // Framework base classes: following them further says nothing about the project's own checks
 const CS_FRAMEWORK_BASE = /^(ControllerBase|Controller|Hub|PageModel|ComponentBase|object|Object|I[A-Z]\w*)$/;
 // A method declaration on one line: modifiers, then a return type and the name before its (
@@ -133,6 +139,24 @@ function globalGuards(code, at, out) {
   }
 }
 
+/** Filters added for every controller, and what each filter class in this file does: whether its code turns callers away. */
+function filterFindings({ code, flat }, types, at, out) {
+  for (const m of code.matchAll(CS_GLOBAL_FILTER)) {
+    const name = (m[1] || m[2]).split('.').pop();
+    if (name !== 'AuthorizeFilter') out.push({ k: 'cs-global-filter', name, line: at(m.index) });
+  }
+  const filters = new Map(types.filter((t) => t.bases.some((b) => CS_FILTER_BASE.test(b))).map((t) => [t.name, t]));
+  if (!filters.size) return;
+  const close = closers(flat);
+  for (const m of flat.matchAll(/\bclass\s+(\w{1,200})/g)) {
+    if (!filters.delete(m[1])) continue;
+    const open = flat.indexOf('{', m.index);
+    const rejects = open >= 0 && close[open] > 0 && CS_REJECTS.test(code.slice(open, Math.min(close[open], open + 20000)));
+    out.push({ k: 'cs-filter', name: m[1], line: at(m.index), ...(rejects ? { rejects } : {}) });
+    if (rejects && /Attribute$/.test(m[1])) out.push({ k: 'guard-def', name: m[1].replace(/Attribute$/, ''), line: at(m.index) });
+  }
+}
+
 /** Custom auth attributes, base classes that carry [Authorize], and base-class chains the build follows. */
 function typeFindings(types, out) {
   for (const t of types) {
@@ -154,6 +178,7 @@ export function csRoutes(src, f, out, signatureCheck) {
   const types = f.csTypes || [];
   globalGuards(blanked.code, at, out);
   typeFindings(types, out);
+  filterFindings(blanked, types, at, out);
   const checks = callerCheckingMethods(blanked, types, at);
   for (const c of checks) if (c.owner) out.push({ k: 'caller-check', name: `${c.owner}.${c.method}`, line: c.line });
   const checkingNames = new Set(checks.map((c) => c.method));
@@ -171,7 +196,7 @@ export function csRoutes(src, f, out, signatureCheck) {
   };
   let after = 0; // the first route on a later line than the current one
   routes.forEach((r, idx) => {
-    const rec = { k: 'route', line: r.line, method: r.method, fn: r.handler, decos: r.auth?.decos || [], ...(r.handlerRef ? { handlerRef: r.handlerRef } : {}) };
+    const rec = { k: 'route', line: r.line, method: r.method, fn: r.handler, decos: r.auth?.decos || [], ...(r.var ? { minimal: true } : {}), ...(r.handlerRef ? { handlerRef: r.handlerRef } : {}) };
     if (r.auth?.anonymous) rec.public = true;
     else if (r.auth?.guard) Object.assign(rec, { guard: r.auth.guard, via: 'attribute' });
     if (after <= idx) after = idx + 1;
