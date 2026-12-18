@@ -128,6 +128,7 @@ Guided walkthroughs of the app's main jobs, like "Checkout" or "Sign up". A flow
   - **Overview:** the big picture, without endpoints, metrics, architecture badges or the diff overlay.
   - **Learn:** plain words, with common terms explained on hover and patterns found in the code (webhooks, sign-in checks, retries and so on) explained in the details panel.
   - **Deep Dive:** developer terms (Imports, HTTP, Queues), each file's exports, and everything else.
+- **Show technical detail:** switch to developer terms (Imports, HTTP, Queues), and show each file's exports. The details panel's **Architecture** section (folded away in the other views) opens too: for a part, a small diagram of what's inside it and how those pieces use each other (**Larger view** when it doesn't fit), its entry points (what code outside imports from it, and its endpoints), its main classes with how many methods each has, counting what it gets from its base classes, and its biggest functions; for a file, an outline of its classes, methods and functions with their signatures, lines and sizes (private names behind **Show private names**), and what it imports and what imports it, by name and line; for a class, the classes it's built from with their methods. Each row opens the code in your editor. Signatures, sizes and methods are read for Python files; other languages show their top-level names.
 - **Highlight recent work:** turn the green highlights off for a clean map.
 
 ## Asking questions
