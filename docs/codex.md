@@ -12,15 +12,15 @@ Floorplan works in [Codex](https://developers.openai.com/codex) the same way it 
 **In the Codex app** (no terminal needed):
 
 1. Open **Plugins** and choose **Add a marketplace**.
-2. For **Source**, enter `haydenschmitty/floorplan`. Leave **Git ref** empty, and click **Add marketplace**.
+2. For **Source**, enter `fringles-git/floorplan`. Leave **Git ref** empty, and click **Add marketplace**.
 3. Find **Floorplan** in the list and click **+** to install it.
 4. Start a new chat.
 
 **From a terminal**, with the [Codex CLI](https://developers.openai.com/codex/cli):
 
 ```bash
-codex plugin marketplace add haydenschmitty/floorplan
-codex plugin add floorplan@floorplan
+codex plugin marketplace add fringles-git/floorplan
+codex plugin add floorplan@floorplan-fringles
 ```
 
 The app and the CLI share their plugins, so installing in one makes Floorplan available in both.
@@ -62,13 +62,13 @@ It finds `codex` on your PATH, and on Windows the CLI that comes with the Codex 
 In the app, open **Plugins**, find the Floorplan marketplace and choose **Upgrade** to get the latest version, or **Remove marketplace** to take it out. From a terminal:
 
 ```bash
-codex plugin marketplace upgrade floorplan
-codex plugin add floorplan@floorplan
+codex plugin marketplace upgrade floorplan-fringles
+codex plugin add floorplan@floorplan-fringles
 ```
 
 ```bash
-codex plugin remove floorplan@floorplan
-codex plugin marketplace remove floorplan
+codex plugin remove floorplan@floorplan-fringles
+codex plugin marketplace remove floorplan-fringles
 ```
 
 Your maps stay in each project's `floorplan/` folder until you delete them.
@@ -79,7 +79,7 @@ Point Codex at your local clone instead of GitHub:
 
 ```bash
 codex plugin marketplace add /path/to/floorplan
-codex plugin add floorplan@floorplan
+codex plugin add floorplan@floorplan-fringles
 ```
 
-Codex copies a local plugin into its cache when you add it (unlike Claude Code, which runs a local plugin straight from the folder). After you change the plugin, run `codex plugin add floorplan@floorplan` again and start a new session.
+Codex copies a local plugin into its cache when you add it (unlike Claude Code, which runs a local plugin straight from the folder). After you change the plugin, run `codex plugin add floorplan@floorplan-fringles` again and start a new session.

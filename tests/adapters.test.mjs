@@ -34,7 +34,7 @@ for (const [file, keys] of Object.entries(ADAPTERS)) {
     for (const k of ['hooks', 'mcpServers', 'mcp', 'commands', 'agents', 'lspServers', 'contextFileName', 'settings']) assert.equal(m[k], undefined, k);
     // links only to this project's own pages, never to something downloaded
     const urls = JSON.stringify(m).match(/https?:\/\/[^"\s]+/g) || [];
-    for (const u of urls) assert.match(u, /^https:\/\/github\.com\/haydenschmitty(\/floorplan(\/|$)|$)/, u);
+    for (const u of urls) assert.match(u, /^https:\/\/github\.com\/fringles-git(\/floorplan(\/|$)|$)/, u);
   });
 }
 

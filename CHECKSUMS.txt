@@ -1,15 +1,15 @@
 # Floorplan 0.12.0: SHA-256 of every file the plugin runs from.
 # Check an installed copy: clone this release, then run node tools/checksums.mjs --check <installed folder>.
-43adc6c187150c4b0a4841f0e7448381401be93ee65e2d212be4e7eeb67bb3e4  .agents/plugins/marketplace.json
+08c59689d1a526e7aeb4351146a9af6f534ddaab9d23c9015e4847d99f14c39e  .agents/plugins/marketplace.json
 fdce61be9c420fd16b8cbbff629baa37e8d1096094b3e90bc5ecc0fe1ffc3a78  .claude-plugin/icon.png
-98cd297588a52fc7715d29ad10636f3224ee7a99bfbb94230315493dabc7147c  .claude-plugin/marketplace.json
-7827ae4b45e8753414dcdd04dc67543c5500cc40a2cee56579a59748892d6337  .claude-plugin/plugin.json
+d0680bb0dd8152999d02acf82b3942171336021df48484af26dc2e4efaa92b1f  .claude-plugin/marketplace.json
+cb560e9efce2668653d36aca2e3a73f0dfd0fa520fb4d55b63cb7728c0f73465  .claude-plugin/plugin.json
 7bdb74d57875b25ca9dcd367f79f92b9089f5f4b873bffec898cc6c3f0a84a68  .codex-plugin/icon.png
-01ab293546e41543b736fafd352c1ddd5589a0c0e5cb582b141379cdfae39360  .codex-plugin/plugin.json
-f512d0634eea0d9969cce3e8ba4d5b7902f212beb1ca5a3628fc9f8a7347ee42  .copilot-plugin/plugin.json
-038c3cdfb05cb8ee747cdcdb69241dfa06ea05600902db2215c48a736d04a557  .cursor-plugin/plugin.json
+e9dcaadea4d5151318a4a82ade35429252e88c99ce9f5bef7ff0ad34384c6e48  .codex-plugin/plugin.json
+a065c85bba9a4dea0361e406cf2c5840ff3b334687c9fdf4df9aa89a27c37d52  .copilot-plugin/plugin.json
+f9b8949cc8e002f2de718898a5efb71fd4db65ed64a9eebc4a5fad662c3d5ed8  .cursor-plugin/plugin.json
 3f1c451d339d828032437132bef06b0272788bfadf613a6e67ece7fd8832f12c  .opencode/INSTALL.md
-76ea64b90354d281d1e5329752cdd4899a48164be8f82b603b1ff2a0be109906  gemini-extension.json
+4ffbefa087080cf6c44ec01cc367fca38599de1d811f6cda60697f6e82139bef  gemini-extension.json
 e1cdfc2a2f1ae41796c8eae54eed099f95d09d25f2ec521742d3ab7a8aba1337  package.json
 c7ae199d6f256839354d1c3d030c2f6edc6f9b9fec28e964ca12bf1b48530f66  skills/floorplan/SKILL.md
 4dde86cace299094c246604badb73b605a10f47e01a72cc6746680788a7e20f9  skills/floorplan/agents/openai.yaml

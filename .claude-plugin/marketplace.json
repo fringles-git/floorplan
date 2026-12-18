@@ -1,17 +1,17 @@
 {
-  "name": "floorplan",
+  "name": "floorplan-fringles",
   "owner": {
-    "name": "Hayden Smith",
-    "url": "https://github.com/haydenschmitty"
+    "name": "Brandon Lazarre (Fringles)",
+    "url": "https://github.com/fringles-git"
   },
   "metadata": {
-    "description": "Floorplan: an interactive map of your codebase for Claude Code."
+    "description": "Floorplan (Fringles fork): an interactive, plain-English map of your codebase, with diff impact, architecture findings, a Domain view, exports, a PR walkthrough, an Explainer and knowledge maps."
   },
   "plugins": [
     {
       "name": "floorplan",
       "source": "./",
-      "description": "An interactive map of your codebase: every part, file and web request with a plain-English name and description, plus a health check, screens, guided flows and recent-work highlights.",
+      "description": "See how your app actually fits together: an interactive, plain-English map of your codebase, with a health check, screens, guided flows and recent-work highlights — plus, in this fork, diff impact, architecture findings, a Domain view, persona views and tours, image exports, a PR walkthrough, an Explainer page and Markdown knowledge maps, in Claude Code, Codex, Cursor, Copilot, Gemini CLI and OpenCode.",
       "category": "productivity"
     }
   ]

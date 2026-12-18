@@ -1,7 +1,7 @@
 {
-  "name": "floorplan",
+  "name": "floorplan-fringles",
   "interface": {
-    "displayName": "Floorplan"
+    "displayName": "Floorplan (Fringles fork)"
   },
   "plugins": [
     {
