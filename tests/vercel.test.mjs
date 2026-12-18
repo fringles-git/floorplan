@@ -1,0 +1,107 @@
+// Vercel serverless functions: each file under a Vercel project's api/ folder is an endpoint at its own address,
+// with the methods its handler branches on; _ folders and files that export no handler aren't endpoints, a
+// vercel.json rewrite adds an address, the website's requests reach the functions, and Health judges each by its own
+// code. A Next.js project, or an api/ folder of a project that isn't on Vercel, is left alone.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { lib, makeProject, run, readGraph, routeKeys, openEndpoints, cleanup } from './helpers.mjs';
+
+const { vercelRoutes } = await lib('vercel.mjs');
+const ARCH = { arch: { project: { name: 'goals', summary: 'Test fixture.' }, nodes: [
+  { id: 'api', label: 'API', kind: 'service', summary: 'The functions.', paths: ['api/**'] },
+  { id: 'web', label: 'Website', kind: 'ui', summary: 'The site.', paths: ['src/**'] },
+] } };
+
+let root, graph, out;
+before(() => {
+  root = makeProject({
+    'package.json': JSON.stringify({ name: 'goals' }),
+    'vercel.json': JSON.stringify({ rewrites: [
+      { source: '/g/:id', destination: '/api/goals/:id' },
+      { source: '/v2/(.*)', destination: '/api/legacy.js?from=v2' },
+      { source: '/(.*)', destination: '/index.html' },
+    ] }),
+    'src/goals.js': "export const load = () => fetch('/api/goals');\nexport const save = (id, g) => fetch(`/api/goals/${id}`, { method: 'PUT', body: JSON.stringify(g) });\n",
+    'api/goals.js': "import { requireUser } from './_lib/auth.js';\nimport { db } from './_lib/db.js';\n\nexport default async function handler(req, res) {\n  if (req.method !== 'GET') return res.status(405).end();\n  const user = await requireUser(req, res);\n  res.json(await db.query('select 1', [user.id]));\n}\n",
+    'api/goals/[id].js': "import { db } from '../_lib/db.js';\nexport default async function handler(req, res) {\n  switch (req.method) {\n    case 'PUT': return res.json(await db.query('update'));\n    case 'DELETE': return res.json(await db.query('delete'));\n    default: return res.status(405).end();\n  }\n}\n",
+    'api/team/index.ts': "import { withAuth } from '../_lib/auth.js';\nimport { db } from '../_lib/db.js';\nexport default withAuth(async (req, res) => {\n  if (req.method === 'OPTIONS') return res.end();\n  res.json(await db.query('team'));\n});\n",
+    'api/web.ts': "import { db } from './_lib/db.js';\nexport async function POST(request: Request) {\n  // if (!request.headers.get('authorization')) return new Response('', { status: 401 });\n  return Response.json(await db.query('insert'));\n}\n",
+    'api/legacy.js': "module.exports = (req, res) => { res.setHeader('x-a', '1'); res.end(process.env.LEGACY_NAME); };\n",
+    'api/shared.js': 'export const limit = 10;\n',
+    'api/_lib/auth.js': "export async function requireUser(req, res) { if (!req.headers.authorization) { res.status(401).end(); } return { id: 1 }; }\nexport default function withAuth(h) { return h; }\n",
+    'api/_lib/db.js': 'export const db = { query: async () => [] };\nexport default db;\n',
+    'api/goals.test.js': 'export default function handler() {}\n',
+  }, ARCH);
+  out = run('scan.mjs', root);
+  run('build.mjs', root, '--no-claude-md');
+  graph = readGraph(root);
+});
+after(() => cleanup(root));
+
+test('each file under api/ is an endpoint at its own address, with the methods it answers', () => {
+  assert.deepEqual(routeKeys(graph), [
+    'ANY /api/legacy', 'ANY /api/team', 'ANY /v2/[...path]',
+    'DELETE /api/goals/[id]', 'DELETE /g/[id]',
+    'GET /api/goals',
+    'POST /api/web',
+    'PUT /api/goals/[id]', 'PUT /g/[id]',
+  ]);
+  assert.match(out, /VERCEL FUNCTIONS {2}5 function\(s\), 9 endpoint\(s\)/);
+});
+
+test("the website's requests reach the functions", () => {
+  const http = graph.links.filter((l) => l.k === 'http').map((l) => `${l.a.slice(2)} -> ${l.b.slice(2)}`).sort();
+  assert.deepEqual(http, ['src/goals.js -> api/goals.js', 'src/goals.js -> api/goals/[id].js']);
+});
+
+test('Health judges each function by its own code, and a live function is not an unused file', () => {
+  // goals.js calls requireUser, team is wrapped in withAuth; web.ts's check is commented out
+  const open = openEndpoints(graph);
+  for (const k of ['PUT /api/goals/[id]', 'DELETE /api/goals/[id]', 'POST /api/web']) assert.ok(open.includes(k), k);
+  for (const k of ['GET /api/goals', 'ANY /api/team']) assert.ok(!open.includes(k), k);
+  assert.ok(graph.health.checked.find((c) => c.check === 'endpoints').ok !== false);
+  const unused = graph.health.issues.filter((i) => i.kind === 'unused-file').flatMap((i) => i.items).join(' ');
+  assert.doesNotMatch(unused, /api\/(goals|web|legacy|team)/);
+});
+
+/** vercelRoutes on files given as { path: text }. */
+function routesOf(files, declared = []) {
+  const routes = [...declared];
+  vercelRoutes(Object.keys(files).map((path) => ({ path })), routes, (p) => files[p] ?? '');
+  return routes.filter((r) => r.framework === 'vercel').map((r) => `${r.method} ${r.path}`).sort();
+}
+const FN = 'export default function handler(req, res) { res.end(); }\n';
+
+test('only Vercel projects: not Next.js, not any api/ folder, not a sample in a test folder', () => {
+  assert.deepEqual(routesOf({ 'api/a.js': FN }), []);
+  assert.deepEqual(routesOf({ 'package.json': '{"dependencies":{"express":"4"}}', 'api/a.js': FN }), []);
+  assert.deepEqual(routesOf({ 'package.json': '{"devDependencies":{"@vercel/node":"5"}}', 'api/a.js': FN }), ['ANY /api/a']);
+  assert.deepEqual(routesOf({ 'vercel.json': '{}', 'package.json': '{"dependencies":{"next":"16"}}', 'api/a.js': FN }), []);
+  assert.deepEqual(routesOf({ 'tests/app/vercel.json': '{}', 'tests/app/api/a.js': FN }), []);
+  assert.deepEqual(routesOf({ 'site/vercel.json': 'not json', 'site/api/index.mjs': FN, 'other/api/b.js': FN }), ['ANY /api']);
+});
+
+test('a function running a router keeps its own routes; rewrites only add addresses that lead to a function', () => {
+  assert.deepEqual(routesOf({ 'vercel.json': '{}', 'api/index.js': FN }, [{ file: 'api/index.js', method: 'GET', path: '/api/x' }]), []);
+  const vercel = JSON.stringify({ rewrites: [
+    { source: '/(.*)', destination: '/api/a' }, { source: '/x/:path*', destination: '/api/a' }, { source: '/y', destination: 'https://example.com/api/a' },
+    { source: '/z/(\\d+)', destination: '/api/a' }, { source: '/api/a', destination: '/api/a' }, null, 4,
+  ] });
+  assert.deepEqual(routesOf({ 'vercel.json': vercel, 'api/a.js': FN }), ['ANY /api/a', 'ANY /x/[...path]']);
+});
+
+test('methods: the ones named when the others are refused, any when only one is singled out', () => {
+  const m = (body) => routesOf({ 'vercel.json': '{}', 'api/a.js': `export default (req, res) => {\n${body}\n};\n` });
+  assert.deepEqual(m("if (req.method === 'GET') return res.end(); save();"), ['ANY /api/a']);
+  assert.deepEqual(m("if (req.method === 'GET') return list(); if (req.method === 'POST') return save();"), ['GET /api/a', 'POST /api/a']);
+  assert.deepEqual(m("if (!['POST', 'PATCH'].includes(req.method)) return res.end();"), ['PATCH /api/a', 'POST /api/a']);
+  assert.deepEqual(m("const { method } = req; switch (method) { case 'POST': return save(); case 'DELETE': return drop(); }"), ['DELETE /api/a', 'POST /api/a']);
+});
+
+test('a large or hostile function file is read quickly', () => {
+  for (const unit of ['export {', '["GET"', "req.method === 'GET' ", 'export default ', 'module.exports =', 'a(']) {
+    const t = performance.now();
+    routesOf({ 'vercel.json': '{}', 'api/a.js': unit.repeat(Math.ceil((512 * 1024) / unit.length)) });
+    assert.ok(performance.now() - t < 2000, `${unit} took ${Math.round(performance.now() - t)} ms`);
+  }
+});

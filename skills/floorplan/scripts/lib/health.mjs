@@ -1942,6 +1942,19 @@ export function buildHealth({ graph, scan, arch, root }) {
     if (SIGNATURE_CHECK.test(body)) rec.signed = true;
     routeFinding.set(`${r.file}|${r.line}|${r.method}|${r.path}`, rec);
   }
+  // Vercel functions: a check wrapped around the handler (`export default withAuth(handler)`), or one in its code
+  for (const r of scan.routes || []) {
+    if (r.framework !== 'vercel') continue;
+    const body = stripCStyle(readSource(r.file)); // (a check that is commented out checks nothing)
+    const rec = { k: 'route', line: r.line, method: r.method, fn: r.method };
+    const wrapper = /(?:\bexport\s+default|\bmodule\.exports\s*=)\s+((?:[A-Za-z_$][\w$.]{0,60}\s*\(\s*){1,5})/.exec(body)?.[1].match(/[A-Za-z_$][\w$]*(?=\s*\()/g)?.find(isJsGuardName);
+    if (wrapper) Object.assign(rec, { guard: wrapper, via: 'wrapper' });
+    else if (INLINE_CHECK.test(body) || NEXT_GUARD.test(body)) rec.via = 'inline';
+    if (SIGNATURE_CHECK.test(body)) rec.signed = true;
+    if (PUBLIC_RESPONSE.test(body)) rec.publicResponse = true;
+    if (r.method === 'GET') rec.nextGet = true; // a read that gives out nothing private is judged as in Next.js
+    routeFinding.set(`${r.file}|${r.line}|${r.method}|${r.path}`, rec);
+  }
   const published = new Map(); // repo -> addresses it lists for crawlers and AI tools
   for (const f of scan.files) {
     if (!LISTING_FILE.test(f.path) || TEST_FILE.test(f.path) || EXAMPLE_FILE.test(f.path)) continue;
