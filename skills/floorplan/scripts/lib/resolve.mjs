@@ -623,7 +623,8 @@ export function createResolver(root, files) {
     const dir = base ? P.join(base.startsWith('/') ? root : own, base) : own;
     const compile = (p) => projectGlob(P.join(/^(?:\/|\*\*\/)/.test(p) ? root : dir, p));
     const include = patterns.filter((p) => !p.startsWith('!')).map(compile).filter(Boolean);
-    const exclude = patterns.filter((p) => p.startsWith('!')).map((p) => compile(p.slice(1))).filter(Boolean);
+    const exclude = patterns.filter((p) => p.startsWith('!')).map((p) => compile(p.slice(1)));
+    if (exclude.includes(null)) return { unresolved: true }; // what it leaves out isn't known
     const hits = [];
     // (Vite never loads the importing file itself)
     for (const p of fileSet) if (p !== from && include.some((test) => test(p)) && !exclude.some((test) => test(p))) hits.push(p);

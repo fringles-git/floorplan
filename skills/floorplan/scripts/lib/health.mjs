@@ -700,9 +700,10 @@ function typedShorthandArgs(code, pathEnd) {
   const value = (names) => fields.flatMap((f) => { const m = /^\s*(["']?)([\w$]+)\1\s*:\s*([\s\S]*)$/.exec(f); return m && names.includes(m[2]) ? [m[3]] : []; });
   const given = value(['preHandler', 'onRequest', 'preValidation']).flatMap((v) => (v.startsWith('[') ? callArgs(v, 1, v.length, ']') || [v] : [v])).map((v) => v.trim());
   // (a function written in place is judged by what it does, not by the names in it: `const user = …` checks no one)
-  const inline = given.filter((v) => /^(?:async\b|function\b|\(|[\w$]+\s*=>)/.test(v));
+  const methods = (names) => fields.filter((f) => names.includes(/^\s*(?:async\s+)?([\w$]+)\s*\(/.exec(f)?.[1]));
+  const inline = [...given.filter((v) => /^(?:async\b|function\b|\(|[\w$]+\s*=>)/.test(v)), ...methods(['preHandler', 'onRequest', 'preValidation'])];
   const nextComma = /^\s*,\s*/.exec(tail.slice(fields.end + 1));
-  const own = nextComma ? last(fields.end + 1 + nextComma[0].length) : value(['handler']).join('\n') || fields.filter((f) => /^\s*(?:async\s+)?handler\s*\(/.test(f)).join('\n');
+  const own = nextComma ? last(fields.end + 1 + nextComma[0].length) : [...value(['handler']), ...methods(['handler'])].join('\n');
   return { hooks: given.filter((v) => !inline.includes(v)), handler: [...inline, own].join('\n') };
 }
 
