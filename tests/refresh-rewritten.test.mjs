@@ -74,8 +74,12 @@ test('a map made before sketches refreshes as it did', () => {
 
 test('a sketch is small, ignores layout, order and imports, and holds no text of the file', () => {
   const s = sketch(long(0));
-  assert.ok(s.length <= 96);
-  assert.equal(sketch(long(0).replace(/^ {2}/gm, '\t\t').split('\n').reverse().join('\n')), s);
+  assert.ok(s.length <= 128);
+  // a formatter's work: quotes, semicolons, indents, wrapped calls and trailing commas
+  assert.equal(sketch(long(0).replace(/^ {2}/gm, '\t\t').replace(/;/g, '').replace(/'/g, '"').replace(/\((".*?")\)/g, '(\n$1,\n)')), s);
+  // a function moved elsewhere in the file
+  const two = [long(0), long(0).replace(/runAll/, 'runMore').replace(/step/g, 'part')];
+  assert.equal(rewritten(sketch(two.join('')), sketch(two.reverse().join(''))), false);
   assert.equal(sketch("import { a } from './a';\n\n" + long(0)), s);
   assert.equal(likeness(s, s), 1);
   // what a function returns is what it does: only a bare return is left out

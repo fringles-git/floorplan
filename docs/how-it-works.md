@@ -96,7 +96,7 @@ After every make or update, the AI records what was just worked on in `recent-wo
 
 - **exact content**, which spots edits, renames and moves;
 - **signature**: its exports, endpoints and doc comments. Edits inside function bodies don't count;
-- **sketch**: short hashes of a few of its lines, enough to tell a rewrite from a small edit.
+- **sketch**: short hashes of a few runs of its words, enough to tell a rewrite from a small edit.
 
 It then:
 - carries descriptions over to moved and renamed files and endpoints;
