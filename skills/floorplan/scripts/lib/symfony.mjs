@@ -90,8 +90,8 @@ export function symfonyRoutes(files, read) {
     return appMemo.get(dir);
   };
 
-  // the controller classes a file declares, with the actions each one inherits: routes on the methods of the classes
-  // it extends (in its own app), except those it declares again itself
+  // the controller classes a file declares, with the actions each one inherits: routes on the methods of its traits
+  // and of the classes it extends (in its own app), except those it declares again itself
   const kin = new Map(); // `${app root}|${class}` -> { file, entry }
   const kinKey = (p, cls) => `${appOf(p)?.root ?? ''}|${cls.toLowerCase()}`;
   for (const f of files) if (f.lang === 'php') for (const x of f.symfony?.family || []) { const k = kinKey(f.path, x.cls); if (!kin.has(k)) kin.set(k, { file: f.path, x }); }
@@ -101,13 +101,17 @@ export function symfonyRoutes(files, read) {
     if (classMemo.has(f.path)) return classMemo.get(f.path);
     const own = new Map((f.symfony.classes || []).map((c) => [c.cls, c]));
     for (const x of f.symfony.family || []) {
-      if (x.abstract || !x.parent) continue;
+      if (x.abstract || (!x.parent && !x.uses)) continue;
       const declared = new Set(x.methods), inherited = [], seen = new Set([x.cls.toLowerCase()]);
-      for (let up = kin.get(kinKey(f.path, x.parent)), n = 0; up && n < 20 && !seen.has(up.x.cls.toLowerCase()); n++) {
-        seen.add(up.x.cls.toLowerCase());
+      const above = (c) => [...(c.uses || []), c.parent].filter(Boolean).map((name) => kin.get(kinKey(f.path, name))).filter(Boolean);
+      // (nearest first, as PHP resolves them: a class's traits, then its parent, whose own traits come next)
+      for (const todo = above(x); todo.length && seen.size < 50;) {
+        const up = todo.shift(), key = up.x.cls.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
         for (const a of up.x.actions || []) if (!declared.has(a.fn.toLowerCase())) inherited.push({ ...a, file: up.file });
         for (const m of up.x.methods) declared.add(m);
-        up = up.x.parent && kin.get(kinKey(f.path, up.x.parent));
+        todo.unshift(...above(up.x));
       }
       if (!inherited.length) continue;
       const routes = sfClassRoutes({}, x.cls, x.onClass || [], [...(x.actions || []), ...inherited], [], null);

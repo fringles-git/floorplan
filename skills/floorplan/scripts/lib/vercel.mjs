@@ -114,7 +114,8 @@ export function methodCode(code, method) {
 /** A function's code, with comments blanked: its file's, and the file's it passes on (export { default } from '../src/orders.js'). */
 export function functionCode(file, has, read) {
   const code = stripCStyle(read(file));
-  const spec = /^[ \t]*export\s*\{[^}]{0,500}\bdefault\b[^}]{0,500}\}\s*from\s*(['"])(\.[^'"\n]{1,300})\1/m.exec(code)?.[2];
+  // (`default as database` passes on something else than a handler)
+  const spec = [...code.matchAll(/^[ \t]*export\s*\{([^}]{0,1000})\}\s*from\s*(['"])(\.[^'"\n]{1,300})\2/gm)].find((m) => m[1].split(',').some((x) => /^(?:[\w$]+\s+as\s+)?default$/.test(x.trim())))?.[3];
   if (!spec) return code;
   const to = P.join(P.dirname(file), spec), bare = to.replace(/\.[cm]?jsx?$/, '');
   const target = [to, ...['.ts', '.tsx', '.mts', '.js', '.mjs', '.jsx', '/index.ts', '/index.js'].map((x) => bare + x)].find((p) => p !== file && has(p));
@@ -129,6 +130,29 @@ function rewritePath(source) {
 }
 /** An address with each parameter's name left out, to compare a rewrite's destination with a function's own. */
 const shape = (p) => p.replace(/\[[^\]/]*\]/g, '[]').replace(/\.(?:js|ts|mjs)$/, '').replace(/\/index$/, '').replace(/(.)\/$/, '$1');
+
+/**
+ * The function address a rewrite's destination reaches, among `shapes`: itself, or the closest one with a parameter
+ * there (/api/users/123 is api/users/[id].js), a fixed part before a [parameter], and that before a [...rest].
+ */
+function functionAt(destination, shapes) {
+  const own = shape(destination);
+  if (shapes.has(own)) return own;
+  const want = own.split('/');
+  let best = null, bestRank = '';
+  for (const [key, [{ path: address }]] of shapes) {
+    const parts = address.split('/');
+    let rank = '', i = 0;
+    for (; i < parts.length && rank !== null; i++) {
+      if (/^\[\.\.\./.test(parts[i])) { rank = want.length > i ? rank + '1' : null; i = want.length; break; }
+      else if (i >= want.length) rank = null;
+      else if (/^\[[^\]]*\]$/.test(parts[i])) rank += '2';
+      else rank = parts[i] === want[i] ? rank + '3' : null;
+    }
+    if (rank !== null && i >= want.length && rank > bestRank) [best, bestRank] = [key, rank];
+  }
+  return best;
+}
 
 /**
  * Puts each Vercel function's endpoints on the map.
@@ -190,7 +214,7 @@ export function vercelRoutes(files, routes, read) {
       const destination = typeof w?.destination === 'string' ? rewritePath(w.destination.split(/[?#]/)[0]) : null;
       // (an address that is all wildcard would claim every request the app makes)
       if (!source || !destination || (source !== '/' && !/[^/]/.test(source.replace(/\[[^\]]*\]/g, '')))) continue;
-      for (const r of own.get(shape(destination)) || []) {
+      for (const r of own.get(functionAt(destination, own)) || []) {
         if (!routes.some((x) => x.path === source && x.method === r.method && x.file === r.file)) routes.push({ ...r, path: source });
       }
     }
