@@ -780,6 +780,7 @@ const page = (g) => template
   .replace('/*__GRAPH_QUERY__*/', () => scriptCode(graphQuery))
   .replace('<!--__ELK_SCRIPT__-->', () => elkTag)
   .replace('/*__FONTS__*/', () => fontCss)
+  .replace('/*__BRAND_ICONS__*/', () => scriptCode(fs.readFileSync(path.join(SKILL_DIR, 'assets', 'brand-icons.js'), 'utf8')))
   .replace(/__FLOORPLAN_TITLE__/g, () => escapeHtml(`${arch.project.name} map`))
   .replace(/__FLOORPLAN_LOGO__/g, () => dataUri('logo.png'))
   .replace(/__FLOORPLAN_FAVICON__/g, () => dataUri('favicon.png'))
