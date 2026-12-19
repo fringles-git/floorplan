@@ -1959,7 +1959,8 @@ export function buildHealth({ graph, scan, arch, root }) {
     if (r.framework !== 'vercel') continue;
     const whole = functionCode(r.file, (p) => scanByPath.has(p), readSource); // (a check that is commented out checks nothing)
     // …nor does one only another method goes through, or one that's imported and not called
-    const body = methodCode(whole, r.method).replace(/^[ \t]*import\b[^;'"]{0,2000}['"][^'"\n]{0,500}['"]/gm, '');
+    const body = methodCode(whole, r.method).replace(/^[ \t]*import\b[^;'"]{0,2000}['"][^'"\n]{0,500}['"]/gm, '')
+      .replace(/^[ \t]*(?:const|let|var)\s+(?:\{[^}]{0,2000}\}|[\w$]{1,60})\s*=\s*require\(\s*['"][^'"\n]{0,500}['"]\s*\)(?:\.\w{1,60})?/gm, '');
     const rec = { k: 'route', line: r.line, method: r.method, fn: r.method, vercel: true }; // (runs on its own, not behind an Express app in the same repo)
     const wrapper = /(?:\bexport\s+default|\bmodule\.exports\s*=)\s+((?:[A-Za-z_$][\w$.]{0,60}\s*\(\s*){1,5})/.exec(body)?.[1].match(/[A-Za-z_$][\w$]*(?=\s*\()/g)?.find(isJsGuardName);
     if (wrapper) Object.assign(rec, { guard: wrapper, via: 'wrapper' });

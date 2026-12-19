@@ -161,3 +161,15 @@ test('only a default export is a handler, a rewrite can name one record, and an 
   assert.ok(open.includes('PATCH /api/update'));
   assert.ok(!open.includes('POST /app'));
 });
+
+test('a method compared without turning the others away leaves every method open, and an unused require checks no one', () => {
+  const save = "const { db } = require('./_lib/db.js');\nconst { requireUser } = require('./_lib/auth.js');\nmodule.exports = async (req, res) => {\n  if (req.method !== 'POST') {\n    res.setHeader('Allow', 'POST');\n    return res.status(405).end();\n  }\n";
+  const { keys, open } = project({
+    'api/extra.js': `${DB}export default async function handler(req, res) {\n  if (req.method !== 'GET') await requireUser(req, res);\n  res.json(await db.query('x'));\n}\n`,
+    'api/keyed.js': `${DB}export default async function handler(req, res) {\n  if (req.method !== 'GET' && !req.query.id) return res.status(400).end();\n  res.json(await db.query('x'));\n}\n`,
+    'api/unused.js': `${save}  res.json(await db.query('insert'));\n};\n`,
+    'api/used.js': `${save}  await requireUser(req, res);\n  res.json(await db.query('insert'));\n};\n`,
+  });
+  assert.deepEqual(keys.sort(), ['ANY /api/extra', 'ANY /api/keyed', 'POST /api/safe', 'POST /api/unused', 'POST /api/used']);
+  assert.ok(open.includes('POST /api/unused') && !open.includes('POST /api/used'));
+});
