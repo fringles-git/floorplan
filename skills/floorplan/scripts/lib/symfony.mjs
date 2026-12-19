@@ -195,13 +195,15 @@ export function symfonyRoutes(files, read) {
       if (e.resource.startsWith('@') && !e.resource.startsWith('@base')) return; // a bundle's routes
       const target = abs(e.resource, from);
       const match = filesAt(target);
+      // a folder with no type is read for its classes' attributes, as Symfony's attribute loader takes it
+      const classesIn = attribute || (!e.type && !hasGlob(target) && !byPath.has(target));
       const excluded = e.exclude.map((x) => filesAt(abs(x, from)));
       if (!match || excluded.includes(null)) { unread.push({ file: from, line: e.line }); unreadHere = true; return; }
       // a folder's files in path order (Symfony sorts them), never the ones starting with a dot
       const hits = paths.filter((p) => match(p) && !excluded.some((x) => x(p)) && !p.split('/').some((s) => s.startsWith('.')));
       for (const p of hits) {
         const f = byPath.get(p);
-        if (attribute) { if (/\.php$/i.test(p)) for (const c of classesOf(f)) loadClass(f, c, next); continue; }
+        if (classesIn) { if (/\.php$/i.test(p)) for (const c of classesOf(f)) loadClass(f, c, next); continue; }
         // route config files: by a glob, or one file (a folder is only read with type: directory)
         if (!hasGlob(target) && p !== target && e.type !== 'directory') continue;
         if (chain.has(p) || ++loads > MAX_LOADS) continue;

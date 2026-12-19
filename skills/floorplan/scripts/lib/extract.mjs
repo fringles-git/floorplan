@@ -2039,9 +2039,9 @@ const PHP_DOC_ROOT = /^((?:.*\/)?(?:public|public_html|www|htdocs))\//;
  * Plain PHP sites, with no framework routing: a script under the document root (public/, public_html/, www/,
  * htdocs/) answers requests at its own address, public/orders/save.php at /orders/save.php and an index.php at
  * its folder's. Scripts other scripts include are parts of pages, not pages, and so are files and folders
- * starting with _ or a dot. A document root whose index.php loads Composer's autoloader (itself, or through a file
- * it requires) is a framework's front controller (Laravel, Symfony, Slim), whose routes are read elsewhere, so
- * it's left alone.
+ * starting with _ or a dot. A document root whose index.php loads Composer's autoloader is a framework's front
+ * controller (Laravel, Symfony, Slim), whose routes are read elsewhere, so it's left alone. When another file loads it
+ * for index.php, one of them must use a framework too: a plain site's init.php loads it for PHPMailer or phpdotenv.
  * Adds the endpoints to each file's routes; call it after imports are resolved (imp.files).
  * After @maccydee's document-root rule in #13.
  */
@@ -2053,8 +2053,12 @@ export function phpPages(files) {
   const frontController = new Map();
   // Composer's autoloader (or Symfony Runtime's, autoload_runtime.php), loaded by the file or by one it loads
   // (Symfony 4's config/bootstrap.php), a couple of files deep
-  const loadsAutoloader = (f, depth = 0) => !!f?.imports?.some((imp) => /(^|\/)vendor\/autoload(?:_runtime)?\.php$/.test(imp.spec || '')
-    || (depth < 2 && imp.kind === 'include' && (imp.files || []).some((p) => loadsAutoloader(byPath.get(p), depth + 1))));
+  const FRAMEWORK = /^\\?(?:(?:[\w\\]+\\)?Kernel$|Symfony\\(?:Component\\(?:HttpKernel|HttpFoundation|ErrorHandler|Debug|Routing|Runtime)|Bundle)\\|(?:Illuminate|Laravel|Slim|Cake|CodeIgniter|Laminas|Mezzio|yii)\\)/;
+  const loadsAutoloader = (f, depth = 0, framework = false) => {
+    framework ||= !!f?.imports?.some((imp) => FRAMEWORK.test(imp.spec || ''));
+    return !!f?.imports?.some((imp) => (/(^|\/)vendor\/autoload(?:_runtime)?\.php$/.test(imp.spec || '') && (depth === 0 || framework))
+      || (depth < 2 && imp.kind === 'include' && (imp.files || []).some((p) => loadsAutoloader(byPath.get(p), depth + 1, framework))));
+  };
   let added = 0;
   for (const f of php) {
     const m = PHP_DOC_ROOT.exec(f.path);
@@ -2332,8 +2336,8 @@ function sfController(t, cls) {
 
 /**
  * Symfony route config written in PHP, in code[from, to) (a config/routes.php closure, or Kernel::configureRoutes):
- * `$routes->import(…)->prefix(…)->namePrefix(…)` and `$routes->add('name', '/path')->controller(…)->methods(…)`, as
- * entries the route loader (lib/symfony.mjs) follows. Calls inside an `if` on the environment count only when it
+ * `$routes->import(…)->prefix(…)->namePrefix(…)` and `$routes->add('name', '/path')->controller(…)->methods(…)`, alone
+ * or on a `$routes->collection('blog_')->prefix('/blog')` (and the variable it's kept in), as entries the route loader (lib/symfony.mjs) follows. Calls inside an `if` on the environment count only when it
  * picks production. An import whose path can't be read is kept with resource: null.
  */
 function sfConfigEntries({ code, bare, close, spend, at, cls, consts }, from, to, v, builder) {
@@ -2380,9 +2384,14 @@ function sfConfigEntries({ code, bare, close, spend, at, cls, consts }, from, to
   };
   // a call's arguments are short: one running further than PHP_PATH_MAX isn't read (it would cost its length)
   const argsOf = (p) => (close(p) - p <= PHP_PATH_MAX && spend(close(p) - p) ? phpParts(code, bare, close, p + 1, close(p) - 1) : null);
-  for (const m of region.matchAll(new RegExp(String.raw`\$${v}\s*->\s*(import|add)\s*\(`, 'g'))) {
+  // what each variable adds routes to: the configurator itself, or a collection with its names' prefix and its paths'
+  const ROOT = { names: '', prefixes: [{ path: '' }], methods: [], controller: null };
+  const scopes = new Map([[v, ROOT]]);
+  const under = (a, b) => sfJoinLocale(a, b, (x, y) => (x ? x.replace(/\/+$/, '') + (y && !y.startsWith('/') ? '/' : '') + y : y));
+  for (const m of region.matchAll(/\$(\w+)\s*->\s*(import|add|collection)\s*\(/g)) {
     const pos = from + m.index;
-    if (inSkipped(pos)) continue;
+    const scope = scopes.get(m[1]);
+    if (!scope || (m[2] !== 'add' && m[1] !== v && m[2] !== 'collection') || (builder && m[2] === 'collection') || inSkipped(pos)) continue;
     const paren = pos + m[0].length - 1;
     const args = argsOf(paren);
     if (!args) continue;
@@ -2397,7 +2406,7 @@ function sfConfigEntries({ code, bare, close, spend, at, cls, consts }, from, to
       j = close(p);
     }
     const line = at(pos);
-    if (m[1] === 'import') {
+    if (m[2] === 'import') {
       const a = named(args, builder ? ['resource', 'prefix', 'type'] : ['resource', 'type', 'ignoreErrors', 'exclude']);
       const resource = sfPathExpr(a.resource, vars, consts, cls);
       const e = { kind: 'import', resource, type: phpStr(a.type) ?? null, prefix: builder && a.prefix ? sfPaths(a.prefix) : [], namePrefix: '', exclude: phpStrings(a.exclude), line };
@@ -2410,16 +2419,37 @@ function sfConfigEntries({ code, bare, close, spend, at, cls, consts }, from, to
       }
       out.push(e);
     } else {
-      const route = (given) => { const a = named(given, ['name', 'path']); return { kind: 'route', name: phpStr(a.name), paths: sfPaths(a.path), methods: [], controller: null, line }; };
-      let e = route(args);
+      let on = scope, e = null;
+      const route = (given) => { const a = named(given, ['name', 'path']), name = phpStr(a.name); return { kind: 'route', name: name && on.names + name, paths: sfPaths(a.path), methods: [], controller: null, line }; };
+      const collection = (given) => { on = { ...on, names: on.names + (phpStr(named(given, ['name']).name) || '') }; };
+      // (a collection's own methods and controller are what its routes have until they set theirs)
+      const added = [];
+      const done = () => { if (e?.name && e.paths.length) added.push([e, on]); e = null; };
+      const parents = [scope];
+      if (m[2] === 'add') e = route(args); else collection(args);
       for (const [name, cargs] of chain) {
         // ->add('first', …)->controller(…)->add('second', …): the next route starts there
-        if (name === 'add') { if (e.name && e.paths.length) out.push(e); e = route(cargs); }
+        if (name === 'add') { done(); e = route(cargs); }
+        else if (name === 'collection') { done(); parents.push(on); collection(cargs); }
+        else if (!e) {
+          const own = sfPaths(cargs[0]);
+          if (name === 'prefix') on.prefixes = parents.at(-1).prefixes.flatMap((a) => own.map((b) => under(a, b.path && !b.path.startsWith('/') ? { ...b, path: '/' + b.path } : b))).filter(Boolean);
+          else if (name === 'methods') on.methods = sfVerbs(phpStrings(cargs[0]));
+          else if (name === 'controller') on.controller = sfController(cargs[0], cls);
+          else if (name === 'defaults') { const c = phpPairs(cargs[0] || '').find(([k]) => k === '_controller'); if (c) on.controller = sfController(c[1], cls); }
+        }
         else if (name === 'controller') e.controller = sfController(cargs[0], cls);
         else if (name === 'defaults') { const c = phpPairs(cargs[0] || '').find(([k]) => k === '_controller'); if (c) e.controller = sfController(c[1], cls); }
         else if (name === 'methods') e.methods = sfVerbs(phpStrings(cargs[0]));
       }
-      if (e.name && e.paths.length) out.push(e);
+      done();
+      for (const [r, c] of added) {
+        const paths = c.prefixes.flatMap((a) => r.paths.map((b) => under(a, b))).filter(Boolean);
+        out.push({ ...r, paths, methods: r.methods.length ? r.methods : c.methods, controller: r.controller || c.controller });
+      }
+      // $blog = $routes->collection('blog_')->prefix('/blog');
+      const kept = /\$(\w+)\s*=\s*$/.exec(bare.slice(Math.max(from, pos - 100), pos))?.[1];
+      if (kept && kept !== v) scopes.set(kept, on);
     }
   }
   return out;
