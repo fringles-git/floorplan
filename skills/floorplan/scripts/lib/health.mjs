@@ -140,8 +140,11 @@ const REGEX_VALUE = /\(\?(?:[:=!]|<[=!A-Za-z]|P<|i\))|\[\^?[^\][]{1,60}\](?:[*+?
 // Rules a form checks a field by, not its value: 'required|string|min:8|confirmed' (Laravel, VeeValidate)
 const RULES_VALUE = /^(?=.*\b(?:required|nullable|sometimes|confirmed|min:\d+|max:\d+)(?:\||$))[a-z_]{2,30}(?::[\w,.-]{1,60})?(?:\|[a-z_]{2,30}(?::[\w,.-]{1,60})?)+$/i;
 // The field's own name, kept under that name (#215): a translation key, a selector or a form field
-// (newPassword: 'profile.new-password', password: '#newPassword'). Words only: a digit makes it a value again.
-const FIELD_VALUE = /^[#.]?(?=[A-Za-z_.-]*(?:password|passwd))[A-Za-z]{1,40}(?:[_.-][A-Za-z]{1,40}){0,8}$/i;
+// (newPassword: 'profile.new-password', password: '#newPassword'). Words only, and the last of them must be that
+// field: DB_PASSWORD = "CompanyPassword" is a password someone chose.
+const FIELD_VALUE = /^[#.]?[A-Za-z]{1,40}(?:[_.-][A-Za-z]{1,40}){0,8}$/;
+const letters = (s) => s.replace(/[^A-Za-z]/g, '').toLowerCase();
+const namesItself = (v, name) => FIELD_VALUE.test(v) && letters(v.split(/[#.]/).pop()) === letters(name);
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 /**
  * A ULID: a sortable record id (26 characters) whose first ten encode when it was made. A random key of the
@@ -158,7 +161,7 @@ function valueLooksReal(v, name) {
   if (/\s/.test(v) || PLACEHOLDER.test(v)) return false;
   if (protectedValue(v, name)) return false;
   if (VARIABLE_VALUE.test(v) || FILE_PATH_VALUE.test(v) || AUTOFILL_VALUE.test(v)) return false;
-  if (REGEX_VALUE.test(v) || RULES_VALUE.test(v) || (PASSWORD_NAME.test(name) && FIELD_VALUE.test(v))) return false;
+  if (REGEX_VALUE.test(v) || RULES_VALUE.test(v) || (PASSWORD_NAME.test(name) && namesItself(v, name))) return false;
   // a record id under a plain "…token" name (routeToken: '01J…'); access, auth, secret… tokens still count
   if (/token$/i.test(name) && !NOT_SITE_TOKEN.test(name) && isUlid(v)) return false;
   if (/^(none|null|nil|undefined|true|false|string|number|text|required|optional|bearer|basic|secret|token|password|test|dev|development|local|admin)$/i.test(v)) return false;
@@ -230,12 +233,12 @@ const plainKeyIn = (head) => [...head.matchAll(/-----BEGIN ([A-Z ]*)PRIVATE KEY(
 /**
  * A name = "value" match that isn't one: the two answers of a choice (mode === 'signup' ? 'new-password' :
  * 'current-password'), where the first answer only looks like a name, a Vue binding whose value is code
- * (:password="form.pwd2"), or a psql variable the script fills in from outside (PASSWORD :'app_password').
+ * (:password="form.pwd2"; only in `markup`, as @password = "…" is a Ruby variable given a value), or a psql variable the script fills in from outside (PASSWORD :'app_password').
  */
-function notAnAssignment(m, text, sqlish) {
+function notAnAssignment(m, text, sqlish, markup) {
   const [whole, q, name, , value] = m;
   const op = /^\s*(:=|=>|=|:)/.exec(whole.slice(q.length * 2 + name.length))?.[1];
-  if (op === '=' && m[3] === '"' && /(?:^|\s)(?:v-bind|v-model|v-on)?[:@]$/.test(text.slice(Math.max(0, m.index - 12), m.index))) return true;
+  if (op === '=' && m[3] === '"' && (markup || /<[A-Za-z][\w.-]*\s[^<>]*$/.test(text.slice(0, m.index))) && /(?:^|\s)(?:v-bind|v-model|v-on)?[:@]$/.test(text.slice(Math.max(0, m.index - 12), m.index))) return true;
   if (op !== ':') return false;
   if (q && /\?\s*$/.test(text.slice(0, m.index))) return true;
   // (psql reads :'name' as a variable with or without a space before it: PASSWORD:'app_password')
@@ -289,10 +292,11 @@ function findSecrets(src, f, out) {
   const quoted = /(["']?)([A-Za-z_][\w.-]*)\1\s*(?::=|=>|=|:)\s*(?:[rbuRBU]{1,2})?(["'`])([^"'`\n]{6,200})\3/g;
   const unquoted = /^\s*(?:export\s+)?([A-Za-z_][\w.-]*)\s*[:=]\s*([^\s#'"]{6,200})\s*(?:#.*)?$/;
   const sqlish = ['shell', 'sql'].includes(f.lang) || /\.(sh|bash|sql|psql)$/i.test(f.path);
+  const markup = ['vue', 'html', 'svelte', 'astro', 'javascript', 'typescript'].includes(f.lang) || /\.(vue|html?|svelte|astro|blade\.php|twig|phtml|cshtml)$/i.test(f.path);
   lines.forEach((text, i) => {
     // (in SQL, and in the SQL a shell script hands to psql, a line starting with -- is a comment)
     if (text.length > 400 || ENV_LOOKUP.test(text) || PUBLIC_TOKEN_LINE.test(text) || inDoc.has(i + 1) || /^\s*(#|\/\/|\*|\/\*|<!--)/.test(text) || (sqlish && /^\s*--\s/.test(text))) return;
-    const pairs = [...text.matchAll(quoted)].filter((m) => !notAnAssignment(m, text, sqlish)).map((m) => [m[2], m[4]]);
+    const pairs = [...text.matchAll(quoted)].filter((m) => !notAnAssignment(m, text, sqlish, markup)).map((m) => [m[2], m[4]]);
     if (!pairs.length && (f.category === 'config' && CONFIG_LANGS.has(f.lang))) { const u = unquoted.exec(text); if (u) pairs.push([u[1], u[2]]); }
     for (const [name, value] of pairs) {
       const n = snake(name.split('.').pop());
@@ -1036,7 +1040,9 @@ function jsRoutes(src, f, out) {
     const plugins = { ...pluginsOf(registered.map((r) => ({ ...r, in: scopes?.of(r.v, r.index) }))), ...(isIndex ? reexportsOf(jsCode) : {}), ...(scopes && Object.keys(scopes.uses).length ? { names: scopes.names, uses: scopes.uses } : {}) };
     if (plugins.registers.length || Object.keys(plugins).length > 1) out.push({ k: 'fastify-plugins', ...plugins, line: 1 });
   }
-  const heads = [...jsShorthandHeads(jsCode)];
+  // (only the file's own routes: a request the handler sends, api.get('/stock'), doesn't end it)
+  const known = new Set(routes.map((r) => routeId(r.line, r.var, r.method, r.path)));
+  const heads = [...jsShorthandHeads(jsCode)].filter((h) => known.has(routeId(lineOf(h.start), h.receiver, h.method, h.path)));
   for (const [i, head] of heads.entries()) {
     head.stop = Math.min(jsCode.length, heads[i + 1]?.start ?? Infinity, head.start + 20000);
     if (head.typed) typed.set(routeId(lineOf(head.start), head.receiver, head.method, head.path), head);

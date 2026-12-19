@@ -206,3 +206,14 @@ test("Stripe's publishable keys are public; the secret key beside them is found,
   // in a fixture only the live key matters
   assert.deepEqual(secrets(src, 'src/__fixtures__/pay.ts', 'typescript').map((s) => s.line), [4]);
 });
+
+test('a password kept in a Ruby variable, or one made of words, is still a password', () => {
+  assert.deepEqual(secrets(`class Mailer\n  def initialize\n    @password = "${FAKE_PASSWORD}"\n  end\nend`, 'app/mailer.rb', 'ruby').map((s) => s.line), [3]);
+  const words = ['Company', 'Password'].join('');
+  assert.equal(secrets(`DB_PASSWORD = "${words}"`).length, 1);
+  assert.equal(secrets(`const db = { password: 'Acme-Prod-${words}' };`, 'src/db.ts', 'typescript').length, 1);
+  assert.equal(secrets(`CONN = "Server=db.acme.io;Database=shop;User Id=app;Password=Prod${words};"`).length, 1);
+  // a binding on a line of its own in a component, and one in a tag of a server-side template
+  assert.deepEqual(secrets('<Field\n  :password="form.newPwd2"\n/>', 'src/Form.vue', 'vue'), []);
+  assert.deepEqual(secrets('puts %(<Field :password="form.newPwd2" />)', 'app/page.rb', 'ruby'), []);
+});
