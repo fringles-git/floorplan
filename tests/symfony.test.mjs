@@ -8,7 +8,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { REPO, makeProject, run, readGraph, routeKeys, openEndpoints, cleanup } from './helpers.mjs';
+import { REPO, makeProject, run, readJson, readGraph, routeKeys, openEndpoints, cleanup } from './helpers.mjs';
 
 const ARCH = { arch: {
   project: { name: 'shop', summary: 'Test fixture.' },
@@ -358,4 +358,36 @@ test("an import's controller answers every route it brings in", () => {
     run('scan.mjs', root); run('build.mjs', root, '--no-claude-md');
     assert.deepEqual(readGraph(root).routes.map((r) => `${r.m} ${r.p} ${r.f}`).sort(), ['GET /one src/Controller/A.php', 'GET /three src/Controller/A.php', 'GET /two src/Controller/A.php']);
   } finally { cleanup(root); }
+});
+
+const symfonyApp = (files) => {
+  const dir = makeProject({
+    'composer.json': JSON.stringify({ require: { 'symfony/framework-bundle': '^7' }, autoload: { 'psr-4': { 'App\\': 'src/' } } }),
+    'src/Kernel.php': "<?php\nnamespace App;\nuse Symfony\\Bundle\\FrameworkBundle\\Kernel\\MicroKernelTrait;\nuse Symfony\\Component\\HttpKernel\\Kernel as BaseKernel;\nclass Kernel extends BaseKernel\n{\n    use MicroKernelTrait;\n}\n",
+    'src/Controller/BlogController.php': "<?php\nnamespace App\\Controller;\nuse Symfony\\Component\\Routing\\Attribute\\Route;\nclass BlogController\n{\n    #[Route('/posts', name: 'posts', methods: ['GET'])]\n    public function list() {}\n    public function show() {}\n}\n",
+    ...files,
+  });
+  try {
+    run('scan.mjs', dir);
+    return readJson(path.join(dir, 'floorplan', '.cache', 'scan.json')).routes.map((r) => `${r.method} ${r.path}`).sort();
+  } finally { cleanup(dir); }
+};
+
+test('a folder imported without a type is read for its attributes, in YAML and in PHP', () => {
+  assert.deepEqual(symfonyApp({ 'config/routes.yaml': 'controllers:\n    resource: ../src/Controller/\n    prefix: /v1\n' }), ['GET /v1/posts']);
+  assert.deepEqual(symfonyApp({ 'config/routes.php': "<?php\nuse Symfony\\Component\\Routing\\Loader\\Configurator\\RoutingConfigurator;\nreturn function (RoutingConfigurator $routes): void {\n    $routes->import('../src/Controller/');\n};\n" }), ['GET /posts']);
+});
+
+test('routes added to a collection get its prefix, in a chain or through the variable it is kept in', () => {
+  assert.deepEqual(symfonyApp({ 'config/routes.php': [
+    '<?php', 'use App\\Controller\\BlogController;', 'use Symfony\\Component\\Routing\\Loader\\Configurator\\RoutingConfigurator;',
+    'return function (RoutingConfigurator $routes): void {',
+    "    $blog = $routes->collection('blog_')->prefix('/blog');",
+    "    $blog->add('list', '/')->controller([BlogController::class, 'list'])->methods(['GET']);",
+    "    $blog->add('show', '/{id}')->controller([BlogController::class, 'show'])->methods(['GET']);",
+    "    $admin = $blog->collection('admin_')->prefix('admin');",
+    "    $admin->add('drop', '/drop')->controller([BlogController::class, 'show'])->methods(['DELETE']);",
+    "    $routes->collection('shop_')->prefix('/shop')->methods(['POST'])->add('buy', '/buy')->controller([BlogController::class, 'show'])->add('pay', '/pay')->controller([BlogController::class, 'show']);",
+    "    $routes->add('home', '/home')->controller([BlogController::class, 'list'])->methods(['GET']);",
+    '};', ''].join('\n') }), ['DELETE /blog/admin/drop', 'GET /blog', 'GET /blog/{id}', 'GET /home', 'POST /shop/buy', 'POST /shop/pay']);
 });

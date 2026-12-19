@@ -63,3 +63,13 @@ test("Symfony's front controllers are not pages: Composer's autoloader through a
   const s = scan({ 'public/index.php': "<?php\nrequire __DIR__.'/../lib/db.php';\necho 'home';\n", 'lib/db.php': '<?php\n$db = 1;\n' });
   assert.deepEqual(keys(s).map((k) => k.split(' ').slice(0, 2).join(' ')), ['ANY /']);
 });
+
+test("a plain site whose init.php loads Composer's packages keeps its pages", () => {
+  const s = scan({
+    'composer.json': JSON.stringify({ require: { 'phpmailer/phpmailer': '^6' } }),
+    'public/index.php': "<?php\nrequire '../includes/init.php';\necho 'home';\n",
+    'public/orders/save.php': "<?php\nrequire '../../includes/init.php';\necho 'saved';\n",
+    'includes/init.php': "<?php\nuse PHPMailer\\PHPMailer\\PHPMailer;\nrequire __DIR__.'/../vendor/autoload.php';\n$mail = new PHPMailer();\n",
+  });
+  assert.deepEqual(keys(s).map((k) => k.split(' ').slice(0, 2).join(' ')), ['ANY /', 'ANY /orders/save.php']);
+});
