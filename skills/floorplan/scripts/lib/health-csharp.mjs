@@ -22,7 +22,10 @@ const CS_AUTH_BASE = /^(AuthorizeAttribute|IAuthorizationFilter|IAsyncAuthorizat
 // check only when its own code turns callers away (CS_REJECTS); otherwise build goes by its name, and only says so.
 const CS_FILTER_BASE = /^(?:I(?:Async)?(?:Resource|Action|Authorization)Filter|ActionFilterAttribute)$/;
 // (it sets the result or the status, throws, or sends to a sign-in page; one that only reads a 403 to log it doesn't)
-const CS_REJECTS = /\.Result\s*=(?!=)[^;]{0,300}?(?:Unauthorized|Forbid|Challenge|40[13]\b|log-?in|sign-?in)|\bStatusCode\s*=(?!=)[^;=]{0,60}?40[13]\b|\bthrow\s+new\s+(?:Unauthorized|Forbidden|Authentication)|\b(?:Challenge|Forbid)Async\s*\(|\bRedirect\w{0,40}\s*\([^;]{0,200}?(?:log-?in|sign-?in)/i;
+const CS_REJECTS = /\.Result\s*=(?!=)[^;]{0,300}?(?:Unauthorized|Forbid|Challenge|40[13]\b|log-?in|sign-?in)|\bthrow\s+new\s+(?:Unauthorized|Forbidden|Authentication)|\b(?:Challenge|Forbid)Async\s*\(|\bRedirect\w{0,40}\s*\([^;]{0,200}?(?:log-?in|sign-?in)/i;
+// A status alone doesn't stop the action: a filter also sets the result, or (an async one) doesn't go on to the action
+const CS_REFUSED_STATUS = /\bStatusCode\s*=(?!=)[^;=]{0,60}?(?:40[13]\b|Unauthorized|Forbidden)/i;
+const CS_STOPS = /\.Result\s*=(?!=)|\bOn(?:Action|Resource)ExecutionAsync\s*\(/;
 // A filter registered once for every controller: options.Filters.Add<CheckLoginFilter>(), .Add(new X(…)), .Add(typeof(X))
 const CS_GLOBAL_FILTER = /\bFilters\s*\.\s*Add(?:Service)?\s*(?:<\s*([\w.]{1,200})\s*>|\(\s*(?:new\s+|typeof\s*\(\s*)([\w.]{1,200}))/g;
 // Framework base classes: following them further says nothing about the project's own checks
@@ -148,13 +151,15 @@ function globalGuards(code, at, out) {
 function beforeAction(code, flat, close, from, to) {
   const cut = [];
   let done = from;
+  // (what its way on is called: ActionExecutionDelegate next)
+  const next = [...new Set(['next', ...[...flat.slice(from, to).matchAll(/\b(?:Action|Resource)ExecutionDelegate\s+(\w{1,60})/g)].map((m) => m[1])])].slice(0, 10).join('|');
   const bodyOf = (i) => { const brace = flat.indexOf('{', i), arrow = flat.indexOf('=>', i); return arrow >= 0 && arrow < brace ? [arrow, flat.indexOf(';', arrow)] : [brace, close[brace] ?? -1]; };
   for (const m of flat.slice(from, to).matchAll(/\bOn(?:(?:Action|Resource|Result)Executed|ResultExecuting|ResultExecutionAsync|((?:Action|Resource)ExecutionAsync))\s*\(/g)) {
     const [a, b] = bodyOf(from + m.index + m[0].length);
     if (a < done || b < a) continue;
     done = b;
     if (!m[1]) { cut.push([a, b]); continue; }
-    for (const n of [...flat.slice(a, Math.min(b, to)).matchAll(/\bnext\s*(?:\.\s*Invoke\s*)?\(/g)].slice(0, 20)) {
+    for (const n of [...flat.slice(a, Math.min(b, to)).matchAll(new RegExp(`\\b(?:${next})\\s*(?:\\.\\s*Invoke\\s*)?\\(`, 'g'))].slice(0, 20)) {
       const at = a + n.index, start = Math.max(flat.lastIndexOf(';', at), flat.lastIndexOf('{', at), flat.lastIndexOf('}', at));
       let depth = 0;
       for (let i = a; i < at; i++) { if (flat[i] === '{') depth++; else if (flat[i] === '}') depth--; }
@@ -180,7 +185,8 @@ function filterFindings({ code, flat }, types, at, out) {
     if (!filters.delete(m[1])) continue;
     const authorize = bases.includes('AuthorizeAttribute'), authFilter = bases.some((b) => /^I(?:Async)?AuthorizationFilter$/.test(b));
     const open = flat.indexOf('{', m.index);
-    const rejects = open >= 0 && close[open] > 0 && CS_REJECTS.test(beforeAction(code, flat, close, open, Math.min(close[open], open + 20000)));
+    const before = open >= 0 && close[open] > 0 ? beforeAction(code, flat, close, open, Math.min(close[open], open + 20000)) : '';
+    const rejects = CS_REJECTS.test(before) || (CS_REFUSED_STATUS.test(before) && CS_STOPS.test(before));
     out.push({ k: 'cs-filter', name: m[1], line: at(m.index), ...(rejects ? { rejects } : {}), ...(authorize ? { authorize } : {}), ...(authFilter ? { authFilter } : {}) });
     if (rejects && /Attribute$/.test(m[1])) out.push({ k: 'guard-def', name: m[1].replace(/Attribute$/, ''), line: at(m.index) });
   }
