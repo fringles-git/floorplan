@@ -102,6 +102,7 @@ export function symfonyRoutes(files, read) {
     const own = new Map((f.symfony.classes || []).map((c) => [c.cls, c]));
     for (const x of f.symfony.family || []) {
       if (x.abstract || (!x.parent && !x.uses)) continue;
+      let invokable = false;
       const declared = new Set(x.methods), inherited = [], seen = new Set([x.cls.toLowerCase()]);
       const above = (c) => [...(c.uses || []), c.parent].filter(Boolean).map((name) => kin.get(kinKey(f.path, name))).filter(Boolean);
       // (nearest first, as PHP resolves them: a class's traits, then its parent, whose own traits come next)
@@ -111,10 +112,13 @@ export function symfonyRoutes(files, read) {
         seen.add(key);
         for (const a of up.x.actions || []) if (!declared.has(a.fn.toLowerCase())) inherited.push({ ...a, file: up.file });
         for (const m of up.x.methods) declared.add(m);
+        invokable ||= up.x.methods.includes('__invoke');
         todo.unshift(...above(up.x));
       }
-      if (!inherited.length) continue;
-      const routes = sfClassRoutes({}, x.cls, x.onClass || [], [...(x.actions || []), ...inherited], [], null);
+      // (a class whose __invoke() comes from above is an endpoint itself, as one that declares it)
+      invokable &&= !!x.onClass?.length && !own.has(x.cls);
+      if (!inherited.length && !invokable) continue;
+      const routes = sfClassRoutes({ line: x.line, endLine: Infinity }, x.cls, x.onClass || [], [...(x.actions || []), ...inherited], invokable ? [{ name: '__invoke', line: x.line + 1 }] : [], null);
       if (routes.length) own.set(x.cls, { cls: x.cls, line: x.line, routes });
     }
     classMemo.set(f.path, [...own.values()]);
@@ -168,6 +172,11 @@ export function symfonyRoutes(files, read) {
         names: ctx.names + (e.namePrefix || ''),
       };
       if (e.resource == null) { unread.push({ file: from, line: e.line }); unreadHere = true; return; }
+      // the standard recipe's resource: every controller that has route attributes, wherever its class is
+      if (e.resource === 'routing.controllers') {
+        for (const p of paths) { const f = byPath.get(p); if (f.lang === 'php' && f.symfony && appOf(p) === app && !TEST_DIR.test(p)) for (const c of classesOf(f)) loadClass(f, c, next); }
+        return;
+      }
       if (e.type && !FILE_TYPES.has(e.type)) return; // API Platform, services…: not files of this app
       const attribute = e.type === 'attribute' || e.type === 'annotation';
       if (typeof e.resource === 'object') {
