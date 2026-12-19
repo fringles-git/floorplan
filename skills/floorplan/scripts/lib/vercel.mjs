@@ -45,10 +45,13 @@ function branchMethods(code) {
     if (m[1][0] === '!') { if (turnsOthersAway(m.index + m[0].length)) { found.add(m[3]); refused = true; } } else branch(m[3], m.index + m[0].length);
   }
   if (/\bswitch\s*\(\s*(?:\w{1,40}\.)?method\s*\)/.test(code)) for (const m of code.matchAll(new RegExp(`\\bcase\\s+${one}\\1`, 'g'))) branch(m[2], m.index + m[0].length);
-  for (const m of code.matchAll(/(!\s*)?\[([^\][]{1,200})\]\s*\.includes\(\s*(?:\w{1,40}\.)?method\b/g)) {
+  const listedOnly = []; // a list that's only looked at counts if the others are turned away somewhere
+  for (const m of code.matchAll(/(!\s*(?:\(\s*)?)?\[([^\][]{1,200})\]\s*\.includes\(\s*(?:\w{1,40}\.)?method\b/g)) {
     const listed = [...m[2].matchAll(new RegExp(one + '\\1', 'g'))].map((x) => x[2]);
-    if (!m[1] && turnsAway(m.index + m[0].length)) { for (const x of listed) away.add(x); refusals--; } else for (const x of listed) { found.add(x); refused = true; }
+    const end = m.index + m[0].length;
+    if (m[1]) { if (turnsOthersAway(end)) { for (const x of listed) found.add(x); refused = true; } } else if (turnsAway(end)) { for (const x of listed) away.add(x); refusals--; } else listedOnly.push(...listed);
   }
+  if (refused || refusals > 0) for (const x of listedOnly) found.add(x);
   for (const x of ['OPTIONS', 'HEAD', ...away]) found.delete(x); // (OPTIONS is a CORS preflight)
   return found.size && (refused || refusals > 0 || (found.size > 1 && !away.size)) ? [...found] : [];
 }
