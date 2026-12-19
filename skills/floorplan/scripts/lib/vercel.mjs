@@ -157,16 +157,22 @@ function exportedMethods(file, has, read, seen = new Set()) {
 
 /** A function's code, with comments blanked: its file's, and the files' it passes on (export { default } from '../src/orders.js'), however many lead there. */
 export function functionCode(file, has, read) {
-  const files = new Set([file]), code = [];
-  for (const f of files) {
-    const text = stripCStyle(read(f));
-    code.push(text);
+  const code = new Map(), seen = new Set(), todo = [[file, null]]; // a file, and the export of it that's passed on (null: the function's own)
+  while (todo.length && seen.size < 40) {
+    const [f, want] = todo.shift();
+    if (seen.has(`${f}|${want}`) || (!code.has(f) && code.size >= 12)) continue;
+    seen.add(`${f}|${want}`);
+    if (!code.has(f)) code.set(f, stripCStyle(read(f)));
     // (`default as database` passes on something else than a handler)
-    const to = exportLists(text).filter((x) => x.spec?.startsWith('.') && x.names.some((n) => n.as === 'default' || n.name === 'default' || IS_METHOD.test(n.as)) && (f !== file || x.names.some((n) => n.as === 'default' || IS_METHOD.test(n.as)))).map((x) => importedFile(f, x.spec, has));
-    for (const x of exportStars(text)) { const t = importedFile(f, x.spec, has); if (t && exportedMethods(t, has, read).size) to.push(t); }
-    for (const t of to) if (t && files.size < 12) files.add(t);
+    const wanted = (as) => (want === null ? as === 'default' || IS_METHOD.test(as) : as === want);
+    for (const x of exportLists(code.get(f))) if (x.spec?.startsWith('.')) for (const n of x.names) if (wanted(n.as)) todo.push([importedFile(f, x.spec, has), n.name]);
+    if (want === null || IS_METHOD.test(want)) for (const x of exportStars(code.get(f))) {
+      const to = importedFile(f, x.spec, has);
+      if (to) for (const method of exportedMethods(to, has, read).keys()) if (wanted(method)) todo.push([to, method]);
+    }
+    while (todo.length && !todo[0][0]) todo.shift();
   }
-  return code.join('\n');
+  return [...code.values()].join('\n');
 }
 
 // making a server or router whose own routes are the endpoints: express(), new Hono(), Fastify({ … })
@@ -192,7 +198,7 @@ function exportsRouter(file, has, read, routed) {
   const fileOf = (f) => { if (!parsed.has(f)) { const code = stripCStyle(read(f)); parsed.set(f, { code, imports: importsOf(code) }); } return parsed.get(f); };
   // the { … } of a function that starts at `at`
   const bodyAt = (code, at) => { const open = /^[^;{}]{0,400}?\)[^;{}()]{0,200}\{/.exec(code.slice(at, at + 800)); const end = open ? braceEnd(code, at + open[0].length - 1) : -1; return end > 0 ? code.slice(at + open[0].length, end) : null; };
-  // app, serverless(app), (req, res) => app(req, res); a function's whole body only when it's a short one that hands over
+  // app, serverless(app), (req, res) => app(req, res); a function is judged by handsOver
   const expression = (f, text) => {
     const spec = /^\s*require\(\s*['"]([^'"\n]{1,300})['"]\s*\)(?:\.([\w$]{1,60}))?/.exec(text);
     if (spec) return imported(f, { spec: spec[1], name: spec[2] || 'default' });
@@ -214,7 +220,14 @@ function exportsRouter(file, has, read, routed) {
   };
   const isFunction = (text) => /^(?:async\b|function\b|\([^()]{0,300}\)\s*(?::[^=]{1,100})?=>|[\w$]{1,60}\s*=>)/.test(text);
   // a function that makes a router and returns it: createApp()
-  const makesOne = (code, at) => { const body = bodyAt(code, at); return !!body && MAKES_ROUTER.test(body) && /\breturn\b/.test(body); };
+  const makesOne = (code, at) => {
+    const body = bodyAt(code, at);
+    return !!body && MAKES_ROUTER.test(body) && [...body.matchAll(/\breturn\s+([^\n;]{1,200})/g)].slice(0, 20).some(([, given]) => MAKES_ROUTER.test(given)
+      || (/^[\w$]{1,60}$/.test(given.trim()) && MAKES_ROUTER.test(new RegExp(`\\b(?:const|let|var)\\s+${escapeRe(given.trim())}(?![\\w$])[^=;\\n]{0,100}=([^\\n;]{1,200})`).exec(body)?.[1] || '')));
+  };
+  // a function that hands the request to a router: app(req, res), app.handle(req), serverless(app)(req, res). One that
+  // only makes a router, and answers the request itself, is a handler like any other
+  const handsOver = (f, text) => [...text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]{0,60})(?:\.[\w$]{1,60}){0,3}\s*\(\s*(?:(?:['"]request['"]\s*,\s*)?(?:req|request)\b|([\w$]{1,60})\s*\)\s*\(\s*(?:req|request)\b)/g)].slice(0, 20).some((m) => local(f, m[2] || m[1]));
   const exported = (f, name) => {
     const { code } = fileOf(f);
     for (const x of exportLists(code)) for (const n of x.names) if (n.as === name) return x.spec ? imported(f, { spec: x.spec, name: n.name }) : local(f, n.name);
@@ -222,8 +235,8 @@ function exportsRouter(file, has, read, routed) {
       const m = /(?:^[ \t]*export\s+default\b|\bmodule\.exports\s*=|^[ \t]*exports\.default\s*=)([^\n;]{0,300})/m.exec(code);
       if (!m) return false;
       const at = m.index + m[0].length - m[1].length;
-      const body = isFunction(m[1].trim()) ? bodyAt(code, at) : null;
-      return expression(f, body === null ? m[1] : body.length <= 400 ? body : '');
+      if (isFunction(m[1].trim())) return handsOver(f, bodyAt(code, at) ?? m[1]);
+      return expression(f, m[1]);
     }
     if (new RegExp(`\\bexports(?:\\.${escapeRe(name)}\\s*=|\\s*=\\s*\\{[^}]{0,1000}(?<![\\w$])${escapeRe(name)}(?![\\w$]))|^[ \\t]*export\\s+(?:async\\s+)?(?:const|let|var|function)\\s+${escapeRe(name)}(?![\\w$])`, 'm').test(code)) return local(f, name);
     return exportStars(code).some((x) => imported(f, { spec: x.spec, name }));

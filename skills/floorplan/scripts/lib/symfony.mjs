@@ -194,7 +194,9 @@ export function symfonyRoutes(files, read) {
       }
       if (e.resource.startsWith('@') && !e.resource.startsWith('@base')) return; // a bundle's routes
       // the project's folder, as older config writes it; another parameter's value can't be known from here
-      const resource = e.resource.replace(/^%kernel\.project_dir%(?=\/|$)/, '@base').replace(/^%kernel\.root_dir%(?=\/|$)/, '@base/src');
+      // (kernel.root_dir is the folder the Kernel is in: src/, or app/ in Symfony 3)
+      const kernelDir = app.kernel && P.relative(app.root, P.dirname(app.kernel.path));
+      const resource = e.resource.replace(/^%kernel\.project_dir%(?=\/|$)/, '@base').replace(/^%kernel\.root_dir%(?=\/|$)/, (m) => (app.kernel ? P.join('@base', kernelDir) : m));
       if (resource.includes('%')) { unread.push({ file: from, line: e.line }); unreadHere = true; return; }
       const target = abs(resource, from);
       const match = filesAt(target);

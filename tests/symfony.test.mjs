@@ -405,3 +405,7 @@ test("a path written with the project folder's parameter is read; one with anoth
   const dir = makeProject({ 'composer.json': '{"require":{"symfony/framework-bundle":"^7"}}', 'src/Kernel.php': "<?php\nnamespace App;\nuse Symfony\\Bundle\\FrameworkBundle\\Kernel\\MicroKernelTrait;\nuse Symfony\\Component\\HttpKernel\\Kernel as BaseKernel;\nclass Kernel extends BaseKernel\n{\n    use MicroKernelTrait;\n}\n", 'config/routes.yaml': "c:\n    resource: '%app.controllers%/'\n" });
   try { assert.match(run('scan.mjs', dir), /config\/routes\.yaml:1/); } finally { cleanup(dir); }
 });
+
+test("kernel.root_dir is the folder the Kernel is in", () => {
+  assert.deepEqual(symfonyApp({ 'config/routes.yaml': "c:\n    resource: '%kernel.root_dir%/Controller/'\n" }), ['GET /posts']);
+});

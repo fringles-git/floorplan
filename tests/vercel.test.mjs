@@ -234,3 +234,18 @@ test('imports written to be slow to read are read in time', () => {
   functionsOf({ 'api/a.js': src });
   assert.ok(performance.now() - start < 3000);
 });
+
+test('only the code of the handler itself is read through a file that passes on others (Codex review of #30)', () => {
+  assert.deepEqual(functionsOf({
+    'src/h.js': 'export default (req, res) => res.end();\n',
+    'src/db.js': "export default (req, res) => { if (req.method !== 'POST') return res.status(405).end(); };\n",
+    'src/index.js': "export { default } from './h.js';\nexport { default as database } from './db.js';\n",
+    'api/a.js': "export { default } from '../src/index.js';\n",
+  }), ['ANY /api/a api/a.js:1']);
+});
+
+test('a handler that makes a router but answers itself is an endpoint; one that hands the request over is not', () => {
+  const entry = (last) => functionsOf({ 'api/a.js': `import express from 'express';\nexport default function handler(req, res) {\n  const app = express();\n  ${last}\n}\n` });
+  assert.deepEqual(entry('res.json({ ok: true });'), ['ANY /api/a api/a.js:2']);
+  for (const last of ['return app(req, res);', 'app.handle(req, res);', 'return serverless(app)(req, res);']) assert.deepEqual(entry(last), [], last);
+});
