@@ -297,6 +297,8 @@ test('a secret compared with something the caller does not send checks no one', 
   for (const check of ['k === void 0', 'k === cfg.mode', 'k === 0']) assert.deepEqual(route(check), ['POST /orders'], check);
   const alias = (given) => health({ ...PKG, 'src/a.ts': `const k = process.env.API_KEY;\nexport default async function p(app) {\n  app.post('/orders', async (req) => {\n    ${given}\n    if (mode !== k) return 1;\n    return db.save(req.query.id);\n  });\n}\n` }).open;
   assert.deepEqual(alias('const mode = cfg.mode;'), ['POST /orders']);
+  assert.deepEqual(alias('const headers = cfg.headers;\n    const mode = headers.apiKey;'), ['POST /orders']);
+  assert.deepEqual(alias('const headers = req.headers;\n    const mode = headers.apiKey;'), []);
   for (const given of ["const mode = req.headers['x-key'];", "const { mode } = req.query;", "const auth = req.headers.authorization;\n    const mode = auth.split(' ')[1];", "const mode = readKey(\n      req,\n    );", "let mode;\n    mode = req.query.key;"]) assert.deepEqual(alias(given), [], given);
   for (const check of ['sent !== k', 'req.query.key !== k', "req.headers['x-key'] !== k"]) assert.deepEqual(route(check), [], check);
 });

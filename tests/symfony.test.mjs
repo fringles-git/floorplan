@@ -409,3 +409,12 @@ test("a path written with the project folder's parameter is read; one with anoth
 test("kernel.root_dir is the folder the Kernel is in", () => {
   assert.deepEqual(symfonyApp({ 'config/routes.yaml': "c:\n    resource: '%kernel.root_dir%/Controller/'\n" }), ['GET /posts']);
 });
+
+test("an exclude written with the project folder's parameter leaves its files out", () => {
+  const files = (exclude) => ({
+    'src/Controller/HiddenController.php': "<?php\nnamespace App\\Controller;\nuse Symfony\\Component\\Routing\\Attribute\\Route;\nclass HiddenController\n{\n    #[Route('/hidden', methods: ['GET'])]\n    public function hidden() {}\n}\n",
+    'config/routes.yaml': `c:\n    resource: '%kernel.project_dir%/src/Controller/'\n    type: attribute\n    exclude: '${exclude}'\n`,
+  });
+  assert.deepEqual(symfonyApp(files('%kernel.project_dir%/src/Controller/HiddenController.php')), ['GET /posts']);
+  assert.deepEqual(symfonyApp(files('%kernel.root_dir%/Controller/HiddenController.php')), ['GET /posts']);
+});

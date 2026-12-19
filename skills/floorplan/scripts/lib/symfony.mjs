@@ -196,13 +196,14 @@ export function symfonyRoutes(files, read) {
       // the project's folder, as older config writes it; another parameter's value can't be known from here
       // (kernel.root_dir is the folder the Kernel is in: src/, or app/ in Symfony 3)
       const kernelDir = app.kernel && P.relative(app.root, P.dirname(app.kernel.path));
-      const resource = e.resource.replace(/^%kernel\.project_dir%(?=\/|$)/, '@base').replace(/^%kernel\.root_dir%(?=\/|$)/, (m) => (app.kernel ? P.join('@base', kernelDir) : m));
-      if (resource.includes('%')) { unread.push({ file: from, line: e.line }); unreadHere = true; return; }
+      const placed = (x) => x.replace(/^%kernel\.project_dir%(?=\/|$)/, '@base').replace(/^%kernel\.root_dir%(?=\/|$)/, (m) => (app.kernel ? P.join('@base', kernelDir) : m));
+      const resource = placed(e.resource), exclude = e.exclude.map(placed);
+      if ([resource, ...exclude].some((x) => x.includes('%'))) { unread.push({ file: from, line: e.line }); unreadHere = true; return; }
       const target = abs(resource, from);
       const match = filesAt(target);
       // a folder with no type is read for its classes' attributes, as Symfony's attribute loader takes it
       const classesIn = attribute || (!e.type && !hasGlob(target) && !byPath.has(target));
-      const excluded = e.exclude.map((x) => filesAt(abs(x, from)));
+      const excluded = exclude.map((x) => filesAt(abs(x, from)));
       if (!match || excluded.includes(null)) { unread.push({ file: from, line: e.line }); unreadHere = true; return; }
       // a folder's files in path order (Symfony sorts them), never the ones starting with a dot
       const hits = paths.filter((p) => match(p) && !excluded.some((x) => x(p)) && !p.split('/').some((s) => s.startsWith('.')));
