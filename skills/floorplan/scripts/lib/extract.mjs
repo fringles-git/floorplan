@@ -469,6 +469,8 @@ function extractJs(src, filePath) {
   const typedRouteHeads = [];
   for (const head of jsShorthandHeads(code)) {
     if (!ROUTER_NAME.test(head.receiver) && !routerVars.has(head.receiver)) continue;
+    // server.get<Order[]>('/api/orders') asks another server: there's no handler, or it's a web client by a server's name
+    if (head.typed && (!/^\s*,\s*[^)\s]/.test(code.slice(head.pathEnd, head.pathEnd + 200)) || /^(?:axios|ky|got|wretch|ofetch|\$fetch)\b/.test(madeBy.get(head.receiver) || ''))) continue;
     routes.push({ method: head.method, path: head.path, var: head.receiver, line: at(head.start) });
     if (head.typed) typedRouteHeads.push(head);
   }
