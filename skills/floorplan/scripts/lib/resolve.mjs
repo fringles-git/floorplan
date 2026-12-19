@@ -606,30 +606,40 @@ export function createResolver(root, files) {
   }
 
   // import.meta.glob patterns: './x/*.vue' is relative to the importing file, '/src/x/*.vue' to the Vite root,
-  // taken as the nearest folder above it holding a vite.config or a package.json; a '!' pattern leaves files out.
+  // taken as the nearest folder above it holding a vite.config, or without one a package.json; a '!' pattern leaves
+  // files out, and everything in a folder it matches.
   // The `base` option is the folder relative patterns start from, itself relative to the file or the root.
   const VITE_CONFIGS = ['vite.config.js', 'vite.config.mjs', 'vite.config.cjs', 'vite.config.ts', 'vite.config.mts', 'vite.config.cts'];
   const viteRootCache = new Map();
+  const above = (dir, holds) => { for (let d = dir || '.'; ; d = P.dirname(d)) { if (holds(d)) return d; if (d === '.' || d === P.dirname(d)) return null; } };
   const viteRoot = (dir) => {
-    if (viteRootCache.has(dir)) return viteRootCache.get(dir);
-    const top = dir === '.' || dir === '';
-    const found = packageJsons.has(dir) || VITE_CONFIGS.some((n) => fileSet.has(top ? n : `${dir}/${n}`)) ? dir
-      : top ? '.' : viteRoot(P.dirname(dir));
-    viteRootCache.set(dir, found);
-    return found;
+    if (!viteRootCache.has(dir)) viteRootCache.set(dir, above(dir, (d) => VITE_CONFIGS.some((n) => fileSet.has(P.join(d, n)))) ?? above(dir, (d) => packageJsons.has(d)) ?? '.');
+    return viteRootCache.get(dir);
   };
   const resolveGlob = (from, { glob: patterns, base, hidden = false }) => {
     const own = P.dirname(from), root = viteRoot(own);
     const dir = base ? P.join(base.startsWith('/') ? root : own, base) : own;
     // (the folders above are names, not patterns: src/routes/[id])
     const named = (d) => d.replace(/[\\*?[\]{}()!@+]/g, '\\$&');
-    const compile = (p, options) => projectGlob(P.join(named(/^(?:\/|\*\*\/)/.test(p) ? root : dir), p), options);
-    const include = patterns.filter((p) => !p.startsWith('!')).map((p) => compile(p, { hidden })).filter(Boolean);
-    const exclude = patterns.filter((p) => p.startsWith('!')).map((p) => compile(p.slice(1)));
-    if (exclude.includes(null)) return { unresolved: true }; // what it leaves out isn't known
+    const under = (d, p) => P.join(named(d), p);
+    const compile = (p) => projectGlob(p, { hidden });
+    // (Vite finds nothing for a brace choice that goes up a folder: './{a,../b}/*.js')
+    const given = patterns.filter((p) => !/\{[^{}]*\.\.\//.test(p));
+    const include = given.filter((p) => p[0] !== '!').map((p) => compile(under(/^(?:\/|\*\*)/.test(p) ? root : dir, p))).filter(Boolean);
+    // '!**/x' is for any folder, the ones above the root too
+    const left = given.filter((p) => p[0] === '!').map((p) => p.slice(1).replace(/(.)\/+$/, '$1'));
+    if (left.some((p) => !/^(?:\.\.?\/|\/|\*\*)/.test(p))) return { unresolved: true }; // a path alias: what it leaves out isn't known
+    const exclude = left.map((p) => compile(p.startsWith('**') ? p : under(p[0] === '/' ? root : dir, p)));
+    if (exclude.includes(null)) return { unresolved: true };
+    const outCache = new Map();
+    const out = (p) => {
+      if (p === '.') return false;
+      if (!outCache.has(p)) outCache.set(p, out(P.dirname(p)) || exclude.some((test) => test(p)));
+      return outCache.get(p);
+    };
     const hits = [];
     // (Vite never loads the importing file itself)
-    for (const p of fileSet) if (p !== from && include.some((test) => test(p)) && !exclude.some((test) => test(p))) hits.push(p);
+    for (const p of fileSet) if (p !== from && include.some((test) => test(p)) && !(exclude.length && out(p))) hits.push(p);
     return hits.length ? { files: hits.sort() } : { unresolved: true };
   };
 
