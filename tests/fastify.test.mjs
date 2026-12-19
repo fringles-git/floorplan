@@ -179,6 +179,18 @@ test('Health reads typed handlers kept in the options, long ones, and hooks writ
   ]);
 });
 
+test('Health reads typed routes with a trailing comma, and Express middleware before the handler', () => {
+  const src = [
+    "app.post<T>('/demo/comma', { handler: async (req, reply) => { if (!req.user) return reply.status(401).send(); } },);",
+    "app.post<T>('/demo/express', requireAuth, saveOrder);",
+    `app.post<T>('/demo/long', requireAuth, async (req, res) => {\n${'  step();\n'.repeat(600)}});`,
+    "app.post<T>('/demo/plain', parseBody, saveOrder);",
+  ].join('\n');
+  const routes = extract(src, 'typescript', 'api/app.ts').routes;
+  const issues = findIssues(src, { lang: 'typescript', path: 'api/app.ts', category: 'code', routes }).filter((r) => r.k === 'route');
+  assert.deepEqual(issues.map((r) => [r.guard, r.via]), [[undefined, 'inline'], ['requireAuth', 'middleware'], ['requireAuth', 'middleware'], [undefined, undefined]]);
+});
+
 test('a file of unclosed type arguments is read quickly', () => {
   const src = 'app.get<'.repeat(65536);
   const t = performance.now();
