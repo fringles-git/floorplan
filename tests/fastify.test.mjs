@@ -198,3 +198,22 @@ test('a file of unclosed type arguments is read quickly', () => {
   extract(src, 'typescript', 'api/app.ts');
   assert.ok(performance.now() - t < 2000, `took ${Math.round(performance.now() - t)} ms`);
 });
+
+test('Health reads typed routes whatever is in their options and handlers', () => {
+  const check = 'if (!req.user) return reply.status(401).send();', long = '  step();\n'.repeat(900);
+  const via = (code) => { const { routes } = extract(code, 'typescript', 'api/a.ts'); return findIssues(code, { lang: 'typescript', path: 'api/a.ts', category: 'code', routes }).filter((r) => r.k === 'route').map((r) => r.guard || r.via || null); };
+  assert.deepEqual(via(`app.post<T>('/a', { schema: s } as const, async (req, reply) => { ${check} });`), ['inline']);
+  assert.deepEqual(via(`app.post<T>('/a', { preHandler: requireAuth, handler: async (r) => {\n${long}} });`), ['requireAuth']);
+  assert.deepEqual(via("app.post<T>('/a', { schema: { pattern: /[(]/ }, preHandler: requireAuth }, save);"), ['requireAuth']);
+  for (const mw of ['wrap(async (req, res, next) => { const user = 1; next(); })', '[async (req, res, next) => { const user = 1; next(); }]', '{ preHandler: wrap(async (req) => { const user = 1; }) }']) assert.deepEqual(via(`app.post<T>('/a', ${mw}, save);`), [null], mw);
+  assert.deepEqual(via(`app.post<T>('/a', [parse, requireAuth], save);`), ['requireAuth']);
+  assert.deepEqual(via(`app.post<T>('/a', save);\nasync function save(req: R, reply) {\n  ${check}\n}\nconst other = async (req) => {};\napp.post<T>('/b', other);\n`), ['inline', null]);
+  for (const x of ["/'/g", '/[(]/g']) assert.deepEqual(via(`app.post<T>('/a', async (r) => { x.replace(${x}, ''); });\napp.post<T>('/b', async (req, reply) => { ${check} });`), [null, 'inline'], x);
+});
+
+test("a typed request of a web client named like a server isn't an endpoint", () => {
+  for (const code of ["const server = axios.create();\nexport const list = () => server.get<Order[]>('/api/orders', { params });", "export const list = () => server.get<Order[]>('/api/orders');"]) {
+    const { routes, calls } = extract(code, 'typescript', 'web/api.ts');
+    assert.deepEqual([routes.length, calls.map((c) => c.path)], [0, ['/api/orders']]);
+  }
+});
