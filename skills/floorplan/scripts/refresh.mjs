@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // floorplan refresh: bring an existing map up to date without redoing the whole thing.
 // Re-scans, compares against the last build (graph.json), reconciles descriptions/*.json
-// (renames carried over, deleted entries removed, entries whose exports/routes changed flagged
-// with "review"), rebuilds, and reports exactly what is left for Claude to look at.
+// (renames carried over, deleted entries removed, entries whose exports/routes changed, or whose code was
+// rewritten behind the same ones, flagged with "review"), rebuilds, and reports exactly what is left for Claude to look at.
 //
 // usage: node refresh.mjs [root] [--from-code] [--json] [--unattended]
 //
@@ -15,6 +15,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { compileGlob, globProblem, parseArgs, mapDir, unattendedMode, printJson, readJsonFile } from './lib/common.mjs';
+import { rewritten } from './lib/sketch.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const args = parseArgs(process.argv.slice(2));
@@ -100,6 +101,8 @@ const added = [...now.keys()].filter((p) => !before.has(p));
 const removed = [...before.keys()].filter((p) => !now.has(p));
 const edited = [...now.keys()].filter((p) => before.has(p) && before.get(p).h && now.get(p).h !== before.get(p).h);
 const digestChanged = edited.filter((p) => before.get(p).sig && now.get(p).sig !== before.get(p).sig);
+// the same exports, routes and docstring, but most of the code behind them is new: the description may describe the old code
+const codeRewritten = edited.filter((p) => !digestChanged.includes(p) && rewritten(before.get(p).sk, now.get(p).sk));
 
 // renames: same content, or same file name + same digest
 const renames = new Map();
@@ -132,7 +135,7 @@ function changeNote(p, prevPath = p) {
   if (minus.length) parts.push(`removed exports: ${minus.slice(0, 6).join(', ')}${minus.length > 6 ? '…' : ''}`);
   if (rPlus) parts.push(`${rPlus} new route(s)`);
   if (rMinus) parts.push(`${rMinus} removed route(s)`);
-  if (!parts.length) parts.push('docstring or structure changed');
+  if (!parts.length) parts.push(o.sig === n.sig ? 'code rewritten behind the same exports: check the description still says what it does' : 'docstring or structure changed');
   return parts.join('; ');
 }
 
@@ -152,7 +155,7 @@ for (const k of goneRoutes) {
 // ---------- 4. reconcile descriptions ----------
 const descDir = path.join(outDir, 'descriptions');
 let carried = 0, pruned = 0, flagged = 0, routeCarried = 0, routePruned = 0;
-const digestSet = new Set(digestChanged);
+const digestSet = new Set([...digestChanged, ...codeRewritten]);
 if (fs.existsSync(descDir)) {
   for (const name of fs.readdirSync(descDir).filter((n) => n.endsWith('.json'))) {
     const fp = path.join(descDir, name);
@@ -166,7 +169,7 @@ if (fs.existsSync(descDir)) {
     for (const [p, v] of Object.entries(d.files || {})) {
       if (renames.has(p)) {
         const np = renames.get(p);
-        filesOut[np] = now.get(np).sig !== before.get(p).sig ? { ...v, review: `moved from ${p}; ${changeNote(np, p)}` } : v;
+        filesOut[np] = now.get(np).sig !== before.get(p).sig || rewritten(before.get(p).sk, now.get(np).sk) ? { ...v, review: `moved from ${p}; ${changeNote(np, p)}` } : v;
         carried++; changed = true;
       } else if (deleted.includes(p)) { pruned++; changed = true; }
       else if (digestSet.has(p) && v.description) { filesOut[p] = { ...v, review: changeNote(p) }; flagged++; changed = true; }
@@ -193,6 +196,18 @@ fs.writeFileSync(path.join(outDir, '.cache', 'changes.json'), JSON.stringify({
   routes: { new: [...newRoutes], removed: goneRoutes.filter((k) => !routeMoves.has(k)), moved: [...routeMoves].map(([a, b]) => ({ from: a, to: b })) },
 }, null, 2));
 
+// A file that isn't flagged keeps the sketch its description was last checked against, moved or not, so a rewrite
+// spread over many small edits, with other refreshes between them, is still noticed.
+const scanned = new Map(scan.files.map((f) => [f.path, f]));
+let kept = 0;
+for (const [old, o] of before) {
+  const f = scanned.get(renames.get(old) || old);
+  if (!o.sk || !f?.sk || f.sk === o.sk || digestSet.has(old) || f.sig !== o.sig || rewritten(o.sk, f.sk)) continue;
+  f.sk = o.sk;
+  kept++;
+}
+if (kept) fs.writeFileSync(path.join(outDir, '.cache', 'scan.json'), JSON.stringify(scan));
+
 // ---------- 5. rebuild (no tokens) ----------
 const built = runBuild();
 const buildOut = built.text;
@@ -203,7 +218,7 @@ const B = built.result; // null only if the build crashed before it could report
 const since = new Date(old.meta.generatedAt);
 const L = [];
 L.push(`Floorplan refresh — last map ${since.toLocaleString()}`);
-L.push(`  files   +${created.length} new · −${deleted.length} deleted · ${renames.size} moved/renamed (descriptions carried over) · ${edited.length} edited, ${digestChanged.length} with changed exports/routes`);
+L.push(`  files   +${created.length} new · −${deleted.length} deleted · ${renames.size} moved/renamed (descriptions carried over) · ${edited.length} edited, ${digestChanged.length} with changed exports/routes, ${codeRewritten.length} rewritten behind the same ones`);
 L.push(`  routes  +${newRoutes.size} new · −${goneRoutes.length - routeMoves.size} removed · ${routeMoves.size} re-pathed (descriptions carried over)`);
 L.push(`  descriptions: ${carried + routeCarried} carried over, ${pruned + routePruned} removed, ${flagged} flagged for review`);
 if (!before.values().next().value?.h) L.push('  (the previous map predates content fingerprints, so edits since then could not be detected; future refreshes will)');
@@ -239,7 +254,7 @@ else {
     errors: buildOk ? [] : (B?.errors?.length ? B.errors : ['build failed']),
     warnings: (scanResult?.problems || []).map((p) => p.message),
     changes: {
-      files: { new: created.length, deleted: deleted.length, moved: renames.size, edited: edited.length, digestChanged: digestChanged.length },
+      files: { new: created.length, deleted: deleted.length, moved: renames.size, edited: edited.length, digestChanged: digestChanged.length, rewritten: codeRewritten.length },
       routes: { new: newRoutes.size, removed: goneRoutes.length - routeMoves.size, repathed: routeMoves.size },
       descriptions: { carried: carried + routeCarried, removed: pruned + routePruned, flagged },
       large: largeChange,

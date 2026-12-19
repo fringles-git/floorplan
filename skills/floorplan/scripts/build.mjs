@@ -715,7 +715,7 @@ const graph = {
       ...(f.tooLarge ? { tooLarge: true } : {}),
       ...conceptsOf(f),
       ...(d?.review ? { review: d.review } : {}),
-      ...(f.h ? { h: f.h, sig: f.sig } : {}),
+      ...(f.h ? { h: f.h, sig: f.sig, ...(f.sk ? { sk: f.sk } : {}) } : {}),
       ...(f.symbols ? { s: f.symbols.map((s) => [s.name, s.kind, s.line, s.default ? 1 : 0, s.doc || '']) } : {}),
       ...(notes.has(f.path) ? notes.get(f.path) : {}),
     };
