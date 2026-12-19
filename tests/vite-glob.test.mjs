@@ -93,6 +93,7 @@ test("a glob call's own options, hidden files, and an importer in a [param] fold
     'src/b.js': "import.meta.glob('./pages/**/*.js', { exhaustive: true });\n",
     'src/c.js': "import.meta.glob('./pages/**/*.js');\n",
     'src/d.js': "import.meta.glob('./pages/.draft/*.js');\n",
+    'src/f.js': "import.meta.glob('./*.js', { base: './pages' + '/nested' });\n",
     'src/[id]/e.js': "import.meta.glob('./parts/*.js');\n", 'src/[id]/parts/one.js': page,
     'src/pages/a.js': page, 'src/preview/pages/b.js': page, 'src/pages/.hidden.js': page, 'src/pages/.draft/c.js': page,
   }, { repos: ['.'], arch: ARCH });
@@ -104,6 +105,7 @@ test("a glob call's own options, hidden files, and an importer in a [param] fold
     assert.deepEqual(to('c.js'), ['pages/a.js']);
     assert.deepEqual(to('d.js'), ['pages/.draft/c.js']);
     assert.deepEqual(to('[id]/e.js'), ['[id]/parts/one.js']);
+    assert.deepEqual(to('f.js'), []);
   } finally { cleanup(root); }
 });
 

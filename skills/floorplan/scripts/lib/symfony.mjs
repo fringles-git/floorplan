@@ -142,23 +142,28 @@ export function symfonyRoutes(files, read) {
     let unreadHere = false, loads = 0;
     const abs = (spec, from) => (spec.startsWith('@base') ? P.normalize(P.join(app.root, spec.slice(5) || '.')) : P.normalize(P.join(P.dirname(from), spec)));
 
+    // where a route's controller is: { file, handler, line, doc? }
+    const answering = (controller) => {
+      const f = controller && classFile.get(controller.cls.toLowerCase());
+      const m = f && (f.methods || []).find((x) => x.name.toLowerCase() === controller.fn.toLowerCase());
+      return f && { file: f.path, handler: controller.fn, line: m?.line || (f.symbols || []).find((s) => s.kind === 'class')?.line || 1, ...(m?.doc ? { doc: m.doc } : {}) };
+    };
     const loadClass = (f, c, ctx) => {
+      const instead = answering(ctx.controller);
       loaded.add(`${f.path}|${c.cls}`);
       for (const r of c.routes) for (const prefix of ctx.prefixes) {
         const at = sfJoinLocale(prefix, r, (a, b) => sfPath(a + withSlash(b)));
         if (at) keep({
           name: ctx.names + r.name, file: r.file || f.path, line: r.line, handler: r.fn, methods: methodsOf(r, ctx), ...at,
-          ...(r.doc ? { doc: r.doc } : {}), ...(r.auto ? {} : { routeName: ctx.names + r.name }),
+          ...(r.doc ? { doc: r.doc } : {}), ...instead, ...(r.auto ? {} : { routeName: ctx.names + r.name }),
         });
       }
     };
     const loadConfigRoute = (e, from, line, ctx) => {
-      const f = e.controller && classFile.get(e.controller.cls.toLowerCase());
-      const m = f && (f.methods || []).find((x) => x.name.toLowerCase() === e.controller.fn.toLowerCase());
+      const to = answering(ctx.controller || e.controller);
       for (const p of e.paths) for (const prefix of ctx.prefixes) if (sfJoinLocale(prefix, p, () => '')) keep({
         name: ctx.names + e.name, routeName: ctx.names + e.name, methods: methodsOf(e, ctx), ...sfJoinLocale(prefix, p, (a, b) => sfPath(a + withSlash(b))),
-        file: f ? f.path : from, line: f ? m?.line || (f.symbols || []).find((s) => s.kind === 'class')?.line || 1 : line,
-        ...(f ? { handler: e.controller.fn, defFile: from, defLine: line } : {}), ...(m?.doc ? { doc: m.doc } : {}),
+        file: from, line, ...(to ? { ...to, defFile: from, defLine: line } : {}),
       });
     };
 
@@ -170,6 +175,8 @@ export function symfonyRoutes(files, read) {
         prefixes: e.prefix.length ? ctx.prefixes.flatMap((o) => e.prefix.map((p) => sfJoinLocale(o, p, (a, b) => withPrefix(a, withPrefix(b, ''))))).filter(Boolean) : ctx.prefixes,
         methods: ctx.methods?.length ? ctx.methods : e.methods,
         names: ctx.names + (e.namePrefix || ''),
+        // an import's controller answers every route it brings in, whatever they say
+        controller: ctx.controller || e.controller,
       };
       if (e.resource == null) { unread.push({ file: from, line: e.line }); unreadHere = true; return; }
       // the standard recipe's resource: every controller that has route attributes, wherever its class is
@@ -218,6 +225,11 @@ export function symfonyRoutes(files, read) {
       const { doc, keyLine } = yamlCache.get(p);
       if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return;
       const lineOf = (key) => keyLine.get(key) || 1;
+      const controllerOf = (v) => {
+        const raw = v.controller ?? v.defaults?._controller;
+        const [cls, fn] = typeof raw === 'string' ? raw.replace(/^\\/, '').split('::') : [];
+        return cls ? { cls, fn: fn || '__invoke' } : null;
+      };
       const entries = (obj) => {
         for (const [key, v] of Object.entries(obj)) {
           if (key.startsWith('when@')) { if (key === `when@${ENV}` && v && typeof v === 'object') entries(v); continue; }
@@ -225,11 +237,9 @@ export function symfonyRoutes(files, read) {
           if ('resource' in v) {
             const res = typeof v.resource === 'string' ? v.resource : v.resource && typeof v.resource === 'object' ? v.resource.path : null;
             const resource = typeof res !== 'string' ? null : /^[A-Za-z_][\w\\]*\\[A-Za-z_]\w*$/.test(res) && !/\.\w+$/.test(res) ? { cls: res } : res;
-            load({ kind: 'import', resource, type: v.type ?? null, prefix: localized(v.prefix), methods: verbs(v.methods), namePrefix: typeof v.name_prefix === 'string' ? v.name_prefix : '', exclude: list(v.exclude), line: lineOf(key) }, p, ctx, depth, chain);
+            load({ kind: 'import', resource, type: v.type ?? null, prefix: localized(v.prefix), methods: verbs(v.methods), namePrefix: typeof v.name_prefix === 'string' ? v.name_prefix : '', exclude: list(v.exclude), controller: controllerOf(v), line: lineOf(key) }, p, ctx, depth, chain);
           } else if ('path' in v) {
-            const raw = v.controller ?? v.defaults?._controller;
-            const [cls, fn] = typeof raw === 'string' ? raw.replace(/^\\/, '').split('::') : [];
-            loadConfigRoute({ name: key, paths: localized(v.path), methods: verbs(v.methods), controller: cls ? { cls, fn: fn || '__invoke' } : null }, p, lineOf(key), ctx);
+            loadConfigRoute({ name: key, paths: localized(v.path), methods: verbs(v.methods), controller: controllerOf(v) }, p, lineOf(key), ctx);
           }
         }
       };
