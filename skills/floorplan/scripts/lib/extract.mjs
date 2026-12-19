@@ -2402,6 +2402,8 @@ function sfConfigEntries({ code, bare, close, spend, at, cls, consts }, from, to
         if (name === 'prefix') e.prefix = sfPaths(cargs[0]);
         else if (name === 'methods') e.methods = sfVerbs(phpStrings(phpIsArray(cargs[0]) ? cargs[0] : `[${cargs.join(', ')}]`));
         else if (name === 'namePrefix') e.namePrefix = phpStr(cargs[0]) || '';
+        else if (name === 'controller') e.controller = sfController(cargs[0], cls);
+        else if (name === 'defaults') { const c = phpPairs(cargs[0] || '').find(([k]) => k === '_controller'); if (c) e.controller = sfController(c[1], cls); }
       }
       out.push(e);
     } else {
