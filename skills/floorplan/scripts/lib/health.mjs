@@ -684,34 +684,60 @@ function pyRoutes(src, f, out) {
 }
 
 /**
- * The options and handler of a typed shorthand route: `hooks` is the functions its options name, `handler` the code to
- * look for a check in, inline hooks' included. A call too long to read to its end (4,000 characters) still gives its start.
+ * What callArgs reads, but for code that may be cut off at `stop`, and with regular expressions skipped (/[(]/ opens
+ * nothing): the items up to the closing bracket. `end` is where that is, or -1; the last item is then what was read of it.
  */
-function typedShorthandArgs(code, pathEnd) {
-  const tail = code.slice(pathEnd, pathEnd + 4000);
-  const firstComma = /^\s*,\s*/.exec(tail);
-  if (!firstComma) return { hooks: [], handler: '' };
-  const start = firstComma[0].length;
-  const last = (from) => { const args = callArgs(tail, from); return args ? args.filter((a) => a.trim()).at(-1) || '' : tail.slice(from); };
-  if (tail[start] !== '{') {
-    // what's between the path and the handler, as Express takes its middleware: post('/x', requireAuth, save)
-    const args = callArgs(tail, start)?.filter((a) => a.trim());
-    const fn = args ? -1 : tail.slice(start).search(/(?:async\s{0,20})?(?:\([^()]{0,300}\)\s{0,20}(?::[^=;]{1,100})?=>|function\b|[\w$]{1,60}\s{0,20}=>)/);
-    const before = args ? args.slice(0, -1) : fn > 0 ? tail.slice(start, start + fn).split(',') : [];
-    const isFn = (a) => /^(?:async\b|function\b|\(|[\w$]+\s*=>)/.test(a), given = before.map((a) => a.trim()).filter(Boolean);
-    // (a function written in place is read along with the handler: the check can be in either)
-    return { hooks: given.filter((a) => !isFn(a) && !/(?:opts|options|config|schema)$/i.test(a)), handler: [last(start), ...given.filter(isFn)].join('\n') };
+function argsUpTo(code, start, stop, close = ')') {
+  const args = [], done = (end, i) => { args.push(code.slice(from, i)); return Object.assign(args.map((a) => a.trim()).filter(Boolean), { end }); };
+  let depth = 0, from = start, before = '(';
+  for (let i = start; i < stop; i++) {
+    const c = code[i];
+    if (/\s/.test(c)) continue;
+    if (c === '"' || c === "'" || c === '`') { for (i++; i < stop && code[i] !== c; i++) if (code[i] === '\\') i++; }
+    else if (c === '/' && /[(,=:[!&|?{};+]/.test(before)) {
+      for (let set = false, k = i + 1; k < stop && code[k] !== '\n'; k++) {
+        if (code[k] === '\\') k++;
+        else if (code[k] === '[') set = true;
+        else if (code[k] === ']') set = false;
+        else if (code[k] === '/' && !set) { i = k; break; }
+      }
+    } else if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) { if (!depth) return done(c === close ? i : -1, i); depth--; }
+    else if (c === ',' && !depth) { args.push(code.slice(from, i)); from = i + 1; }
+    before = c;
   }
-  const fields = callArgs(tail, start + 1, tail.length, '}');
-  if (!fields) return { hooks: [], handler: tail.slice(start) };
-  const value = (names) => fields.flatMap((f) => { const m = /^\s*(["']?)([\w$]+)\1\s*:\s*([\s\S]*)$/.exec(f); return m && names.includes(m[2]) ? [m[3]] : []; });
-  const given = value(['preHandler', 'onRequest', 'preValidation']).flatMap((v) => (v.startsWith('[') ? callArgs(v, 1, v.length, ']') || [v] : [v])).map((v) => v.trim());
-  // (a function written in place is judged by what it does, not by the names in it: `const user = …` checks no one)
-  const methods = (names) => fields.filter((f) => names.includes(/^\s*(?:async\s+)?([\w$]+)\s*\(/.exec(f)?.[1]));
-  const inline = [...given.filter((v) => /^(?:async\b|function\b|\(|[\w$]+\s*=>)/.test(v)), ...methods(['preHandler', 'onRequest', 'preValidation'])];
-  const nextComma = /^\s*,\s*/.exec(tail.slice(fields.end + 1));
-  const own = (nextComma && last(fields.end + 1 + nextComma[0].length)) || [...value(['handler']), ...methods(['handler'])].join('\n');
-  return { hooks: given.filter((v) => !inline.includes(v)), handler: [...inline, own].join('\n') };
+  return done(-1, stop);
+}
+
+/**
+ * The options and handler of a typed shorthand route, read up to `stop` (the next route): `hooks` is the functions
+ * named before the handler or in its options, `handler` the code to look for a check in, that of functions written in
+ * place included. `functions` is where each function of the file starts, by name.
+ */
+function typedShorthandArgs(code, pathEnd, stop, functions) {
+  const firstComma = /^\s*,/.exec(code.slice(pathEnd, pathEnd + 200));
+  if (!firstComma) return { hooks: [], handler: '' };
+  const args = argsUpTo(code, pathEnd + firstComma[0].length, stop).map((a) => a.replace(/\s(?:as|satisfies)\s+[\w$.<>[\]\s]{1,200}$/, ''));
+  const HOOKS = ['preHandler', 'onRequest', 'preValidation'], hooks = [], bodies = [];
+  const options = args[0]?.startsWith('{') ? argsUpTo(args[0], 1, args[0].length, '}') : [];
+  const value = (names) => options.flatMap((f) => { const m = /^(["']?)([\w$]+)\1\s*:\s*([\s\S]*)$/.exec(f); return m && names.includes(m[2]) ? [m[3]] : []; });
+  const methods = (names) => options.filter((f) => names.includes(/^(?:async\s+)?([\w$]+)\s*\(/.exec(f)?.[1]));
+  const given = args[0]?.startsWith('{') ? value(HOOKS) : args.slice(0, -1).filter((a) => !/(?:opts|options|config|schema)$/i.test(a));
+  for (const g of given.flatMap((v) => (v.startsWith('[') ? argsUpTo(v, 1, v.length, ']') : [v]))) {
+    // a function written in place is judged by what it does, not by the names in it: `const user = …` checks no one
+    const fn = g.search(/(?:\basync\b|\bfunction\b|\([^()]{0,300}\)\s{0,20}(?::[^=;]{1,100})?=>|[\w$]{1,60}\s{0,20}=>)/);
+    if (fn < 0) hooks.push(g);
+    else { bodies.push(g); if (fn) hooks.push(g.slice(0, fn)); }
+  }
+  let own = args[0]?.startsWith('{') && args.length < 2 ? [...value(['handler']), ...methods(['handler'])].join('\n') : args.at(-1) || '';
+  // a handler that's a function of this file: its own code
+  if (/^[\w$]{1,60}$/.test(own)) {
+    const name = own, at = functions.get(name);
+    if (typeof at === 'string') own = at; // (read for another route)
+    const open = typeof at === 'number' ? /^[^;]{0,600}?(?:\)|=>)[^;{}()]{0,200}\{/.exec(code.slice(at, at + 900)) : null;
+    if (open) { const from = at + open[0].length; own = argsUpTo(code, from, Math.min(code.length, from + 8000), '}').join(','); functions.set(name, own); }
+  }
+  return { hooks, handler: [...bodies, ...methods(HOOKS), own].join('\n') };
 }
 
 function jsRoutes(src, f, out) {
@@ -748,9 +774,15 @@ function jsRoutes(src, f, out) {
   const typed = new Map();
   const routeId = (line, receiver, method, url) => `${line}:${receiver}:${method}:${url}`;
   const jsCode = routes.length ? stripCStyle(src) : '';
-  for (const head of jsShorthandHeads(jsCode)) {
+  const heads = [...jsShorthandHeads(jsCode)];
+  for (const [i, head] of heads.entries()) {
+    head.stop = Math.min(jsCode.length, heads[i + 1]?.start ?? Infinity, head.start + 20000);
     if (head.typed) typed.set(routeId(lineOf(head.start), head.receiver, head.method, head.path), head);
   }
+  const routeLines = [...new Set(routes.map((x) => x.line))].sort((a, b) => a - b);
+  const below = new Map(routeLines.map((l, i) => [l, routeLines[i + 1]]));
+  const functions = new Map();
+  if (typed.size) for (const m of jsCode.matchAll(/(?<![\w$.])(?:function\s+([\w$]{1,60})\s*[(<]|(?:const|let|var)\s+([\w$]{1,60})\s*(?::[^=;]{1,200})?=\s*(?:async\b|function\b|\())/g)) functions.set(m[1] || m[2], m.index);
   for (const m of src.matchAll(/(?<![\w$])(\w+)\.use\(/g)) {
     const before = src.slice(Math.max(0, m.index - 300), m.index);
     if (/(^|[^:])\/\//.test(before.slice(before.lastIndexOf('\n') + 1))) continue; // commented out
@@ -816,7 +848,7 @@ function jsRoutes(src, f, out) {
     // the route call's own arguments before its handler: router.post('/x', requireAuth, async (req, res) => …),
     // or router.post('/x', requireAuth, createOrder) where the last one is the handler
     const typeHead = typed.get(routeId(r.line, r.var, r.method, r.path));
-    const typedArgs = typeHead ? typedShorthandArgs(jsCode, typeHead.pathEnd) : null;
+    const typedArgs = typeHead ? typedShorthandArgs(jsCode, typeHead.pathEnd, typeHead.stop, functions) : null;
     const head = typeHead ? '' : lines.slice(r.line - 1, r.line + 4).join('\n');
     const call = /\.\w+\(\s*["'`][^"'`]*["'`]\s*,/.exec(head);
     let args = '';
@@ -835,7 +867,7 @@ function jsRoutes(src, f, out) {
     const mw = objectMw || (args.replace(JS_STRING, '""').match(/[A-Za-z_$][\w$.]*/g) || [])
       .map((name) => name.split('.').pop()).find(isJsGuardName);
     // the next route below this one (routes are listed by kind, not in file order)
-    const next = Math.min(...routes.map((x) => x.line).filter((l) => l > r.line), r.line + 60);
+    const next = Math.min(below.get(r.line) ?? Infinity, r.line + 60);
     const body = typedArgs?.handler ?? lines.slice(r.line - 1, Math.min(next - 1, r.line + 60)).join('\n');
     const prior = uses.find((u) => u.v === r.var && u.line < r.line);
     if (mw) Object.assign(rec, { guard: mw, via: 'middleware' });
