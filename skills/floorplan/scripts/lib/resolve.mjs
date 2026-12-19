@@ -618,11 +618,13 @@ export function createResolver(root, files) {
     viteRootCache.set(dir, found);
     return found;
   };
-  const resolveGlob = (from, patterns, base) => {
+  const resolveGlob = (from, { glob: patterns, base, hidden = false }) => {
     const own = P.dirname(from), root = viteRoot(own);
     const dir = base ? P.join(base.startsWith('/') ? root : own, base) : own;
-    const compile = (p) => projectGlob(P.join(/^(?:\/|\*\*\/)/.test(p) ? root : dir, p));
-    const include = patterns.filter((p) => !p.startsWith('!')).map(compile).filter(Boolean);
+    // (the folders above are names, not patterns: src/routes/[id])
+    const named = (d) => d.replace(/[\\*?[\]{}()!@+]/g, '\\$&');
+    const compile = (p, options) => projectGlob(P.join(named(/^(?:\/|\*\*\/)/.test(p) ? root : dir), p), options);
+    const include = patterns.filter((p) => !p.startsWith('!')).map((p) => compile(p, { hidden })).filter(Boolean);
     const exclude = patterns.filter((p) => p.startsWith('!')).map((p) => compile(p.slice(1)));
     if (exclude.includes(null)) return { unresolved: true }; // what it leaves out isn't known
     const hits = [];
@@ -632,7 +634,7 @@ export function createResolver(root, files) {
   };
 
   return function resolve(file, imp) {
-    if (imp.glob) return resolveGlob(file.path, imp.glob, imp.base);
+    if (imp.glob) return resolveGlob(file.path, imp);
     const lang = file.lang;
     switch (lang) {
       case 'typescript': case 'javascript': case 'vue': case 'svelte': case 'astro': return resolveJs(file.path, imp.spec);

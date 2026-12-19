@@ -692,8 +692,14 @@ function typedShorthandArgs(code, pathEnd) {
   const firstComma = /^\s*,\s*/.exec(tail);
   if (!firstComma) return { hooks: [], handler: '' };
   const start = firstComma[0].length;
-  const last = (from) => { const args = callArgs(tail, from); return args ? args.at(-1) || '' : tail.slice(from); };
-  if (tail[start] !== '{') return { hooks: [], handler: last(start) };
+  const last = (from) => { const args = callArgs(tail, from); return args ? args.filter((a) => a.trim()).at(-1) || '' : tail.slice(from); };
+  if (tail[start] !== '{') {
+    // what's between the path and the handler, as Express takes its middleware: post('/x', requireAuth, save)
+    const args = callArgs(tail, start)?.filter((a) => a.trim());
+    const fn = args ? -1 : tail.slice(start).search(/(?:async\s{0,20})?(?:\([^()]{0,300}\)\s{0,20}(?::[^=;]{1,100})?=>|function\b|[\w$]{1,60}\s{0,20}=>)/);
+    const before = args ? args.slice(0, -1) : fn > 0 ? tail.slice(start, start + fn).split(',') : [];
+    return { hooks: before.map((a) => a.trim()).filter((a) => a && !/^(?:async\b|function\b|\(|[\w$]+\s*=>)|(?:opts|options|config|schema)$/i.test(a)), handler: last(start) };
+  }
   const fields = callArgs(tail, start + 1, tail.length, '}');
   if (!fields) return { hooks: [], handler: tail.slice(start) };
   const value = (names) => fields.flatMap((f) => { const m = /^\s*(["']?)([\w$]+)\1\s*:\s*([\s\S]*)$/.exec(f); return m && names.includes(m[2]) ? [m[3]] : []; });
@@ -702,7 +708,7 @@ function typedShorthandArgs(code, pathEnd) {
   const methods = (names) => fields.filter((f) => names.includes(/^\s*(?:async\s+)?([\w$]+)\s*\(/.exec(f)?.[1]));
   const inline = [...given.filter((v) => /^(?:async\b|function\b|\(|[\w$]+\s*=>)/.test(v)), ...methods(['preHandler', 'onRequest', 'preValidation'])];
   const nextComma = /^\s*,\s*/.exec(tail.slice(fields.end + 1));
-  const own = nextComma ? last(fields.end + 1 + nextComma[0].length) : [...value(['handler']), ...methods(['handler'])].join('\n');
+  const own = (nextComma && last(fields.end + 1 + nextComma[0].length)) || [...value(['handler']), ...methods(['handler'])].join('\n');
   return { hooks: given.filter((v) => !inline.includes(v)), handler: [...inline, own].join('\n') };
 }
 

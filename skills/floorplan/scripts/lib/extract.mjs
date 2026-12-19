@@ -416,11 +416,15 @@ function extractJs(src, filePath) {
     const args = paren < 0 ? null : callArgs(code, paren + 1);
     const patterns = args && globPatterns(args[0]);
     if (!patterns) continue;
-    const eager = /\beager\s*:\s*true\b/.test(args[1] || '');
+    // (its own options only: query: { base: 'x' } is for the files, not for finding them)
+    const given = (args[1] || '').trim();
+    const options = given.startsWith('{') ? callArgs(given, 1, 4000, '}') || [] : [];
+    const option = (name) => options.map((o) => /^\s*(["']?)([\w$]+)\1\s*:\s*([\s\S]*)$/.exec(o)).find((x) => x?.[2] === name)?.[3].trim();
+    const eager = option('eager') === 'true', hidden = option('exhaustive') === 'true';
     // the folder relative patterns start from; one worked out at run time leaves the files unknown
-    const base = /\bbase\s*:\s*(?:(["'`])([^"'`\n$\\]{1,300})\1)?/.exec(args[1] || '');
+    const base = option('base') != null && /^(?:(["'`])([^"'`\n$\\]{1,300})\1)?/.exec(option('base'));
     if (base && !base[2]) continue;
-    imports.push({ spec: patterns.join(','), glob: patterns, ...(base ? { base: base[2] } : {}), names: [], line: at(m.index), ...(eager ? {} : { dynamic: true }) });
+    imports.push({ spec: patterns.join(','), glob: patterns, ...(base ? { base: base[2] } : {}), ...(hidden ? { hidden } : {}), names: [], line: at(m.index), ...(eager ? {} : { dynamic: true }) });
   }
 
   const symbols = [];
