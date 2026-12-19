@@ -165,3 +165,55 @@ test('publishable keys, made to be put in web pages, are not secrets; their secr
   // a password is chosen by a person, so starting with "pk_" excuses nothing
   assert.equal(ts(`const DB_PASSWORD = 'pk_${body}';\n`, 'src/db.ts').length, 1);
 });
+
+test('a pattern that finds tokens is not a token (upstream #207, #213)', () => {
+  assert.deepEqual(secrets(String.raw`_TOKEN = r"[A-Z0-9](?:[\w/-]|\.(?=\w))*"`), []);
+  assert.deepEqual(secrets(String.raw`FAULT_TOKEN = r"FAULT_[A-Z0-9]+(?:_[A-Z0-9]+)*"`), []);
+  assert.deepEqual(secrets(String.raw`const API_KEY = '^key-\\d{4}-[a-f0-9]{32}$';`, 'src/a.ts', 'typescript'), []);
+  // brackets alone don't excuse a value, and a real key beside a pattern is still found
+  assert.equal(secrets(`DB_PASSWORD = "${FAKE_PASSWORD}[7]"`).length, 1);
+  assert.deepEqual(secrets(`TOKEN = r"[A-Z]{3}(?:\\d+)-[0-9]+"\nGITHUB = "${FAKE_GITHUB_TOKEN}"`).map((s) => s.line), [2]);
+});
+
+test("a password form's bindings, rules and labels are not passwords (upstream #215)", () => {
+  const vue = (src) => secrets(src, 'src/UserProfileTabbed.vue', 'vue');
+  assert.deepEqual(vue([
+    '<PasswordField :password="form.pwd2" v-model:new-password="step2Value" />',
+    'await api.post("/me/password", {',
+    '  currentPassword: data.currentPassword,',
+    '  newPassword: data.newPassword,',
+    '});',
+    "const rules = { currentPassword: 'required|min:8', newPassword: 'required|string|min:8|confirmed' };",
+    "const labels = { currentPassword: 'profile.current-password', newPassword: '#newPassword' };",
+  ].join('\n')), []);
+  // the same names given a real value are
+  assert.deepEqual(vue(`const body = { newPassword: '${FAKE_PASSWORD}' };\n<Login password="${FAKE_PASSWORD}" />`).map((s) => s.line), [1, 2]);
+});
+
+test("Stripe's publishable keys are public; the secret key beside them is found, and neither value is kept", () => {
+  const body = '51Hq' + 'LyjWDarjtT1zdp7dcGh4';
+  const key = (kind, mode) => [kind, mode, body].join('_');
+  const src = [
+    `const stripeKey = '${key('pk', 'live')}';`,
+    `const apiKey = '${key('pk', 'test')}';`,
+    `const placeholderKey = { secretKey: '${['sk', 'test', 'your_key_here'].join('_')}' };`,
+    `const server = { secretKey: '${key('sk', 'live')}' };`,
+    `const sandbox = '${key('sk', 'test')}';`,
+  ].join('\n');
+  const found = secrets(src, 'src/pay.ts', 'typescript');
+  assert.deepEqual(found.map((s) => [s.line, s.svc, s.sev]), [[4, 'Stripe', 'high'], [5, 'Stripe', 'medium']]);
+  assert.ok(!JSON.stringify(found).includes(body));
+  // in a fixture only the live key matters
+  assert.deepEqual(secrets(src, 'src/__fixtures__/pay.ts', 'typescript').map((s) => s.line), [4]);
+});
+
+test('a password kept in a Ruby variable, or one made of words, is still a password', () => {
+  assert.deepEqual(secrets(`class Mailer\n  def initialize\n    @password = "${FAKE_PASSWORD}"\n  end\nend`, 'app/mailer.rb', 'ruby').map((s) => s.line), [3]);
+  const words = ['Company', 'Password'].join('');
+  assert.equal(secrets(`DB_PASSWORD = "${words}"`).length, 1);
+  assert.equal(secrets(`const db = { password: 'Acme-Prod-${words}' };`, 'src/db.ts', 'typescript').length, 1);
+  assert.equal(secrets(`CONN = "Server=db.acme.io;Database=shop;User Id=app;Password=Prod${words};"`).length, 1);
+  // a binding on a line of its own in a component, and one in a tag of a server-side template
+  assert.deepEqual(secrets('<Field\n  :password="form.newPwd2"\n/>', 'src/Form.vue', 'vue'), []);
+  assert.deepEqual(secrets('puts %(<Field :password="form.newPwd2" />)', 'app/page.rb', 'ruby'), []);
+});
