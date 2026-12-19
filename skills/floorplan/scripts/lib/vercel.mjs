@@ -30,11 +30,19 @@ function branchMethods(code) {
   const found = new Set(), away = new Set();
   let refusals = (code.match(/\b405\b/g) || []).length, refused = false;
   const one = `(['"\`])(${METHODS})`;
-  // whether the statement a condition leads to answers 405, as in `=== 'GET') return res.status(405)`
-  const turnsAway = (i) => /^[^;}]{0,200}?\b405\b/.test(code.slice(i, i + 210));
+  // the rest of a condition on the method, and the statement or short block it leads to
+  const after = (i) => {
+    const rest = code.slice(i, i + 700), m = /^([^{;]{0,300}?)\)\s*\{/.exec(rest);
+    const end = m ? braceEnd(rest, m[0].length - 1) : rest.search(/[;}]/);
+    return { cond: m ? m[1] : /^([^;]{0,300}?)\)\s*[\w$]/.exec(rest)?.[1] || '', then: end < 0 ? rest.slice(0, 210) : rest.slice(m ? m[0].length : 0, end), block: !!m };
+  };
+  // `=== 'GET') return res.status(405)`: that method is turned away
+  const turnsAway = (i) => { const { then } = after(i); return then.length <= 300 && /\b405\b/.test(then); };
+  // `!== 'GET')` followed by an error: the others are. One that only does more for them (a sign-in check) says nothing.
+  const turnsOthersAway = (i) => { const { cond, then } = after(i); return !(/&&/.test(cond) && !/\bmethod\b/.test(cond)) && /\b(?:40[045]|501)\b|\bthrow\b|not.?allowed/i.test(then); };
   const branch = (method, i) => { if (turnsAway(i)) { away.add(method); refusals--; } else found.add(method); };
   for (const m of code.matchAll(new RegExp(`\\bmethod\\s*([!=]==?)\\s*${one}\\2`, 'g'))) {
-    if (m[1][0] === '!') { found.add(m[3]); refused = true; } else branch(m[3], m.index + m[0].length);
+    if (m[1][0] === '!') { if (turnsOthersAway(m.index + m[0].length)) { found.add(m[3]); refused = true; } } else branch(m[3], m.index + m[0].length);
   }
   if (/\bswitch\s*\(\s*(?:\w{1,40}\.)?method\s*\)/.test(code)) for (const m of code.matchAll(new RegExp(`\\bcase\\s+${one}\\1`, 'g'))) branch(m[2], m.index + m[0].length);
   for (const m of code.matchAll(/(!\s*)?\[([^\][]{1,200})\]\s*\.includes\(\s*(?:\w{1,40}\.)?method\b/g)) {

@@ -85,6 +85,28 @@ test('dollar signs, groups and function types in a glob call', () => {
   } finally { cleanup(root); }
 });
 
+test("a glob call's own options, hidden files, and an importer in a [param] folder", () => {
+  const page = 'export {};';
+  const root = makeProject({
+    'package.json': '{}',
+    'src/a.js': "import.meta.glob('./pages/*.js', { query: { base: 'preview', eager: true } });\n",
+    'src/b.js': "import.meta.glob('./pages/**/*.js', { exhaustive: true });\n",
+    'src/c.js': "import.meta.glob('./pages/**/*.js');\n",
+    'src/d.js': "import.meta.glob('./pages/.draft/*.js');\n",
+    'src/[id]/e.js': "import.meta.glob('./parts/*.js');\n", 'src/[id]/parts/one.js': page,
+    'src/pages/a.js': page, 'src/preview/pages/b.js': page, 'src/pages/.hidden.js': page, 'src/pages/.draft/c.js': page,
+  }, { repos: ['.'], arch: ARCH });
+  try {
+    scanAndBuild(root);
+    const to = (from) => readGraph(root).links.filter((l) => l.k === 'import' && l.a === `f:src/${from}`).map((l) => l.b.slice(6)).sort();
+    assert.deepEqual(to('a.js'), ['pages/a.js']);
+    assert.deepEqual(to('b.js'), ['pages/.draft/c.js', 'pages/.hidden.js', 'pages/a.js']);
+    assert.deepEqual(to('c.js'), ['pages/a.js']);
+    assert.deepEqual(to('d.js'), ['pages/.draft/c.js']);
+    assert.deepEqual(to('[id]/e.js'), ['[id]/parts/one.js']);
+  } finally { cleanup(root); }
+});
+
 test('a project glob matches what its tool would, and never slowly', async () => {
   const { projectGlob } = await lib('common.mjs');
   const g = (p, f) => projectGlob(p)(f);

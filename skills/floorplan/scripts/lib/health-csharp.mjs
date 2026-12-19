@@ -140,6 +140,32 @@ function globalGuards(code, at, out) {
   }
 }
 
+/**
+ * A filter class's code without what runs once the action has: OnActionExecuted and the like, and whatever follows
+ * await next() in an async filter. Refusing a caller there is too late. (A next() inside an if is the way on for some
+ * callers, so what comes after it still runs before the action for the others.)
+ */
+function beforeAction(code, flat, close, from, to) {
+  const cut = [];
+  let done = from;
+  const bodyOf = (i) => { const brace = flat.indexOf('{', i), arrow = flat.indexOf('=>', i); return arrow >= 0 && arrow < brace ? [arrow, flat.indexOf(';', arrow)] : [brace, close[brace] ?? -1]; };
+  for (const m of flat.slice(from, to).matchAll(/\bOn(?:(?:Action|Resource|Result)Executed|ResultExecuting|ResultExecutionAsync|((?:Action|Resource)ExecutionAsync))\s*\(/g)) {
+    const [a, b] = bodyOf(from + m.index + m[0].length);
+    if (a < done || b < a) continue;
+    done = b;
+    if (!m[1]) { cut.push([a, b]); continue; }
+    for (const n of [...flat.slice(a, Math.min(b, to)).matchAll(/\bnext\s*(?:\.\s*Invoke\s*)?\(/g)].slice(0, 20)) {
+      const at = a + n.index, start = Math.max(flat.lastIndexOf(';', at), flat.lastIndexOf('{', at), flat.lastIndexOf('}', at));
+      let depth = 0;
+      for (let i = a; i < at; i++) { if (flat[i] === '{') depth++; else if (flat[i] === '}') depth--; }
+      if (depth === 1 && !/\b(?:if|else)\b/.test(flat.slice(start, at))) { cut.push([at, b]); break; }
+    }
+  }
+  let out = '', i = from;
+  for (const [a, b] of cut.sort((x, y) => x[0] - y[0])) { if (a > i) out += code.slice(i, a); i = Math.max(i, b); }
+  return out + code.slice(i, to);
+}
+
 /** Filters added for every controller, and what each filter class in this file does: whether its code turns callers away. */
 function filterFindings({ code, flat }, types, at, out) {
   for (const m of code.matchAll(CS_GLOBAL_FILTER)) {
@@ -152,7 +178,7 @@ function filterFindings({ code, flat }, types, at, out) {
   for (const m of flat.matchAll(/\bclass\s+(\w{1,200})/g)) {
     if (!filters.delete(m[1])) continue;
     const open = flat.indexOf('{', m.index);
-    const rejects = open >= 0 && close[open] > 0 && CS_REJECTS.test(code.slice(open, Math.min(close[open], open + 20000)));
+    const rejects = open >= 0 && close[open] > 0 && CS_REJECTS.test(beforeAction(code, flat, close, open, Math.min(close[open], open + 20000)));
     out.push({ k: 'cs-filter', name: m[1], line: at(m.index), ...(rejects ? { rejects } : {}) });
     if (rejects && /Attribute$/.test(m[1])) out.push({ k: 'guard-def', name: m[1].replace(/Attribute$/, ''), line: at(m.index) });
   }
