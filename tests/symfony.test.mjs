@@ -320,3 +320,25 @@ test('PHP route config chained through several add() calls, and methods joined w
   });
   assert.deepEqual(keys.sort(), ['GET /first', 'GET /items', 'PATCH /second', 'POST /items', 'PUT /second']);
 });
+
+test("a route on a class whose __invoke() is inherited, and the standard recipe's routing.controllers", () => {
+  const { keys } = symfony({
+    'config/routes.yaml': 'controllers:\n    resource: routing.controllers\n',
+    'src/Base/Page.php': controller('App\\Base', 'Page', '    public function __invoke() {}').replace('class Page', 'abstract class Page'),
+    'src/Controller/Home.php': controller('App\\Controller', 'Home', '').replace('class Home', "#[Route('/home', methods: ['GET'])]\nclass Home extends \\App\\Base\\Page"),
+    'src/Elsewhere/Items.php': controller('App\\Elsewhere', 'Items', "    #[Route('/items', methods: ['GET'])]\n    public function items() {}"),
+  });
+  assert.deepEqual(keys.sort(), ['GET /home', 'GET /items']);
+});
+
+test('PHP route config giving the controller as a default', () => {
+  const root = makeProject({
+    'composer.json': '{"require":{"symfony/framework-bundle":"^7"}}',
+    'config/routes.php': "<?php\nuse Symfony\\Component\\Routing\\Loader\\Configurator\\RoutingConfigurator;\nuse App\\Controller\\A;\nreturn function (RoutingConfigurator $routes) {\n    $routes->add('items', '/items')->defaults(['_controller' => [A::class, 'items']])->methods(['GET']);\n};\n",
+    'src/Controller/A.php': controller('App\\Controller', 'A', '    public function items() {}'),
+  }, ARCH);
+  try {
+    run('scan.mjs', root); run('build.mjs', root, '--no-claude-md');
+    assert.deepEqual(readGraph(root).routes.map((r) => `${r.m} ${r.p} ${r.f}`), ['GET /items src/Controller/A.php']);
+  } finally { cleanup(root); }
+});

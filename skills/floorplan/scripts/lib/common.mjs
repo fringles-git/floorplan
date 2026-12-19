@@ -82,8 +82,9 @@ export function globToRegExp(glob) {
  * paths, or null when it can't be read. It isn't turned into a RegExp: a few stars in one are enough to take minutes
  * on a long file name, and the pattern is the project's. Here a star that fails only ever moves on from the last one,
  * so a test costs at most pattern × path. Brackets are always a set of characters, as in those tools, unless escaped.
+ * With hidden: false, a wildcard doesn't reach files and folders starting with a dot; the pattern has to name the dot.
  */
-export function projectGlob(glob) {
+export function projectGlob(glob, { hidden = true } = {}) {
   const choices = glob.length <= 300 ? expandBraces(glob) : null;
   if (!choices) return null;
   const patterns = [];
@@ -92,19 +93,20 @@ export function projectGlob(glob) {
     if (parts[parts.length - 1] === '**') parts.push('*'); // src/** is what's in src, not src itself
     const compiled = parts.map((s) => (s === '**' ? ANY : segmentTokens(s)));
     if (compiled.includes(null)) return null;
+    for (const [i, t] of compiled.entries()) if (t !== ANY) t.dot = hidden || /^\\?\./.test(parts[i]);
     patterns.push(compiled);
   }
-  return (p) => { const segs = p.split('/'); return patterns.some((t) => wildMatch(t, segs, (want, seg) => wildMatch(want, seg, (c, ch) => c(ch)))); };
+  return (p) => { const segs = p.split('/'); return patterns.some((t) => wildMatch(t, segs, (want, seg) => (want.dot || seg[0] !== '.') && wildMatch(want, seg, (c, ch) => c(ch)), (seg) => hidden || seg[0] !== '.')); };
 }
 const ANY = Symbol('any number of these');
 
-/** Whether `items` fit `want`, where ANY stands for any number of them. Only the last ANY is ever retried. */
-function wildMatch(want, items, fits) {
+/** Whether `items` fit `want`, where ANY stands for any number of them (those it may pass over). Only the last ANY is ever retried. */
+function wildMatch(want, items, fits, passes = () => true) {
   let w = 0, i = 0, star = -1, from = 0;
   while (i < items.length) {
     if (w < want.length && want[w] === ANY) { star = w++; from = i; }
     else if (w < want.length && fits(want[w], items[i])) { w++; i++; }
-    else if (star >= 0) { w = star + 1; i = ++from; }
+    else if (star >= 0 && passes(items[from])) { w = star + 1; i = ++from; }
     else return false;
   }
   while (w < want.length && want[w] === ANY) w++;

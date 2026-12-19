@@ -842,8 +842,14 @@ function typedShorthandArgs(code, pathEnd) {
   const firstComma = /^\s*,\s*/.exec(tail);
   if (!firstComma) return { hooks: [], handler: '' };
   const start = firstComma[0].length;
-  const last = (from) => { const args = callArgs(tail, from); return args ? args.at(-1) || '' : tail.slice(from); };
-  if (tail[start] !== '{') return { hooks: [], handler: last(start) };
+  const last = (from) => { const args = callArgs(tail, from); return args ? args.filter((a) => a.trim()).at(-1) || '' : tail.slice(from); };
+  if (tail[start] !== '{') {
+    // what's between the path and the handler, as Express takes its middleware: post('/x', requireAuth, save)
+    const args = callArgs(tail, start)?.filter((a) => a.trim());
+    const fn = args ? -1 : tail.slice(start).search(/(?:async\s{0,20})?(?:\([^()]{0,300}\)\s{0,20}(?::[^=;]{1,100})?=>|function\b|[\w$]{1,60}\s{0,20}=>)/);
+    const before = args ? args.slice(0, -1) : fn > 0 ? tail.slice(start, start + fn).split(',') : [];
+    return { hooks: before.map((a) => a.trim()).filter((a) => a && !/^(?:async\b|function\b|\(|[\w$]+\s*=>)|(?:opts|options|config|schema)$/i.test(a)), handler: last(start) };
+  }
   const fields = callArgs(tail, start + 1, tail.length, '}');
   if (!fields) return { hooks: [], handler: tail.slice(start) };
   const value = (names) => fields.flatMap((f) => { const m = /^\s*(["']?)([\w$]+)\1\s*:\s*([\s\S]*)$/.exec(f); return m && names.includes(m[2]) ? [m[3]] : []; });
@@ -852,7 +858,7 @@ function typedShorthandArgs(code, pathEnd) {
   const methods = (names) => fields.filter((f) => names.includes(/^\s*(?:async\s+)?([\w$]+)\s*\(/.exec(f)?.[1]));
   const inline = [...given.filter((v) => /^(?:async\b|function\b|\(|[\w$]+\s*=>)/.test(v)), ...methods(['preHandler', 'onRequest', 'preValidation'])];
   const nextComma = /^\s*,\s*/.exec(tail.slice(fields.end + 1));
-  const own = nextComma ? last(fields.end + 1 + nextComma[0].length) : [...value(['handler']), ...methods(['handler'])].join('\n');
+  const own = (nextComma && last(fields.end + 1 + nextComma[0].length)) || [...value(['handler']), ...methods(['handler'])].join('\n');
   return { hooks: given.filter((v) => !inline.includes(v)), handler: [...inline, own].join('\n') };
 }
 
@@ -2173,7 +2179,8 @@ export function buildHealth({ graph, scan, arch, root }) {
     if (r.framework !== 'vercel') continue;
     const whole = functionCode(r.file, (p) => scanByPath.has(p), readSource); // (a check that is commented out checks nothing)
     // …nor does one only another method goes through, or one that's imported and not called
-    const body = methodCode(whole, r.method).replace(/^[ \t]*import\b[^;'"]{0,2000}['"][^'"\n]{0,500}['"]/gm, '');
+    const body = methodCode(whole, r.method).replace(/^[ \t]*import\b[^;'"]{0,2000}['"][^'"\n]{0,500}['"]/gm, '')
+      .replace(/^[ \t]*(?:const|let|var)\s+(?:\{[^}]{0,2000}\}|[\w$]{1,60})\s*=\s*require\(\s*['"][^'"\n]{0,500}['"]\s*\)(?:\.\w{1,60})?/gm, '');
     const rec = { k: 'route', line: r.line, method: r.method, fn: r.method, vercel: true }; // (runs on its own, not behind an Express app in the same repo)
     const wrapper = /(?:\bexport\s+default|\bmodule\.exports\s*=)\s+((?:[A-Za-z_$][\w$.]{0,60}\s*\(\s*){1,5})/.exec(body)?.[1].match(/[A-Za-z_$][\w$]*(?=\s*\()/g)?.find(isJsGuardName);
     if (wrapper) Object.assign(rec, { guard: wrapper, via: 'wrapper' });
