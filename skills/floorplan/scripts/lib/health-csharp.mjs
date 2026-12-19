@@ -18,6 +18,13 @@ const CS_GLOBAL_GUARDS = [
 ];
 // Custom attributes that check the caller: class FeatureAttribute : AuthorizeAttribute
 const CS_AUTH_BASE = /^(AuthorizeAttribute|IAuthorizationFilter|IAsyncAuthorizationFilter|IAuthorizeData)$/;
+// The other MVC filters. They serve for caching, logging and validation as much as for sign-in, so one counts as a
+// check only when its own code turns callers away (CS_REJECTS); otherwise build goes by its name, and only says so.
+const CS_FILTER_BASE = /^(?:I(?:Async)?(?:Resource|Action|Authorization)Filter|ActionFilterAttribute)$/;
+// (it sets the result or the status, throws, or sends to a sign-in page; one that only reads a 403 to log it doesn't)
+const CS_REJECTS = /\.Result\s*=(?!=)[^;]{0,300}?(?:Unauthorized|Forbid|Challenge|40[13]\b|log-?in|sign-?in)|\bStatusCode\s*=(?!=)[^;=]{0,60}?40[13]\b|\bthrow\s+new\s+(?:Unauthorized|Forbidden|Authentication)|\b(?:Challenge|Forbid)Async\s*\(|\bRedirect\w{0,40}\s*\([^;]{0,200}?(?:log-?in|sign-?in)/i;
+// A filter registered once for every controller: options.Filters.Add<CheckLoginFilter>(), .Add(new X(…)), .Add(typeof(X))
+const CS_GLOBAL_FILTER = /\bFilters\s*\.\s*Add(?:Service)?\s*(?:<\s*([\w.]{1,200})\s*>|\(\s*(?:new\s+|typeof\s*\(\s*)([\w.]{1,200}))/g;
 // Framework base classes: following them further says nothing about the project's own checks
 const CS_FRAMEWORK_BASE = /^(ControllerBase|Controller|Hub|PageModel|ComponentBase|object|Object|I[A-Z]\w*)$/;
 // A method declaration on one line: modifiers, then a return type and the name before its (
@@ -133,6 +140,52 @@ function globalGuards(code, at, out) {
   }
 }
 
+/**
+ * A filter class's code without what runs once the action has: OnActionExecuted and the like, and whatever follows
+ * await next() in an async filter. Refusing a caller there is too late. (A next() inside an if is the way on for some
+ * callers, so what comes after it still runs before the action for the others.)
+ */
+function beforeAction(code, flat, close, from, to) {
+  const cut = [];
+  let done = from;
+  const bodyOf = (i) => { const brace = flat.indexOf('{', i), arrow = flat.indexOf('=>', i); return arrow >= 0 && arrow < brace ? [arrow, flat.indexOf(';', arrow)] : [brace, close[brace] ?? -1]; };
+  for (const m of flat.slice(from, to).matchAll(/\bOn(?:(?:Action|Resource|Result)Executed|ResultExecuting|ResultExecutionAsync|((?:Action|Resource)ExecutionAsync))\s*\(/g)) {
+    const [a, b] = bodyOf(from + m.index + m[0].length);
+    if (a < done || b < a) continue;
+    done = b;
+    if (!m[1]) { cut.push([a, b]); continue; }
+    for (const n of [...flat.slice(a, Math.min(b, to)).matchAll(/\bnext\s*(?:\.\s*Invoke\s*)?\(/g)].slice(0, 20)) {
+      const at = a + n.index, start = Math.max(flat.lastIndexOf(';', at), flat.lastIndexOf('{', at), flat.lastIndexOf('}', at));
+      let depth = 0;
+      for (let i = a; i < at; i++) { if (flat[i] === '{') depth++; else if (flat[i] === '}') depth--; }
+      if (depth === 1 && !/\b(?:if|else)\b/.test(flat.slice(start, at))) { cut.push([at, b]); break; }
+    }
+  }
+  let out = '', i = from;
+  for (const [a, b] of cut.sort((x, y) => x[0] - y[0])) { if (a > i) out += code.slice(i, a); i = Math.max(i, b); }
+  return out + code.slice(i, to);
+}
+
+/** Filters added for every controller, and what each filter class in this file does: whether its code turns callers away. */
+function filterFindings({ code, flat }, types, at, out) {
+  for (const m of code.matchAll(CS_GLOBAL_FILTER)) {
+    const name = (m[1] || m[2]).split('.').pop();
+    if (name !== 'AuthorizeFilter') out.push({ k: 'cs-global-filter', name, line: at(m.index) });
+  }
+  const filters = new Map(types.filter((t) => t.bases.some((b) => CS_FILTER_BASE.test(b))).map((t) => [t.name, t]));
+  if (!filters.size) return;
+  const close = closers(flat);
+  for (const m of flat.matchAll(/\bclass\s+(\w{1,200})/g)) {
+    const bases = filters.get(m[1])?.bases;
+    if (!filters.delete(m[1])) continue;
+    const authorize = bases.includes('AuthorizeAttribute'), authFilter = bases.some((b) => /^I(?:Async)?AuthorizationFilter$/.test(b));
+    const open = flat.indexOf('{', m.index);
+    const rejects = open >= 0 && close[open] > 0 && CS_REJECTS.test(beforeAction(code, flat, close, open, Math.min(close[open], open + 20000)));
+    out.push({ k: 'cs-filter', name: m[1], line: at(m.index), ...(rejects ? { rejects } : {}), ...(authorize ? { authorize } : {}), ...(authFilter ? { authFilter } : {}) });
+    if (rejects && /Attribute$/.test(m[1])) out.push({ k: 'guard-def', name: m[1].replace(/Attribute$/, ''), line: at(m.index) });
+  }
+}
+
 /** Custom auth attributes, base classes that carry [Authorize], and base-class chains the build follows. */
 function typeFindings(types, out) {
   for (const t of types) {
@@ -154,6 +207,7 @@ export function csRoutes(src, f, out, signatureCheck) {
   const types = f.csTypes || [];
   globalGuards(blanked.code, at, out);
   typeFindings(types, out);
+  filterFindings(blanked, types, at, out);
   const checks = callerCheckingMethods(blanked, types, at);
   for (const c of checks) if (c.owner) out.push({ k: 'caller-check', name: `${c.owner}.${c.method}`, line: c.line });
   const checkingNames = new Set(checks.map((c) => c.method));
@@ -171,7 +225,7 @@ export function csRoutes(src, f, out, signatureCheck) {
   };
   let after = 0; // the first route on a later line than the current one
   routes.forEach((r, idx) => {
-    const rec = { k: 'route', line: r.line, method: r.method, fn: r.handler, decos: r.auth?.decos || [], ...(r.handlerRef ? { handlerRef: r.handlerRef } : {}) };
+    const rec = { k: 'route', line: r.line, method: r.method, fn: r.handler, decos: r.auth?.decos || [], ...(r.var ? { minimal: true } : {}), ...(r.handlerRef ? { handlerRef: r.handlerRef } : {}) };
     if (r.auth?.anonymous) rec.public = true;
     else if (r.auth?.guard) Object.assign(rec, { guard: r.auth.guard, via: 'attribute' });
     if (after <= idx) after = idx + 1;
