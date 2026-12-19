@@ -210,3 +210,27 @@ test('methods exported through a list are endpoints, whether kept here or in ano
   assert.deepEqual(functionsOf({ 'api/a.ts': 'const run = () => {};\nconst limit = 1;\nexport { run as GET, run as POST, limit };\n' }), ['GET /api/a api/a.ts:3', 'POST /api/a api/a.ts:3']);
   assert.deepEqual(functionsOf({ 'api/b.ts': 'const GET_ALL = 1;\nexport { GET_ALL };\n' }), []);
 });
+
+test('an app is told from a handler by what is exported, through re-exports, wrappers and factories', () => {
+  const app = "import express from 'express';\nconst app = express();\napp.use(routes);\nexport default app;\n";
+  const left = (files) => assert.deepEqual(functionsOf(files), [], JSON.stringify(files));
+  left({ 'src/b.js': app, 'src/a.js': "export { default } from './b.js';\n", 'api/a.js': "export { default } from '../src/a.js';\n" });
+  left({ 'api/a.js': "import express from 'express';\nimport serverless from 'serverless-http';\nconst app = express();\nconst handler = serverless(app);\nexport default handler;\n" });
+  left({ 'src/app.js': app, 'api/a.js': "import app from '../src/app.js';\nexport default function handler(req, res) {\n  return app(req, res);\n}\n" });
+  left({ 'src/app.js': "import express from 'express';\nexport function createApp() {\n  const app = express();\n  return app;\n}\n", 'api/a.js': "import { createApp } from '../src/app.js';\nexport default createApp();\n" });
+  // a helper kept beside a server isn't one
+  assert.deepEqual(functionsOf({ 'src/auth.js': "import express from 'express';\nexport const dev = express();\nexport const withAuth = (f) => f;\n", 'api/a.js': "import { withAuth } from '../src/auth.js';\nexport default withAuth(function h(req, res) { res.end(); });\n" }), ['ANY /api/a api/a.js:2']);
+});
+
+test('export * and longer re-export chains are followed', () => {
+  assert.deepEqual(functionsOf({ 'src/h.js': 'export async function GET() {}\nexport async function POST() {}\n', 'api/a.js': "\nexport * from '../src/h.js';\n" }), ['GET /api/a api/a.js:2', 'POST /api/a api/a.js:2']);
+  assert.deepEqual(functionsOf({ 'src/b.js': "export default (req, res) => {\n  if (req.method !== 'POST') return res.status(405).end();\n};\n", 'src/a.js': "export { default } from './b.js';\n", 'api/a.js': "export { default } from '../src/a.js';\n" }), ['POST /api/a api/a.js:1']);
+  assert.deepEqual(functionsOf({ 'src/x.js': "export * from './y.js';\n", 'src/y.js': "export * from './x.js';\n", 'api/a.js': "export * from '../src/x.js';\n" }), []);
+});
+
+test('imports written to be slow to read are read in time', () => {
+  const src = `import { ${'a, '.repeat(160)}b }\n`.repeat(2000) + `export default a(${Array.from({ length: 60 }, (_, i) => 'a' + i).join(', ')});\n`;
+  const start = performance.now();
+  functionsOf({ 'api/a.js': src });
+  assert.ok(performance.now() - start < 3000);
+});

@@ -116,3 +116,12 @@ test("comments don't count, and text in strings does", () => {
   for (const [unit, lang] of [['/*', 'javascript'], ['"""', 'python'], ['<!--', 'html'], ['`', 'javascript'], [' #', 'python'], ["'\\\\", 'javascript']]) sketch(unit.repeat(250000), lang);
   assert.ok(Date.now() - t < 5000, `took ${Date.now() - t} ms`);
 });
+
+test('the tables a query reads, and code after an escaped slash, count in the sketch; a lifetime opens no string', () => {
+  const sql = (t) => `select id, name\nfrom ${t} c\njoin orders o on o.cid = c.id\nwhere o.total > 100\n`;
+  assert.notEqual(sketch(sql('customers'), 'sql'), sketch(sql('invoices'), 'sql'));
+  const js = (w) => `const a = one(two, three);\nx = s.replace(/\\//g, ${w});\nreturn a + x;\n`;
+  assert.notEqual(sketch(js('first'), 'javascript'), sketch(js('second'), 'javascript'));
+  const rust = "fn f<'a>(x: &'a str) -> &'a str { x }";
+  assert.equal(sketch(`${rust} // why it lives\n`, 'rust'), sketch(`${rust}\n`, 'rust'));
+});

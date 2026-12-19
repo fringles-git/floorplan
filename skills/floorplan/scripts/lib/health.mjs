@@ -138,7 +138,7 @@ const FILE_PATH_VALUE = /^[\w@.-]+(?:\/[\w@.-]+)+\.(?:[cm]?[jt]sx?|vue|svelte|as
 // (?: or (?=, a [set] or a \w that repeats. Brackets or a backslash alone turn up in passwords people choose.
 const REGEX_VALUE = /\(\?(?:[:=!]|<[=!A-Za-z]|P<|i\))|\[\^?[^\][]{1,60}\](?:[*+?]|\{\d)|\\[wdsWDS](?:[*+?]|\{\d)/;
 // Rules a form checks a field by, not its value: 'required|string|min:8|confirmed' (Laravel, VeeValidate)
-const RULES_VALUE = /^(?=.*\b(?:required|nullable|sometimes|confirmed|min:\d+|max:\d+)(?:\||$))[a-z_]{2,30}(?::[\w,.-]{1,60})?(?:\|[a-z_]{2,30}(?::[\w,.-]{1,60})?)+$/i;
+const RULES_VALUE = /^(?=.*\b(?:required(?:_[a-z_]{2,30}:[\w,.-]{1,60})?|nullable|sometimes|confirmed|min:\d+|max:\d+)(?:\||$))[a-z_]{2,30}(?::[\w,.-]{1,60})?(?:\|[a-z_]{2,30}(?::[\w,.-]{1,60})?)+$/i;
 // The field's own name, kept under that name (#215): a translation key, a selector or a form field
 // (newPassword: 'profile.new-password', password: '#newPassword'). Words only, and the last of them must be that
 // field: DB_PASSWORD = "CompanyPassword" is a password someone chose.
@@ -240,7 +240,8 @@ function notAnAssignment(m, text, sqlish, markup) {
   const op = /^\s*(:=|=>|=|:)/.exec(whole.slice(q.length * 2 + name.length))?.[1];
   if (op === '=' && m[3] === '"' && (markup || /<[A-Za-z][\w.-]*\s[^<>]*$/.test(text.slice(0, m.index))) && /(?:^|\s)(?:v-bind|v-model|v-on)?[:@]$/.test(text.slice(Math.max(0, m.index - 12), m.index))) return true;
   if (op !== ':') return false;
-  if (q && /\?\s*$/.test(text.slice(0, m.index))) return true;
+  // (the second answer can still be a password someone typed: isDev ? 'password' : 'Xk29…')
+  if (q && /\?\s*$/.test(text.slice(0, m.index))) return AUTOFILL_VALUE.test(value) || !valueLooksReal(value, 'password') || /^[A-Za-z]+(?:[-_. ][A-Za-z]+)*$/.test(value);
   // (psql reads :'name' as a variable with or without a space before it: PASSWORD:'app_password')
   return sqlish && !q && /^password$/i.test(name) && /^[A-Za-z_]\w*$/.test(value) && /^\s*:["']/.test(whole.slice(name.length));
 }
@@ -292,7 +293,7 @@ function findSecrets(src, f, out) {
   const quoted = /(["']?)([A-Za-z_][\w.-]*)\1\s*(?::=|=>|=|:)\s*(?:[rbuRBU]{1,2})?(["'`])([^"'`\n]{6,200})\3/g;
   const unquoted = /^\s*(?:export\s+)?([A-Za-z_][\w.-]*)\s*[:=]\s*([^\s#'"]{6,200})\s*(?:#.*)?$/;
   const sqlish = ['shell', 'sql'].includes(f.lang) || /\.(sh|bash|sql|psql)$/i.test(f.path);
-  const markup = ['vue', 'html', 'svelte', 'astro', 'javascript', 'typescript'].includes(f.lang) || /\.(vue|html?|svelte|astro|blade\.php|twig|phtml|cshtml)$/i.test(f.path);
+  const markup = ['vue', 'html', 'svelte', 'astro'].includes(f.lang) || /\.(vue|html?|svelte|astro|blade\.php|twig|phtml|cshtml)$/i.test(f.path);
   lines.forEach((text, i) => {
     // (in SQL, and in the SQL a shell script hands to psql, a line starting with -- is a comment)
     if (text.length > 400 || ENV_LOOKUP.test(text) || PUBLIC_TOKEN_LINE.test(text) || inDoc.has(i + 1) || /^\s*(#|\/\/|\*|\/\*|<!--)/.test(text) || (sqlish && /^\s*--\s/.test(text))) return;
@@ -502,12 +503,12 @@ function fastifyHooks(code) {
     const arg = callArgs(code, m.index + m[0].length, 4000)?.[0]?.trim();
     if (!arg) continue;
     const name = arg.replace(/^\[\s*/, '').split(',').map(useArgName).find(Boolean) || (/^(?:async\b|function\b|\()/.test(arg) && HOOK_REJECTS.test(arg) ? 'addHook' : null);
-    if (name) hooks.push({ name, v: m[1], index: m.index, from: 1, to: Infinity, block: -1, ...(name === 'addHook' && HOOK_PICKS.test(arg) ? { partial: true } : {}) });
+    if (name) hooks.push({ name, v: m[1], index: m.index, from: 1, to: Infinity, block: -1, ...(HOOK_PICKS.test(name === 'addHook' ? arg : functionNamed(code, arg)?.body || '') ? { partial: true } : {}) });
   }
   if (!hooks.length) return hooks;
   // the braces around each hook, and each x.register(…) call, in one pass over the code outside strings
   const makers = [...code.matchAll(/(?<![\w$.])(?:const|let|var)\s+([A-Za-z_$][\w$]{0,60})\s*(?::[^=;\n]{1,200}?)?=\s*(?:await\s+)?(?:[Ff]astify)\s*(?:<[^;()]{0,200}?>\s*)?\(/g)].map((m) => ({ v: m[1], index: m.index, block: -1 }));
-  const registers = [...code.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]{0,60})\s*\.register\s*\(/g)].slice(0, 500).map((m) => ({ v: m[1], index: m.index + m[0].length - 1, at: m.index, line: at(m.index), from: at(m.index), to: 0 }));
+  const registers = [...code.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]{0,60})\s*\.register\s*\(/g)].slice(0, 500).map((m) => ({ v: m[1], index: m.index + m[0].length - 1, at: m.index, line: at(m.index), from: at(m.index), to: 0, param: PLUGIN_PARAM.exec(code.slice(m.index + m[0].length, m.index + m[0].length + 500))?.slice(1).find(Boolean) }));
   const opened = new Map(registers.map((r) => [r.index, r]));
   const marks = [...hooks, ...makers].sort((a, b) => a.index - b.index);
   const open = [], parens = [];
@@ -524,21 +525,25 @@ function fastifyHooks(code) {
   }
   // a plugin written as a function of this file and registered by name: app.register(orders)
   for (const r of registers.slice(0, 100)) {
-    const name = /^\s*([A-Za-z_$][\w$]{0,60})\s*[,)]/.exec(code.slice(r.index + 1, r.index + 100))?.[1]?.replace(/\$/g, '\\$');
-    const fn = name && new RegExp(`(?<![\\w$.])(?:function\\s+${name}\\s*\\(|(?:const|let|var)\\s+${name}\\s*(?::[^=\\n]{1,100})?=\\s*(?:async\\s*)?(?:function\\b[^(]{0,60})?\\()`).exec(code);
-    if (!fn) continue;
-    const params = code.indexOf(')', fn.index), open = params < 0 ? -1 : code.indexOf('{', params);
-    const body = bracedBody(code, open);
-    if (body) registers.push({ ...r, named: true, from: at(fn.index), to: at(open + body.length - 1) });
+    const fn = functionNamed(code, /^\s*([A-Za-z_$][\w$]{0,60})\s*[,)]/.exec(code.slice(r.index + 1, r.index + 100))?.[1]);
+    if (fn) registers.push({ ...r, named: true, param: fn.param, from: at(fn.index), to: at(fn.end) });
   }
+  // the registers around a line, by line: asked for each hook and route
+  const aroundLine = new Map();
+  const registersAround = (line) => { if (!aroundLine.has(line)) aroundLine.set(line, registers.filter((r) => r.at >= 0 && r.from <= line && r.to >= line).sort((a, b) => b.from - a.from)); return aroundLine.get(line); };
   for (const h of hooks) {
     if (makers.some((x) => x.v === h.v && x.block === h.block)) h.root = true;
     // a route is behind it on the same instance, or on a plugin registered on that instance, however deep
     h.covers = (v, line) => {
-      const around = registers.filter((r) => r.at > h.block && r.at >= 0 && r.line >= h.from && r.line <= h.to && r.from <= line && r.to >= line);
+      const every = registersAround(line), around = every.filter((r) => r.at > h.block && r.line >= h.from && r.line <= h.to);
       if ((line < h.from || line > h.to) && !around.some((r) => r.named)) return false;
-      for (const r of around.sort((a, b) => b.from - a.from)) v = r.v;
-      return v === h.v;
+      // a plugin also registered where the hook doesn't reach answers there without it
+      const hookLine = at(h.index);
+      if (every.some((r) => r.named && !around.includes(r) && !(r.from <= hookLine && r.to >= hookLine))) return false;
+      // outwards, plugin by plugin: the instance it's given is the one it was registered on; any other name stays what it is
+      const levels = [...new Set(around.map((r) => `${r.from}|${r.to}`))].map((k) => around.filter((r) => `${r.from}|${r.to}` === k));
+      const reaches = (v, i) => (i >= levels.length ? v === h.v : levels[i].every((r) => reaches(r.param && r.param !== v ? v : r.v, i + 1)));
+      return reaches(v, 0);
     };
   }
   return hooks;
@@ -547,7 +552,19 @@ function fastifyHooks(code) {
 const HOOK_REJECTS = /\.(?:code|status|sendStatus)\(\s*40[13]\b|\bjwtVerify\s*\(|\b(?:Unauthorized|Forbidden)\w{0,20}\s*\(|\bunauthorized\s*\(/;
 
 // one that looks at which address is asked for may let some through: if (!req.url.startsWith('/admin')) return;
-const HOOK_PICKS = /\.\s*(?:url|originalUrl|routeOptions|routerPath|routeConfig)\b|\{[^{}]{0,200}\b(?:url|originalUrl|routeOptions|routerPath)\b[^{}]{0,200}\}\s*=\s*\w/;
+const HOOK_PICKS = /\.\s*(?:context\s*\??\.\s*config|url|originalUrl|routeOptions|routerPath|routeConfig)\b|\{[^{}]{0,200}\b(?:url|originalUrl|routeOptions|routerPath)\b[^{}]{0,200}\}\s*=\s*\w/;
+
+// the instance a plugin written in place is given: async (child, opts) => …
+const PLUGIN_PARAM = /^\s*(?:[\w$.]{1,60}\(\s*)?(?:async\s*)?(?:function\b[^(]{0,60})?(?:\(\s*([\w$]{1,60})[^()]{0,300}\)\s*(?:=>|\{|:)|([\w$]{1,60})\s*=>)/;
+/** A function of this file by its name, { index, end, param, body }, or null. */
+function functionNamed(code, name) {
+  if (!name || !/^[A-Za-z_$][\w$]{0,60}$/.test(name)) return null;
+  const n = name.replace(/\$/g, '\\$');
+  const fn = new RegExp(`(?<![\\w$.])(?:function\\s+${n}\\s*\\(|(?:const|let|var)\\s+${n}\\s*(?::[^=\\n]{1,100})?=\\s*(?:async\\s*)?(?:function\\b[^(]{0,60})?\\()`).exec(code);
+  if (!fn) return null;
+  const params = code.indexOf(')', fn.index), open = params < 0 ? -1 : code.indexOf('{', params), body = bracedBody(code, open);
+  return body ? { index: fn.index, end: open + body.length - 1, param: /^\s*([\w$]{1,60})/.exec(code.slice(fn.index + fn[0].length, params))?.[1], body } : null;
+}
 
 /** The text from the { at `open` to the } that closes it, outside strings; '' when there's none within 20,000 characters. */
 function bracedBody(code, open) {
@@ -681,6 +698,15 @@ function envSecretNames(code) {
   return names;
 }
 let lastSecretNames = { code: null, names: null };
+// What a handler usually calls the request, or a part of it
+const REQUEST_NAME = /^(?:req|request|ctx|context|c|event|e|evt|headers?|query|body|params|this|args|input)$/i;
+/** Whether the other side of a comparison can come from the request: not a setting kept elsewhere (cfg.mode). */
+function sentByCaller(side, body) {
+  const root = /^([A-Za-z_$][\w$]*)(?:\.[\w$]+)*$/.exec(side)?.[1];
+  if (!root || REQUEST_NAME.test(root)) return true;
+  const n = root.replace(/\$/g, '\\$');
+  return new RegExp(`\\b(?:const|let|var)\\s[^;=]{0,300}(?<![\\w$])${n}(?![\\w$])|\\([^()]{0,300}(?<![\\w$])${n}(?![\\w$])[^()]{0,300}\\)\\s*(?::[^={}]{0,100})?(?:=>|\\{)|(?<![\\w$.])${n}\\s*(?:=>|=(?!=))`).test(body);
+}
 /** envSecretNames of a whole file, kept until another file is read: it's asked once per route. */
 function fileSecretNames(code) {
   if (lastSecretNames.code !== code) lastSecretNames = { code, names: envSecretNames(code) };
@@ -700,7 +726,7 @@ function comparesEnvSecret(code, body) {
     // (the variable itself, not a property with its name: req.headers.expected)
     const [a, b] = [/^[\w$]+$/.test(m[1]) && body[m.index - 1] !== '#' ? m[1] : '', m[2].split(/[^\w$.]/)[0] || m[2]];
     const other = names.has(b) ? m[1] : names.has(a) ? m[2] : null;
-    if (other && !/^(?:undefined|null|''|""|``|true|false|['"`]\w{0,20}['"`]?)$/.test(other) && !/^typeof\b/.test(other)) return true;
+    if (other && !/^(?:undefined|null|void|\d+|''|""|``|true|false|['"`]\w{0,20}['"`]?)$/.test(other) && !/^typeof\b/.test(other) && sentByCaller(other, body)) return true;
   }
   return false;
 }

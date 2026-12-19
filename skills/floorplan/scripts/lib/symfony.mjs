@@ -193,7 +193,10 @@ export function symfonyRoutes(files, read) {
         return;
       }
       if (e.resource.startsWith('@') && !e.resource.startsWith('@base')) return; // a bundle's routes
-      const target = abs(e.resource, from);
+      // the project's folder, as older config writes it; another parameter's value can't be known from here
+      const resource = e.resource.replace(/^%kernel\.project_dir%(?=\/|$)/, '@base').replace(/^%kernel\.root_dir%(?=\/|$)/, '@base/src');
+      if (resource.includes('%')) { unread.push({ file: from, line: e.line }); unreadHere = true; return; }
+      const target = abs(resource, from);
       const match = filesAt(target);
       // a folder with no type is read for its classes' attributes, as Symfony's attribute loader takes it
       const classesIn = attribute || (!e.type && !hasGlob(target) && !byPath.has(target));

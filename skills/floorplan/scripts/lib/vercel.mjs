@@ -136,34 +136,98 @@ function exportLists(code) {
 }
 const IS_METHOD = new RegExp(`^(?:${METHODS})$`);
 
-/** A function's code, with comments blanked: its file's, and the files' it passes on (export { default } from '../src/orders.js'). */
-export function functionCode(file, has, read) {
+/** Each `export * from './…'` in the code, as { spec, index }. */
+const exportStars = (code) => [...code.matchAll(/^[ \t]*export\s*\*\s*from\s*['"](\.[^'"\n]{1,300})['"]/gm)].slice(0, 50).map((m) => ({ spec: m[1], index: m.index + m[0].search(/\S/) }));
+
+/** The HTTP methods a file exports, itself or from another file (export { GET } from, export * from): Map of method -> index. */
+function exportedMethods(file, has, read, seen = new Set()) {
+  const found = new Map();
+  if (seen.has(file) || seen.size >= 20) return found;
+  seen.add(file);
   const code = stripCStyle(read(file));
-  // (`default as database` passes on something else than a handler)
-  const targets = exportLists(code).filter((x) => x.spec?.startsWith('.') && x.names.some((n) => n.as === 'default' || IS_METHOD.test(n.as))).map((x) => importedFile(file, x.spec, has));
-  return [code, ...[...new Set(targets)].filter(Boolean).slice(0, 10).map((p) => stripCStyle(read(p)))].join('\n');
+  for (const m of code.matchAll(NAMED_EXPORT)) found.set(m[1], m.index + m[0].search(/\S/));
+  for (const x of exportLists(code)) for (const n of x.names) if (IS_METHOD.test(n.as) && !found.has(n.as)) found.set(n.as, x.index);
+  for (const x of exportStars(code)) {
+    const to = importedFile(file, x.spec, has);
+    if (to) for (const method of exportedMethods(to, has, read, seen).keys()) if (!found.has(method)) found.set(method, x.index);
+  }
+  return found;
+}
+
+/** A function's code, with comments blanked: its file's, and the files' it passes on (export { default } from '../src/orders.js'), however many lead there. */
+export function functionCode(file, has, read) {
+  const files = new Set([file]), code = [];
+  for (const f of files) {
+    const text = stripCStyle(read(f));
+    code.push(text);
+    // (`default as database` passes on something else than a handler)
+    const to = exportLists(text).filter((x) => x.spec?.startsWith('.') && x.names.some((n) => n.as === 'default' || n.name === 'default' || IS_METHOD.test(n.as)) && (f !== file || x.names.some((n) => n.as === 'default' || IS_METHOD.test(n.as)))).map((x) => importedFile(f, x.spec, has));
+    for (const x of exportStars(text)) { const t = importedFile(f, x.spec, has); if (t && exportedMethods(t, has, read).size) to.push(t); }
+    for (const t of to) if (t && files.size < 12) files.add(t);
+  }
+  return code.join('\n');
 }
 
 // making a server or router whose own routes are the endpoints: express(), new Hono(), Fastify({ … })
 const MAKES_ROUTER = /(?<![\w$.])(?:express(?:\.Router)?|[Ff]astify|new\s+(?:Hono|Koa|Elysia|OpenAPIHono))\s*(?:<[^;()]{0,200}>\s*)?\(/;
-/** Whether what the file exports by default is a router: one it makes, or one another file of the project does. */
-function exportsRouter(file, code, has, read, routed) {
-  const isRouter = (spec) => { const to = spec?.startsWith('.') && importedFile(file, spec, has); return !!to && (routed.has(to) || MAKES_ROUTER.test(stripCStyle(read(to)))); };
-  const list = exportLists(code).map((x) => ({ ...x, names: x.names.filter((n) => n.as === 'default') })).find((x) => x.names.length);
-  if (list?.spec) return isRouter(list.spec);
-  // the names in the rest of the statement's first line: app, serverless(app), (req, res) => app(req, res)
-  const given = list ? list.names[0].name : /(?:^[ \t]*export\s+default\b|\bmodule\.exports\s*=|^[ \t]*exports\.default\s*=)([^\n;]{0,300})/m.exec(code)?.[1];
-  if (!given) return false;
-  if (isRouter(/\brequire\(\s*['"]([^'"\n]{1,300})['"]/.exec(given)?.[1])) return true;
-  for (const name of new Set(given.match(/(?<![\w$.'"])[A-Za-z_$][\w$]{0,60}/g) || [])) {
-    const n = name.replace(/\$/g, '\\$');
-    const from = new RegExp(`^[ \\t]*import\\b(?!\\s+type\\b)[^;'"]{0,500}?(?<![\\w$])${n}(?![\\w$])[^;'"]{0,500}?\\bfrom\\s*['"]([^'"\\n]{1,300})['"]`, 'm').exec(code)?.[1]
-      ?? new RegExp(`\\b(?:const|let|var)\\s+(?:\\{[^}]{0,300}(?<![\\w$]))?${n}(?![\\w$])[^=;]{0,300}=\\s*require\\(\\s*['"]([^'"\\n]{1,300})['"]`).exec(code)?.[1];
-    if (isRouter(from)) return true;
-    const made = new RegExp(`\\b(?:const|let|var)\\s+${n}\\s*(?::[^=;\\n]{1,100})?=\\s*([^\\n;]{1,200})`).exec(code)?.[1];
-    if (made && MAKES_ROUTER.test(made)) return true;
+/** What each name a file imports stands for: name -> { spec, name }, its name there ('default' for a default import or a whole module). */
+function importsOf(code) {
+  const found = new Map();
+  const list = (text, spec, sep) => { for (const x of text.split(',').slice(0, 100)) { const [name, as = name] = x.trim().replace(/^type\s+/, '').split(sep); if (/^[\w$]{1,60}$/.test(as)) found.set(as, { spec, name }); } };
+  for (const m of [...code.matchAll(/^[ \t]*import\b(?!\s+type\b)([^;'"]{1,1000}?)\bfrom\s*['"]([^'"\n]{1,300})['"]/gm)].slice(0, 300)) {
+    const braces = /\{([^}]*)\}/.exec(m[1]);
+    if (braces) list(braces[1], m[2], /\s+as\s+/);
+    const whole = /^\s*(?:\*\s*as\s+)?([\w$]{1,60})/.exec(m[1])?.[1];
+    if (whole) found.set(whole, { spec: m[2], name: 'default' });
   }
-  return false;
+  for (const m of [...code.matchAll(/\b(?:const|let|var)\s+(?:([\w$]{1,60})|\{([^}]{0,500})\})\s*=\s*require\(\s*['"]([^'"\n]{1,300})['"]\s*\)(?:\.([\w$]{1,60}))?/g)].slice(0, 300)) {
+    if (m[1]) found.set(m[1], { spec: m[3], name: m[4] || 'default' }); else list(m[2], m[3], /\s*:\s*/);
+  }
+  return found;
+}
+/** Whether what the file exports by default is a router: one it makes, or one another file of the project does. */
+function exportsRouter(file, has, read, routed) {
+  const parsed = new Map(), seen = new Set();
+  const fileOf = (f) => { if (!parsed.has(f)) { const code = stripCStyle(read(f)); parsed.set(f, { code, imports: importsOf(code) }); } return parsed.get(f); };
+  // the { … } of a function that starts at `at`
+  const bodyAt = (code, at) => { const open = /^[^;{}]{0,400}?\)[^;{}()]{0,200}\{/.exec(code.slice(at, at + 800)); const end = open ? braceEnd(code, at + open[0].length - 1) : -1; return end > 0 ? code.slice(at + open[0].length, end) : null; };
+  // app, serverless(app), (req, res) => app(req, res); a function's whole body only when it's a short one that hands over
+  const expression = (f, text) => {
+    const spec = /^\s*require\(\s*['"]([^'"\n]{1,300})['"]\s*\)(?:\.([\w$]{1,60}))?/.exec(text);
+    if (spec) return imported(f, { spec: spec[1], name: spec[2] || 'default' });
+    if (MAKES_ROUTER.test(text)) return true;
+    return [...new Set(text.match(/(?<![\w$.'"])[A-Za-z_$][\w$]{0,60}/g) || [])].slice(0, 40).some((name) => local(f, name));
+  };
+  const imported = (f, { spec, name }) => { const to = spec.startsWith('.') && importedFile(f, spec, has); return !!to && ((name === 'default' && routed.has(to)) || exported(to, name)); };
+  const local = (f, name) => {
+    const key = `${f}|${name}`;
+    if (seen.has(key) || seen.size >= 100) return false;
+    seen.add(key);
+    const { code, imports } = fileOf(f);
+    if (imports.has(name)) return imported(f, imports.get(name));
+    const n = name.replace(/\$/g, '\\$');
+    const made = new RegExp(`\\b(?:const|let|var)\\s+${n}(?![\\w$])\\s*(?::[^=;\\n]{1,100})?=\\s*([^\\n;]{1,200})`).exec(code);
+    if (made) return isFunction(made[1]) ? makesOne(code, made.index) : expression(f, made[1]);
+    const fn = new RegExp(`\\bfunction\\s+${n}(?![\\w$])`).exec(code);
+    return !!fn && makesOne(code, fn.index);
+  };
+  const isFunction = (text) => /^(?:async\b|function\b|\([^()]{0,300}\)\s*(?::[^=]{1,100})?=>|[\w$]{1,60}\s*=>)/.test(text);
+  // a function that makes a router and returns it: createApp()
+  const makesOne = (code, at) => { const body = bodyAt(code, at); return !!body && MAKES_ROUTER.test(body) && /\breturn\b/.test(body); };
+  const exported = (f, name) => {
+    const { code } = fileOf(f);
+    for (const x of exportLists(code)) for (const n of x.names) if (n.as === name) return x.spec ? imported(f, { spec: x.spec, name: n.name }) : local(f, n.name);
+    if (name === 'default') {
+      const m = /(?:^[ \t]*export\s+default\b|\bmodule\.exports\s*=|^[ \t]*exports\.default\s*=)([^\n;]{0,300})/m.exec(code);
+      if (!m) return false;
+      const at = m.index + m[0].length - m[1].length;
+      const body = isFunction(m[1].trim()) ? bodyAt(code, at) : null;
+      return expression(f, body === null ? m[1] : body.length <= 400 ? body : '');
+    }
+    if (new RegExp(`\\bexports(?:\\.${name.replace(/\$/g, '\\$')}\\s*=|\\s*=\\s*\\{[^}]{0,1000}(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$]))|^[ \\t]*export\\s+(?:async\\s+)?(?:const|let|var|function)\\s+${name.replace(/\$/g, '\\$')}(?![\\w$])`, 'm').test(code)) return local(f, name);
+    return exportStars(code).some((x) => imported(f, { spec: x.spec, name }));
+  };
+  return exported(file, 'default');
 }
 
 /** A vercel.json address as the map writes one: :id as [id], :path* and (.*) as [...path]; null when it's another pattern. */
@@ -241,12 +305,11 @@ export function vercelRoutes(files, routes, read) {
         own.get(shape(address)).push(r);
       };
       const before = routes.length;
-      const named = new Map([...ownCode.matchAll(NAMED_EXPORT)].map((m) => [m[1], m.index + m[0].search(/\S/)]));
-      for (const x of exportLists(ownCode)) for (const n of x.names) if (IS_METHOD.test(n.as) && !named.has(n.as)) named.set(n.as, x.index);
+      const named = exportedMethods(f.path, has, read);
       if (named.size) for (const [method, index] of named) add(method, index);
       else {
         const m = DEFAULT_EXPORT.exec(ownCode);
-        if (!m || exportsRouter(f.path, ownCode, has, read, routed)) continue; // exports no handler: code the functions share; or an app whose routes are the endpoints
+        if (!m || exportsRouter(f.path, has, read, routed)) continue; // exports no handler: code the functions share; or an app whose routes are the endpoints
         const index = m.index + m[0].search(/\S/);
         const methods = branchMethods(code);
         for (const method of methods.length ? methods : ['ANY']) add(method, index);

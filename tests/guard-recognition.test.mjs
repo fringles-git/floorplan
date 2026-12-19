@@ -291,3 +291,46 @@ test('a file with thousands of routes is checked in time', () => {
   findIssues(src, { path: 'src/app.js', lang: 'javascript', category: 'code', routes });
   assert.ok(performance.now() - start < 5000);
 });
+
+test('a secret compared with something the caller does not send checks no one', () => {
+  const route = (check) => health({ ...PKG, 'src/a.ts': `const k = process.env.API_KEY;\nexport default async function p(app) {\n  app.post('/orders', async (req) => { const sent = req.headers['x-key']; if (${check}) return 1; return db.save(req.query.id); });\n}\n` }).open;
+  for (const check of ['k === void 0', 'k === cfg.mode', 'k === 0']) assert.deepEqual(route(check), ['POST /orders'], check);
+  for (const check of ['sent !== k', 'req.query.key !== k', "req.headers['x-key'] !== k"]) assert.deepEqual(route(check), [], check);
+});
+
+test("Fastify: a hook that reads the route's config, or a named one that looks at the address, is not confirmed", () => {
+  const inline = health({ ...PKG, 'src/a.ts': "export default async function a(app) {\n  app.addHook('onRequest', async (req, reply) => {\n    if (req.context.config.public) return;\n    if (!req.user) return reply.code(401).send();\n  });\n  app.post('/orders', save);\n}\n" });
+  assert.deepEqual([inline.open, inline.custom.length], [[], 1]);
+  const named = health({ ...PKG, 'src/a.ts': "async function requireAuth(req, reply) {\n  if (req.url === '/health') return;\n  if (!req.user) return reply.code(401).send();\n}\nexport default async function a(app) {\n  app.addHook('onRequest', requireAuth);\n  app.post('/orders', save);\n}\n" });
+  assert.deepEqual([named.open, named.custom.length], [[], 1]);
+});
+
+test('Fastify: a plugin also registered on a server without the hook, or a route on that server, is open', () => {
+  const { open } = health({ ...PKG,
+    'src/app.ts': "import Fastify from 'fastify';\nconst app = Fastify();\nconst other = Fastify();\napp.addHook('onRequest', app.authenticate);\nasync function orders(fastify) {\n  fastify.post('/orders', save);\n}\nasync function mine(fastify) {\n  fastify.post('/mine', save);\n}\nother.register(orders);\napp.register(orders);\napp.register(mine);\napp.register(async (server) => {\n  server.post('/inner', save);\n  other.post('/outer', save);\n});\n",
+  });
+  assert.deepEqual(open, ['POST /orders', 'POST /outer']);
+});
+
+test("ASP.NET Core: a status set by name refuses; one set after the action, whatever its delegate is called, doesn't", () => {
+  const app = (filter) => health({
+    'Api.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>',
+    'Program.cs': 'var builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddControllers(options => options.Filters.Add<GateFilter>());\n',
+    'GateFilter.cs': filter,
+    'OrdersController.cs': 'using Microsoft.AspNetCore.Mvc;\n[ApiController]\n[Route("orders")]\npublic class OrdersController : ControllerBase\n{\n    [HttpPost]\n    public IActionResult Save() => Ok();\n}\n',
+  }).open;
+  assert.deepEqual(app('public class GateFilter : IActionFilter\n{\n    public void OnActionExecuting(ActionExecutingContext c)\n    {\n        if (Known(c)) return;\n        c.HttpContext.Response.StatusCode = (int)HttpStatusCode.Unauthorized;\n        c.Result = new EmptyResult();\n    }\n    public void OnActionExecuted(ActionExecutedContext c) { }\n}\n'), []);
+  assert.deepEqual(app('public class GateFilter : IAsyncActionFilter\n{\n    public async Task OnActionExecutionAsync(ActionExecutingContext c, ActionExecutionDelegate go)\n    {\n        await go();\n        if (!Known(c)) c.Result = new UnauthorizedResult();\n    }\n}\n'), ['POST /orders']);
+});
+
+test('Fastify: many hooks, plugins and routes in one file are matched in time', () => {
+  const lines = ["const app = Fastify();", 'const k = process.env.API_KEY;'];
+  for (let i = 0; i < 200; i++) lines.push("app.addHook('onRequest', logRequest, requireAuth);".replace('logRequest, ', ''));
+  for (let i = 0; i < 500; i++) lines.push('app.register(async (s) => {', "  s.get('/a', (req, res) => res.json(list(req.query)));", '});');
+  const routes = [];
+  for (let i = 0; i < 2500; i++) lines.push("other.get('/b', (req, res) => res.json(list(req.query)));");
+  lines.forEach((l, i) => { const m = /(\w+)\.get\('([^']+)'/.exec(l); if (m) routes.push({ method: 'GET', path: m[2], var: m[1], line: i + 1, framework: 'express' }); });
+  const start = performance.now();
+  findIssues(lines.join('\n'), { path: 'src/app.js', lang: 'javascript', category: 'code', routes });
+  assert.ok(performance.now() - start < 5000, `${performance.now() - start} ms`);
+});

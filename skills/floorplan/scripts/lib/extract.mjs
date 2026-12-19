@@ -2358,7 +2358,7 @@ function sfConfigEntries({ code, bare, close, spend, at, cls, consts }, from, to
     const cond = code.slice(open + 1, end - 1);
     if (!/env\s*\(|environment|getEnvironment/.test(cond)) continue;
     const words = [...cond.matchAll(/(['"])(\w+)\1/g)].map((x) => x[2]);
-    const forProd = words.includes(SF_ENV) === !/!==?|!\s*\$/.test(cond);
+    const forProd = words.includes(SF_ENV) === !/!==?|!\s*(?:\$|\\?in_array\s*\()/.test(cond);
     const b = pastSpace(end);
     if (bare[b] !== '{') continue;
     if (!forProd) { skipped.push([b, close(b)]); continue; }

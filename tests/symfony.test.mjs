@@ -391,3 +391,17 @@ test('routes added to a collection get its prefix, in a chain or through the var
     "    $routes->add('home', '/home')->controller([BlogController::class, 'list'])->methods(['GET']);",
     '};', ''].join('\n') }), ['DELETE /blog/admin/drop', 'GET /blog', 'GET /blog/{id}', 'GET /home', 'POST /shop/buy', 'POST /shop/pay']);
 });
+
+test('an environment check turned around with ! is read the right way', () => {
+  const when = (cond) => symfonyApp({ 'config/routes.php': `<?php\nuse Symfony\\Component\\Routing\\Loader\\Configurator\\RoutingConfigurator;\nreturn function (RoutingConfigurator $routes): void {\n    if (${cond}) {\n        $routes->import('../src/Controller/');\n    }\n};\n` });
+  assert.deepEqual(when("!in_array($routes->env(), ['dev', 'test'], true)"), ['GET /posts']);
+  assert.deepEqual(when("!in_array($routes->env(), ['prod'], true)"), []);
+  assert.deepEqual(when("in_array($routes->env(), ['prod'], true)"), ['GET /posts']);
+  assert.deepEqual(when("in_array($routes->env(), ['dev'], true)"), []);
+});
+
+test("a path written with the project folder's parameter is read; one with another parameter is said to be unread", () => {
+  assert.deepEqual(symfonyApp({ 'config/routes.yaml': "c:\n    resource: '%kernel.project_dir%/src/Controller/'\n" }), ['GET /posts']);
+  const dir = makeProject({ 'composer.json': '{"require":{"symfony/framework-bundle":"^7"}}', 'src/Kernel.php': "<?php\nnamespace App;\nuse Symfony\\Bundle\\FrameworkBundle\\Kernel\\MicroKernelTrait;\nuse Symfony\\Component\\HttpKernel\\Kernel as BaseKernel;\nclass Kernel extends BaseKernel\n{\n    use MicroKernelTrait;\n}\n", 'config/routes.yaml': "c:\n    resource: '%app.controllers%/'\n" });
+  try { assert.match(run('scan.mjs', dir), /config\/routes\.yaml:1/); } finally { cleanup(dir); }
+});
