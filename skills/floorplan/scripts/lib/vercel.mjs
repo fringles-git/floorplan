@@ -134,6 +134,7 @@ function exportLists(code) {
     spec: m[3], index: m.index + m[0].search(/\S/),
   }));
 }
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const IS_METHOD = new RegExp(`^(?:${METHODS})$`);
 
 /** Each `export * from './…'` in the code, as { spec, index }. */
@@ -205,7 +206,7 @@ function exportsRouter(file, has, read, routed) {
     seen.add(key);
     const { code, imports } = fileOf(f);
     if (imports.has(name)) return imported(f, imports.get(name));
-    const n = name.replace(/\$/g, '\\$');
+    const n = escapeRe(name);
     const made = new RegExp(`\\b(?:const|let|var)\\s+${n}(?![\\w$])\\s*(?::[^=;\\n]{1,100})?=\\s*([^\\n;]{1,200})`).exec(code);
     if (made) return isFunction(made[1]) ? makesOne(code, made.index) : expression(f, made[1]);
     const fn = new RegExp(`\\bfunction\\s+${n}(?![\\w$])`).exec(code);
@@ -224,7 +225,7 @@ function exportsRouter(file, has, read, routed) {
       const body = isFunction(m[1].trim()) ? bodyAt(code, at) : null;
       return expression(f, body === null ? m[1] : body.length <= 400 ? body : '');
     }
-    if (new RegExp(`\\bexports(?:\\.${name.replace(/\$/g, '\\$')}\\s*=|\\s*=\\s*\\{[^}]{0,1000}(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$]))|^[ \\t]*export\\s+(?:async\\s+)?(?:const|let|var|function)\\s+${name.replace(/\$/g, '\\$')}(?![\\w$])`, 'm').test(code)) return local(f, name);
+    if (new RegExp(`\\bexports(?:\\.${escapeRe(name)}\\s*=|\\s*=\\s*\\{[^}]{0,1000}(?<![\\w$])${escapeRe(name)}(?![\\w$]))|^[ \\t]*export\\s+(?:async\\s+)?(?:const|let|var|function)\\s+${escapeRe(name)}(?![\\w$])`, 'm').test(code)) return local(f, name);
     return exportStars(code).some((x) => imported(f, { spec: x.spec, name }));
   };
   return exported(file, 'default');

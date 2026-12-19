@@ -559,7 +559,7 @@ const PLUGIN_PARAM = /^\s*(?:[\w$.]{1,60}\(\s*)?(?:async\s*)?(?:function\b[^(]{0
 /** A function of this file by its name, { index, end, param, body }, or null. */
 function functionNamed(code, name) {
   if (!name || !/^[A-Za-z_$][\w$]{0,60}$/.test(name)) return null;
-  const n = name.replace(/\$/g, '\\$');
+  const n = escapeRe(name);
   const fn = new RegExp(`(?<![\\w$.])(?:function\\s+${n}\\s*\\(|(?:const|let|var)\\s+${n}\\s*(?::[^=\\n]{1,100})?=\\s*(?:async\\s*)?(?:function\\b[^(]{0,60})?\\()`).exec(code);
   if (!fn) return null;
   const params = code.indexOf(')', fn.index), open = params < 0 ? -1 : code.indexOf('{', params), body = bracedBody(code, open);
@@ -704,7 +704,7 @@ const REQUEST_NAME = /^(?:req|request|ctx|context|c|event|e|evt|headers?|query|b
 function sentByCaller(side, body) {
   const root = /^([A-Za-z_$][\w$]*)(?:\.[\w$]+)*$/.exec(side)?.[1];
   if (!root || REQUEST_NAME.test(root)) return true;
-  const n = root.replace(/\$/g, '\\$');
+  const n = escapeRe(root);
   return new RegExp(`\\b(?:const|let|var)\\s[^;=]{0,300}(?<![\\w$])${n}(?![\\w$])|\\([^()]{0,300}(?<![\\w$])${n}(?![\\w$])[^()]{0,300}\\)\\s*(?::[^={}]{0,100})?(?:=>|\\{)|(?<![\\w$.])${n}\\s*(?:=>|=(?!=))`).test(body);
 }
 /** envSecretNames of a whole file, kept until another file is read: it's asked once per route. */

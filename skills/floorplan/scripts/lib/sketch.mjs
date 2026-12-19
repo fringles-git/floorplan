@@ -49,7 +49,8 @@ function uncommented(src, lang) {
 
 /** The file's distinct runs of words, hashed, the SIZE smallest hashes of them: the same runs always keep the same ones. */
 export function sketch(src, lang = '') {
-  const words = uncommented(src, lang).replace(JS_IMPORT, '').replace(lang === 'sql' ? /(?!)/ : IMPORT_LINE, '').match(/[\p{L}\p{N}_$]+|[+\-*/%=<>!&|^~?:.@#]+/gu) || [];
+  const code = uncommented(src, lang).replace(JS_IMPORT, '');
+  const words = (lang === 'sql' ? code : code.replace(IMPORT_LINE, '')).match(/[\p{L}\p{N}_$]+|[+\-*/%=<>!&|^~?:.@#]+/gu) || [];
   const runs = new Set();
   for (let i = 0; i < Math.max(1, words.length - RUN + 1) && words.length; i++) runs.add(words.slice(i, i + RUN).join(' '));
   const hashes = new Set([...runs].map((r) => createHash('sha1').update(r).digest('base64url').slice(0, WIDTH)));
