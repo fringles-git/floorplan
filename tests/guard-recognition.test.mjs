@@ -326,6 +326,8 @@ test("ASP.NET Core: a status set by name refuses; one set after the action, what
     'OrdersController.cs': 'using Microsoft.AspNetCore.Mvc;\n[ApiController]\n[Route("orders")]\npublic class OrdersController : ControllerBase\n{\n    [HttpPost]\n    public IActionResult Save() => Ok();\n}\n',
   }).open;
   assert.deepEqual(app('public class GateFilter : IActionFilter\n{\n    public void OnActionExecuting(ActionExecutingContext c)\n    {\n        if (Known(c)) return;\n        c.HttpContext.Response.StatusCode = (int)HttpStatusCode.Unauthorized;\n        c.Result = new EmptyResult();\n    }\n    public void OnActionExecuted(ActionExecutedContext c) { }\n}\n'), []);
+  // a status with no result lets the action run
+  assert.deepEqual(app('public class GateFilter : IActionFilter\n{\n    public void OnActionExecuting(ActionExecutingContext c)\n    {\n        if (!Known(c)) c.HttpContext.Response.StatusCode = (int)HttpStatusCode.Unauthorized;\n    }\n    public void OnActionExecuted(ActionExecutedContext c) { }\n}\n'), ['POST /orders']);
   assert.deepEqual(app('public class GateFilter : IAsyncActionFilter\n{\n    public async Task OnActionExecutionAsync(ActionExecutingContext c, ActionExecutionDelegate go)\n    {\n        await go();\n        if (!Known(c)) c.Result = new UnauthorizedResult();\n    }\n}\n'), ['POST /orders']);
 });
 

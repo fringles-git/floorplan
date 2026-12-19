@@ -22,7 +22,10 @@ const CS_AUTH_BASE = /^(AuthorizeAttribute|IAuthorizationFilter|IAsyncAuthorizat
 // check only when its own code turns callers away (CS_REJECTS); otherwise build goes by its name, and only says so.
 const CS_FILTER_BASE = /^(?:I(?:Async)?(?:Resource|Action|Authorization)Filter|ActionFilterAttribute)$/;
 // (it sets the result or the status, throws, or sends to a sign-in page; one that only reads a 403 to log it doesn't)
-const CS_REJECTS = /\.Result\s*=(?!=)[^;]{0,300}?(?:Unauthorized|Forbid|Challenge|40[13]\b|log-?in|sign-?in)|\bStatusCode\s*=(?!=)[^;=]{0,60}?(?:40[13]\b|Unauthorized|Forbidden)|\bthrow\s+new\s+(?:Unauthorized|Forbidden|Authentication)|\b(?:Challenge|Forbid)Async\s*\(|\bRedirect\w{0,40}\s*\([^;]{0,200}?(?:log-?in|sign-?in)/i;
+const CS_REJECTS = /\.Result\s*=(?!=)[^;]{0,300}?(?:Unauthorized|Forbid|Challenge|40[13]\b|log-?in|sign-?in)|\bthrow\s+new\s+(?:Unauthorized|Forbidden|Authentication)|\b(?:Challenge|Forbid)Async\s*\(|\bRedirect\w{0,40}\s*\([^;]{0,200}?(?:log-?in|sign-?in)/i;
+// A status alone doesn't stop the action: a filter also sets the result, or (an async one) doesn't go on to the action
+const CS_REFUSED_STATUS = /\bStatusCode\s*=(?!=)[^;=]{0,60}?(?:40[13]\b|Unauthorized|Forbidden)/i;
+const CS_STOPS = /\.Result\s*=(?!=)|\bOn(?:Action|Resource)ExecutionAsync\s*\(/;
 // A filter registered once for every controller: options.Filters.Add<CheckLoginFilter>(), .Add(new X(…)), .Add(typeof(X))
 const CS_GLOBAL_FILTER = /\bFilters\s*\.\s*Add(?:Service)?\s*(?:<\s*([\w.]{1,200})\s*>|\(\s*(?:new\s+|typeof\s*\(\s*)([\w.]{1,200}))/g;
 // Framework base classes: following them further says nothing about the project's own checks
@@ -182,7 +185,8 @@ function filterFindings({ code, flat }, types, at, out) {
     if (!filters.delete(m[1])) continue;
     const authorize = bases.includes('AuthorizeAttribute'), authFilter = bases.some((b) => /^I(?:Async)?AuthorizationFilter$/.test(b));
     const open = flat.indexOf('{', m.index);
-    const rejects = open >= 0 && close[open] > 0 && CS_REJECTS.test(beforeAction(code, flat, close, open, Math.min(close[open], open + 20000)));
+    const before = open >= 0 && close[open] > 0 ? beforeAction(code, flat, close, open, Math.min(close[open], open + 20000)) : '';
+    const rejects = CS_REJECTS.test(before) || (CS_REFUSED_STATUS.test(before) && CS_STOPS.test(before));
     out.push({ k: 'cs-filter', name: m[1], line: at(m.index), ...(rejects ? { rejects } : {}), ...(authorize ? { authorize } : {}), ...(authFilter ? { authFilter } : {}) });
     if (rejects && /Attribute$/.test(m[1])) out.push({ k: 'guard-def', name: m[1].replace(/Attribute$/, ''), line: at(m.index) });
   }

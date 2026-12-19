@@ -220,6 +220,8 @@ test('a password kept in a Ruby variable, or one made of words, is still a passw
 
 test('a real password as the second answer of a choice, or after an @ in plain JavaScript, is found', () => {
   assert.equal(secrets(`const pw = isDev ? 'password' : '${FAKE_PASSWORD}';`, 'src/a.js', 'javascript').length, 1);
+  assert.equal(secrets(`const pw = isDev ? 'password' : 'Company${'Password'}';`, 'src/a.js', 'javascript').length, 1);
+  assert.deepEqual(secrets("const id = isNew ? 'password' : 'confirm-password';", 'src/a.js', 'javascript'), []);
   assert.equal(secrets(`  @password = "${FAKE_PASSWORD}"`, 'src/a.js', 'javascript').length, 1);
   assert.deepEqual(secrets("const rules = { password: 'required_if:role,admin|string' };", 'src/a.js', 'javascript'), []);
 });

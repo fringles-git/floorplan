@@ -241,7 +241,7 @@ function notAnAssignment(m, text, sqlish, markup) {
   if (op === '=' && m[3] === '"' && (markup || /<[A-Za-z][\w.-]*\s[^<>]*$/.test(text.slice(0, m.index))) && /(?:^|\s)(?:v-bind|v-model|v-on)?[:@]$/.test(text.slice(Math.max(0, m.index - 12), m.index))) return true;
   if (op !== ':') return false;
   // (the second answer can still be a password someone typed: isDev ? 'password' : 'Xk29…')
-  if (q && /\?\s*$/.test(text.slice(0, m.index))) return AUTOFILL_VALUE.test(value) || !valueLooksReal(value, 'password') || /^[A-Za-z]+(?:[-_. ][A-Za-z]+)*$/.test(value);
+  if (q && /\?\s*$/.test(text.slice(0, m.index))) return AUTOFILL_VALUE.test(value) || !valueLooksReal(value, 'password') || /^[a-z][A-Za-z]*(?:[-_.][A-Za-z]+)*$/.test(value); // (a label: confirm-password, newPassword)
   // (psql reads :'name' as a variable with or without a space before it: PASSWORD:'app_password')
   return sqlish && !q && /^password$/i.test(name) && /^[A-Za-z_]\w*$/.test(value) && /^\s*:["']/.test(whole.slice(name.length));
 }
