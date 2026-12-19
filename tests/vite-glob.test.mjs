@@ -142,3 +142,31 @@ test('a pattern stuffed with wildcards, or a file full of globs, is read quickly
     assert.ok(performance.now() - t < 20000, `took ${Math.round(performance.now() - t)} ms`);
   } finally { cleanup(root); }
 });
+
+test('what a glob leaves out, its root and its type assertions are read as Vite 8 reads them', () => {
+  const page = 'export default 1;\n', call = (args) => `export default import.meta.glob(${args});\n`;
+  const root = makeProject({
+    'package.json': '{}', 'web/package.json': '{}', 'web/vite.config.js': page, 'web/src/package.json': '{"type":"module"}',
+    'shared/a.js': page, 'shared/a.test.js': page, 'web/src/views/v.js': page, 'web/lib/s.js': page,
+    'web/app/pages/a.js': page, 'web/app/pages/old.js': page, 'web/app/pages/legacy/b.js': page, 'web/app/hid/.env.js': page, 'web/app/hid/h.js': page,
+    'web/app/outside.js': call("['../../shared/*.js', '!**/*.test.js']"),
+    'web/app/folder.js': call("['./pages/**/*.js', '!./pages/legacy']"),
+    'web/app/slash.js': call("['./pages/**/*.js', '!**/legacy/']"),
+    'web/app/alias.js': call("['./pages/*.js', '!@/pages/old.js']"),
+    'web/app/brace.js': call("'./{pages,../lib}/*.js'"),
+    'web/app/dot.js': call("['./hid/.env.js', './hid/*.js', '!./hid/*.js']"),
+    'web/src/root.js': call("'/src/views/*.js'"),
+    'web/app/const.ts': call("['./pages/*.js'] as const"),
+    'web/app/string.ts': call("'./pages/*.js' as string"),
+  }, { repos: ['.'], arch: ARCH });
+  try {
+    scanAndBuild(root);
+    const links = readGraph(root).links.filter((l) => l.k === 'import'), to = (from) => links.filter((l) => l.a === `f:web/${from}`).map((l) => l.b.slice(2)).sort();
+    const pages = ['web/app/pages/a.js', 'web/app/pages/old.js'];
+    assert.deepEqual(to('app/outside.js'), ['shared/a.js']);
+    for (const f of ['folder.js', 'slash.js', 'const.ts', 'string.ts']) assert.deepEqual(to(`app/${f}`), pages, f);
+    for (const f of ['alias.js', 'brace.js']) assert.deepEqual(to(`app/${f}`), [], f); // an alias isn't followed: left unlinked
+    assert.deepEqual(to('app/dot.js'), ['web/app/hid/.env.js']);
+    assert.deepEqual(to('src/root.js'), ['web/src/views/v.js']);
+  } finally { cleanup(root); }
+});
