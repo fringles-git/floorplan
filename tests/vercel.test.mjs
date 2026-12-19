@@ -185,3 +185,28 @@ test('a list of methods narrows a function only when the others are refused', ()
   });
   assert.deepEqual(keys.filter((k) => !k.includes('/safe')).sort(), ['ANY /api/extra', 'ANY /api/signed', 'GET /api/two', 'PATCH /api/known', 'POST /api/two', 'PUT /api/wrapped']);
 });
+
+const functionsOf = (files) => {
+  const all = { 'vercel.json': '{}', ...files }, routes = [];
+  for (const p of Object.keys(all)) for (const m of all[p].matchAll(/\bapp\.(get|post)\('([^']+)'/g)) routes.push({ file: p, method: m[1].toUpperCase(), path: m[2], line: 1 });
+  const before = routes.length;
+  vercelRoutes(Object.keys(all).map((p) => ({ path: p })), routes, (p) => all[p] ?? '');
+  return routes.slice(before).map((r) => `${r.method} ${r.path} ${r.file}:${r.line}`).sort();
+};
+
+test('a function that only runs an app made elsewhere is not an endpoint itself', () => {
+  const app = "const express = require('express');\nconst app = express();\napp.post('/orders', save);\nmodule.exports = app;\n";
+  for (const entry of ["const app = require('../src/app');\nmodule.exports = app;\n", "module.exports = require('../src/app');\n", "import app from '../src/app.js';\nexport default app;\n", "import app from '../src/app.js';\nexport default (req, res) => app(req, res);\n", "export { default } from '../src/app.js';\n"]) {
+    assert.deepEqual(functionsOf({ 'src/app.js': app, 'api/index.js': entry }), [], entry);
+  }
+  assert.deepEqual(functionsOf({ 'src/routes.js': "app.get('/x', h);\n", 'api/index.ts': "import express from 'express';\nimport routes from '../src/routes.js';\nconst app = express();\napp.use(routes);\nexport default app;\n" }), []);
+  // a handler kept elsewhere, or one that uses other code of the project, still is
+  assert.deepEqual(functionsOf({ 'src/save.js': 'export default (req, res) => res.end();\n', 'api/save.js': "import save from '../src/save.js';\nexport default save;\n" }), ['ANY /api/save api/save.js:2']);
+});
+
+test('methods exported through a list are endpoints, whether kept here or in another file', () => {
+  const orders = "export async function GET() {}\nexport async function POST() {}\nexport async function DELETE() {}\n";
+  assert.deepEqual(functionsOf({ 'src/orders.ts': orders, 'api/orders.ts': "// orders\nexport { GET, POST } from '../src/orders.js';\n" }), ['GET /api/orders api/orders.ts:2', 'POST /api/orders api/orders.ts:2']);
+  assert.deepEqual(functionsOf({ 'api/a.ts': 'const run = () => {};\nconst limit = 1;\nexport { run as GET, run as POST, limit };\n' }), ['GET /api/a api/a.ts:3', 'POST /api/a api/a.ts:3']);
+  assert.deepEqual(functionsOf({ 'api/b.ts': 'const GET_ALL = 1;\nexport { GET_ALL };\n' }), []);
+});
