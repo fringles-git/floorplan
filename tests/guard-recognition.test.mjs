@@ -3,7 +3,9 @@
 // filters and groups. Each is paired with look-alikes that check nothing, which must still be reported.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeProject, scanAndBuild, readGraph, openEndpoints, cleanup } from './helpers.mjs';
+import { lib, makeProject, scanAndBuild, readGraph, openEndpoints, cleanup } from './helpers.mjs';
+
+const { findIssues } = await lib('health.mjs');
 
 const ARCH = { project: { name: 'App', summary: 'A sample app.' }, nodes: [{ id: 'app', label: 'App', kind: 'service', summary: 'The app.', paths: ['**'] }] };
 function health(files) {
@@ -252,4 +254,40 @@ test("NestJS: a decorator is the one the controller imports, not another repo's 
     scanAndBuild(root);
     assert.deepEqual(openEndpoints(readGraph(root)), ['POST /orders']);
   } finally { cleanup(root); }
+});
+
+test('Fastify: a hook that checks some addresses only is said to be there, not counted as a check', () => {
+  const hook = "app.addHook('onRequest', async (req, reply) => {\n    if (!req.url.startsWith('/admin')) return;\n    if (!req.user) return reply.code(401).send();\n  });";
+  const { open, custom } = health({ ...PKG,
+    'src/app.ts': `import Fastify from 'fastify';\nimport orders from './orders';\nexport function build() {\n  const app = Fastify();\n  ${hook}\n  app.register(orders);\n  app.post('/here', save);\n  app.post('/own', { preHandler: requireAuth }, save);\n  return app;\n}\n`,
+    'src/orders.ts': "export default async function orders(app) {\n  app.post('/orders', save);\n}\n",
+    'src/other.ts': "export default async function other(app) {\n  app.post('/other', save);\n}\n",
+  });
+  assert.deepEqual(open, ['POST /other']);
+  assert.equal(custom.length, 1);
+  assert.equal(custom[0][0], 'low');
+  assert.equal(custom[0][2], 2);
+});
+
+test('ASP.NET Core: an [Authorize] that is also a filter still checks; an authorization filter that cannot be read is not called open', () => {
+  const controller = (name, attr) => `using Microsoft.AspNetCore.Mvc;\n[ApiController]\n[Route("${name.toLowerCase()}")]\npublic class ${name}Controller : ControllerBase\n{\n    [HttpPost]\n    [${attr}]\n    public IActionResult Save() => Ok();\n}\n`;
+  const { open, custom } = health({
+    'Api.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>',
+    'AuditedAttribute.cs': 'public class AuditedAttribute : AuthorizeAttribute, IActionFilter\n{\n    public void OnActionExecuting(ActionExecutingContext context) { Log.Write(context); }\n    public void OnActionExecuted(ActionExecutedContext context) { }\n}\n',
+    'FeatureAttribute.cs': 'public class FeatureAttribute : Attribute, IAuthorizationFilter\n{\n    public void OnAuthorization(AuthorizationFilterContext context) { context.Result = Denied(context); }\n}\n',
+    'TimedAttribute.cs': 'public class TimedAttribute : Attribute, IActionFilter\n{\n    public void OnActionExecuting(ActionExecutingContext context) { Log.Write(context); }\n    public void OnActionExecuted(ActionExecutedContext context) { }\n}\n',
+    'Controllers/OrdersController.cs': controller('Orders', 'Audited'),
+    'Controllers/ItemsController.cs': controller('Items', 'Feature'),
+    'Controllers/NotesController.cs': controller('Notes', 'Timed'),
+  });
+  assert.deepEqual(open, ['POST /notes']);
+  assert.deepEqual(custom, [['low', 'Feature', 1]]);
+});
+
+test('a file with thousands of routes is checked in time', () => {
+  const src = "app.get('/a', (req, res) => res.json(list(req.query)));\n".repeat(6000);
+  const routes = Array.from({ length: 6000 }, (_, i) => ({ method: 'GET', path: '/a', var: 'app', line: i + 1, framework: 'express' }));
+  const start = performance.now();
+  findIssues(src, { path: 'src/app.js', lang: 'javascript', category: 'code', routes });
+  assert.ok(performance.now() - start < 5000);
 });
