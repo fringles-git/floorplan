@@ -101,8 +101,8 @@ for (const { path: p, repo } of fileList) {
       // h: exact content. sig: the parts a description depends on (exports, routes, docstring),
       // so edits inside function bodies don't mark a file's description as stale.
       f.h = hash(src);
-      // sk: which lines it has, to tell code rewritten behind the same exports from a small edit (lib/sketch.mjs)
-      f.sk = sketch(src);
+      // sk: hashes of runs of its words, to tell code rewritten behind the same exports from a small edit (lib/sketch.mjs)
+      f.sk = sketch(src, f.lang);
       const concepts = findConcepts(src, p);
       if (concepts.length) f.concepts = concepts;
       f.sig = hash(JSON.stringify([(f.symbols || []).map((s) => s.name).sort(), [...(f.routes || []), ...(f.symfony?.classes || []).flatMap((c) => c.routes)].map((r) => `${r.method || r.methods} ${r.path}`).sort(), f.doc || '']));

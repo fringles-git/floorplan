@@ -101,3 +101,18 @@ test("a Python import doesn't take the code after it out of the sketch", () => {
   // JavaScript imports still don't count
   assert.equal(sketch("import a, {\n  b,\n} from './x';\nimport './y.css';\nrun(a, b);\n"), sketch('run(a, b);\n'));
 });
+
+test("comments don't count, and text in strings does", () => {
+  const js = "const url = 'https://example.com/a';\nfunction mean(list) {\n  return list.reduce((a, b) => a + b, 0) / list.length;\n}\n";
+  const said = js.replace('  return', '  /*\n   * Adds the numbers up and divides\n   * by how many there are\n   */\n  // (an empty list gives NaN)\n  return');
+  assert.equal(sketch(said, 'javascript'), sketch(js, 'javascript'));
+  assert.notEqual(sketch(js.replace('example.com/a', 'example.com/b'), 'javascript'), sketch(js, 'javascript'));
+  const py = 'def mean(rows):\n    half = len(rows) // 2\n    return rows[half], "# not a comment"\n';
+  assert.equal(sketch(py.replace('    half', '    """Middle row."""\n    # sorted already\n    half'), 'python'), sketch(py, 'python'));
+  assert.notEqual(sketch(py.replace('not a', 'still no'), 'python'), sketch(py, 'python'));
+  const sql = 'select a, b from t where a > 1;\n';
+  assert.equal(sketch('-- the rows we need\n' + sql, 'sql'), sketch(sql, 'sql'));
+  const t = Date.now();
+  for (const [unit, lang] of [['/*', 'javascript'], ['"""', 'python'], ['<!--', 'html'], ['`', 'javascript'], [' #', 'python'], ["'\\\\", 'javascript']]) sketch(unit.repeat(250000), lang);
+  assert.ok(Date.now() - t < 5000, `took ${Date.now() - t} ms`);
+});
