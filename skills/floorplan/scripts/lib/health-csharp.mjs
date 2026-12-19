@@ -176,10 +176,12 @@ function filterFindings({ code, flat }, types, at, out) {
   if (!filters.size) return;
   const close = closers(flat);
   for (const m of flat.matchAll(/\bclass\s+(\w{1,200})/g)) {
+    const bases = filters.get(m[1])?.bases;
     if (!filters.delete(m[1])) continue;
+    const authorize = bases.includes('AuthorizeAttribute'), authFilter = bases.some((b) => /^I(?:Async)?AuthorizationFilter$/.test(b));
     const open = flat.indexOf('{', m.index);
     const rejects = open >= 0 && close[open] > 0 && CS_REJECTS.test(beforeAction(code, flat, close, open, Math.min(close[open], open + 20000)));
-    out.push({ k: 'cs-filter', name: m[1], line: at(m.index), ...(rejects ? { rejects } : {}) });
+    out.push({ k: 'cs-filter', name: m[1], line: at(m.index), ...(rejects ? { rejects } : {}), ...(authorize ? { authorize } : {}), ...(authFilter ? { authFilter } : {}) });
     if (rejects && /Attribute$/.test(m[1])) out.push({ k: 'guard-def', name: m[1].replace(/Attribute$/, ''), line: at(m.index) });
   }
 }
