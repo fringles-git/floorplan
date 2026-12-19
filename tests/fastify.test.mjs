@@ -184,11 +184,12 @@ test('Health reads typed routes with a trailing comma, and Express middleware be
     "app.post<T>('/demo/comma', { handler: async (req, reply) => { if (!req.user) return reply.status(401).send(); } },);",
     "app.post<T>('/demo/express', requireAuth, saveOrder);",
     `app.post<T>('/demo/long', requireAuth, async (req, res) => {\n${'  step();\n'.repeat(600)}});`,
+    "app.post<T>('/demo/inline', (req, res, next) => { if (!req.user) return res.status(401).send(); next(); }, saveOrder);",
     "app.post<T>('/demo/plain', parseBody, saveOrder);",
   ].join('\n');
   const routes = extract(src, 'typescript', 'api/app.ts').routes;
   const issues = findIssues(src, { lang: 'typescript', path: 'api/app.ts', category: 'code', routes }).filter((r) => r.k === 'route');
-  assert.deepEqual(issues.map((r) => [r.guard, r.via]), [[undefined, 'inline'], ['requireAuth', 'middleware'], ['requireAuth', 'middleware'], [undefined, undefined]]);
+  assert.deepEqual(issues.map((r) => [r.guard, r.via]), [[undefined, 'inline'], ['requireAuth', 'middleware'], ['requireAuth', 'middleware'], [undefined, 'inline'], [undefined, undefined]]);
 });
 
 test('a file of unclosed type arguments is read quickly', () => {

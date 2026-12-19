@@ -699,7 +699,9 @@ function typedShorthandArgs(code, pathEnd) {
     const args = callArgs(tail, start)?.filter((a) => a.trim());
     const fn = args ? -1 : tail.slice(start).search(/(?:async\s{0,20})?(?:\([^()]{0,300}\)\s{0,20}(?::[^=;]{1,100})?=>|function\b|[\w$]{1,60}\s{0,20}=>)/);
     const before = args ? args.slice(0, -1) : fn > 0 ? tail.slice(start, start + fn).split(',') : [];
-    return { hooks: before.map((a) => a.trim()).filter((a) => a && !/^(?:async\b|function\b|\(|[\w$]+\s*=>)|(?:opts|options|config|schema)$/i.test(a)), handler: last(start) };
+    const isFn = (a) => /^(?:async\b|function\b|\(|[\w$]+\s*=>)/.test(a), given = before.map((a) => a.trim()).filter(Boolean);
+    // (a function written in place is read along with the handler: the check can be in either)
+    return { hooks: given.filter((a) => !isFn(a) && !/(?:opts|options|config|schema)$/i.test(a)), handler: [last(start), ...given.filter(isFn)].join('\n') };
   }
   const fields = callArgs(tail, start + 1, tail.length, '}');
   if (!fields) return { hooks: [], handler: tail.slice(start) };

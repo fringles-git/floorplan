@@ -422,7 +422,7 @@ function extractJs(src, filePath) {
     const option = (name) => options.map((o) => /^\s*(["']?)([\w$]+)\1\s*:\s*([\s\S]*)$/.exec(o)).find((x) => x?.[2] === name)?.[3].trim();
     const eager = option('eager') === 'true', hidden = option('exhaustive') === 'true';
     // the folder relative patterns start from; one worked out at run time leaves the files unknown
-    const base = option('base') != null && /^(?:(["'`])([^"'`\n$\\]{1,300})\1)?/.exec(option('base'));
+    const base = option('base') != null && (/^(["'`])([^"'`\n$\\]{1,300})\1$/.exec(option('base')) || []);
     if (base && !base[2]) continue;
     imports.push({ spec: patterns.join(','), glob: patterns, ...(base ? { base: base[2] } : {}), ...(hidden ? { hidden } : {}), names: [], line: at(m.index), ...(eager ? {} : { dynamic: true }) });
   }
@@ -2402,6 +2402,8 @@ function sfConfigEntries({ code, bare, close, spend, at, cls, consts }, from, to
         if (name === 'prefix') e.prefix = sfPaths(cargs[0]);
         else if (name === 'methods') e.methods = sfVerbs(phpStrings(phpIsArray(cargs[0]) ? cargs[0] : `[${cargs.join(', ')}]`));
         else if (name === 'namePrefix') e.namePrefix = phpStr(cargs[0]) || '';
+        else if (name === 'controller') e.controller = sfController(cargs[0], cls);
+        else if (name === 'defaults') { const c = phpPairs(cargs[0] || '').find(([k]) => k === '_controller'); if (c) e.controller = sfController(c[1], cls); }
       }
       out.push(e);
     } else {
