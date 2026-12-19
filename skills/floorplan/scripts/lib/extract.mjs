@@ -303,6 +303,38 @@ function mountArg(arg) {
   return m[0].length === t.length ? { name } : {};
 }
 
+/** The patterns of an import.meta.glob first argument: one literal or an array of literals, else null. */
+function globPatterns(arg) {
+  // (TypeScript's `as const` and `as string` are gone by the time Vite reads the call)
+  const t = (arg || '').trim().replace(/(['"`\]])\s*\bas\s+[\w$\s.[\]]{1,100}$/, '$1');
+  const items = t.startsWith('[') && t.endsWith(']') ? callArgs(t, 1, 4000, ']') || [] : [t]; // ('./{a,b}/*.vue' is one item)
+  const out = [];
+  for (const s of items) {
+    const lit = /^(?:(["'])([^"'`\n]+)\1|`((?:[^"'`\n$]|\$(?!\{))+)`)$/.exec(s.trim());
+    if (!lit) return null;
+    out.push((lit[2] ?? lit[3]).replace(/\\(.)/g, '$1')); // '\\[id\\].vue' in the source is \[id\].vue, a literal bracket
+  }
+  return out.length ? out : null;
+}
+
+/** Where the ( of a call is, past its type arguments (glob<{ default: () => unknown }>(…)), or -1. */
+function callParen(code, i) {
+  const space = () => { while (i < code.length && /\s/.test(code[i])) i++; };
+  space();
+  if (code[i] === '<') {
+    let depth = 0;
+    const stop = Math.min(code.length, i + 2000);
+    for (; i < stop; i++) {
+      if (code[i] === '<') depth++;
+      else if (code[i] === '>' && code[i - 1] !== '=' && !--depth) break;
+    }
+    if (i >= stop) return -1;
+    i++;
+    space();
+  }
+  return code[i] === '(' ? i : -1;
+}
+
 function extractJs(src, filePath) {
   const code = stripCStyle(src);
   const at = lineIndex(code);
@@ -330,6 +362,25 @@ function extractJs(src, filePath) {
     imports.push({ spec: m[1], names: Object.values(locals), locals, line: at(m.index) });
   }
   for (const m of all(/\bimport\(\s*["']([^"'\n]+)["']\s*\)/g, code)) imports.push({ spec: m[1], names: [], line: at(m.index), dynamic: true });
+  // Vite's import.meta.glob('./pages/*.vue') loads every file the patterns match: the scan expands them
+  // against the files it found (lib/resolve.mjs). Lazy unless { eager: true }.
+  let globs = 0;
+  for (const m of all(/\bimport\.meta\.glob\b/g, code)) {
+    if (++globs > 200) break; // (each one is tried against every file)
+    const paren = callParen(code, m.index + m[0].length);
+    const args = paren < 0 ? null : callArgs(code, paren + 1);
+    const patterns = args && globPatterns(args[0]);
+    if (!patterns) continue;
+    // (its own options only: query: { base: 'x' } is for the files, not for finding them)
+    const given = (args[1] || '').trim();
+    const options = given.startsWith('{') ? callArgs(given, 1, 4000, '}') || [] : [];
+    const option = (name) => options.map((o) => /^\s*(["']?)([\w$]+)\1\s*:\s*([\s\S]*)$/.exec(o)).find((x) => x?.[2] === name)?.[3].trim();
+    const eager = option('eager') === 'true', hidden = option('exhaustive') === 'true';
+    // the folder relative patterns start from; one worked out at run time leaves the files unknown
+    const base = option('base') != null && (/^(["'`])([^"'`\n$\\]{1,300})\1$/.exec(option('base')) || []);
+    if (base && !base[2]) continue;
+    imports.push({ spec: patterns.join(','), glob: patterns, ...(base ? { base: base[2] } : {}), ...(hidden ? { hidden } : {}), names: [], line: at(m.index), ...(eager ? {} : { dynamic: true }) });
+  }
 
   const symbols = [];
   const seen = new Set();
