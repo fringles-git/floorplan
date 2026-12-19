@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git, compileGlob, blockComments, blankBlockComments, forwardIndexOf, callArgs } from './common.mjs';
 import { csRoutes, csCors, csStripeEvents, csStripeVerified, csBuildContext, csFinding } from './health-csharp.mjs';
+import { functionCode, methodCode } from './vercel.mjs';
 import { jsShorthandHeads, stripCStyle, stripPhp, phpBare, phpBrackets, phpBudget, phpParts, phpSplit, phpStr, phpArrayBody, phpNamed, phpPairs } from './extract.mjs';
 
 export const lineIndex = (src) => {
@@ -1989,6 +1990,22 @@ export function buildHealth({ graph, scan, arch, root }) {
     if (SIGNATURE_CHECK.test(body)) rec.signed = true;
     routeFinding.set(`${r.file}|${r.line}|${r.method}|${r.path}`, rec);
   }
+  // Vercel functions: a check wrapped around the handler (`export default withAuth(handler)`), or one in its code
+  for (const r of scan.routes || []) {
+    if (r.framework !== 'vercel') continue;
+    const whole = functionCode(r.file, (p) => scanByPath.has(p), readSource); // (a check that is commented out checks nothing)
+    // …nor does one only another method goes through, or one that's imported and not called
+    const body = methodCode(whole, r.method).replace(/^[ \t]*import\b[^;'"]{0,2000}['"][^'"\n]{0,500}['"]/gm, '')
+      .replace(/^[ \t]*(?:const|let|var)\s+(?:\{[^}]{0,2000}\}|[\w$]{1,60})\s*=\s*require\(\s*['"][^'"\n]{0,500}['"]\s*\)(?:\.\w{1,60})?/gm, '');
+    const rec = { k: 'route', line: r.line, method: r.method, fn: r.method, vercel: true }; // (runs on its own, not behind an Express app in the same repo)
+    const wrapper = /(?:\bexport\s+default|\bmodule\.exports\s*=)\s+((?:[A-Za-z_$][\w$.]{0,60}\s*\(\s*){1,5})/.exec(body)?.[1].match(/[A-Za-z_$][\w$]*(?=\s*\()/g)?.find(isJsGuardName);
+    if (wrapper) Object.assign(rec, { guard: wrapper, via: 'wrapper' });
+    else if (INLINE_CHECK.test(body) || NEXT_GUARD.test(body)) rec.via = 'inline';
+    if (SIGNATURE_CHECK.test(body)) rec.signed = true;
+    if (PUBLIC_RESPONSE.test(body)) rec.publicResponse = true;
+    if (r.method === 'GET') rec.nextGet = true; // a read that gives out nothing private is judged as in Next.js
+    routeFinding.set(`${r.file}|${r.line}|${r.method}|${r.path}`, rec);
+  }
   const published = new Map(); // repo -> addresses it lists for crawlers and AI tools
   for (const f of scan.files) {
     if (!LISTING_FILE.test(f.path) || TEST_FILE.test(f.path) || EXAMPLE_FILE.test(f.path)) continue;
@@ -2051,7 +2068,7 @@ export function buildHealth({ graph, scan, arch, root }) {
     // an ASP.NET Core fallback policy guards its own project (the .csproj folder), and nothing else guards C# endpoints
     const csRoute = /\.cs$/.test(r.f);
     const global = (globalGuards.get(repo) || []).find((g) => ((g.framework === 'flask' || g.framework === 'fastapi') && /\.py$/.test(r.f))
-      || (g.framework === 'express' && !csRoute) || (g.framework === 'next' && !csRoute && fnd.fn === r.m)
+      || (g.framework === 'express' && !csRoute && !fnd.vercel) || (g.framework === 'next' && !csRoute && fnd.fn === r.m)
       || (g.framework === 'aspnet' && csRoute && cs.projectOf(g.file) === cs.projectOf(r.f))
       || (g.framework === 'nest' && fnd.nest && !fnd.nestPublic));
     // an unrecognised decorator that turns out to be an auth wrapper defined elsewhere in the project
