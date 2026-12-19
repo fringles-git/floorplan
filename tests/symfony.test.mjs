@@ -398,6 +398,10 @@ test('an environment check turned around with ! is read the right way', () => {
   assert.deepEqual(when("!in_array($routes->env(), ['prod'], true)"), []);
   assert.deepEqual(when("in_array($routes->env(), ['prod'], true)"), ['GET /posts']);
   assert.deepEqual(when("in_array($routes->env(), ['dev'], true)"), []);
+  // each part of a longer condition counts for itself
+  assert.deepEqual(when("!in_array($routes->env(), ['dev', 'test'], true) && in_array($routes->env(), ['prod', 'staging'], true)"), ['GET /posts']);
+  assert.deepEqual(when("'prod' !== $routes->env() && 'test' !== $routes->env()"), []);
+  assert.deepEqual(when("'dev' === $routes->env() || 'prod' === $routes->env()"), ['GET /posts']);
 });
 
 test("a path written with the project folder's parameter is read; one with another parameter is said to be unread", () => {

@@ -710,11 +710,12 @@ function sentByCaller(side, body, seen = new Set()) {
   if (seen.has(root) || seen.size >= 20) return false;
   seen.add(root);
   const n = escapeRe(root);
-  if (new RegExp(`\\([^()]{0,300}(?<![\\w$.])${n}(?![\\w$])[^()]{0,300}\\)\\s*(?::[^={}]{0,100})?=>|\\bfunction\\b[^()]{0,60}\\([^()]{0,300}(?<![\\w$.])${n}(?![\\w$])|(?<![\\w$.])${n}\\s*=>`).test(body)) return true;
+  const isParameter = () => new RegExp(`\\([^()]{0,300}(?<![\\w$.])${n}(?![\\w$])[^()]{0,300}\\)\\s*(?::[^={}]{0,100})?=>|\\bfunction\\b[^()]{0,60}\\([^()]{0,300}(?<![\\w$.])${n}(?![\\w$])|(?<![\\w$.])${n}\\s*=>`).test(body);
   // what it's given: to the end of the line, and the lines that carry on from it
   const given = [...body.matchAll(new RegExp(`(?:\\b(?:const|let|var)\\s[^;=]{0,300})?(?<![\\w$.])${n}(?![\\w$])[^;=\\n()]{0,200}=(?![=>])([^;\\n]{0,300}(?:\\n(?:(?<=[([{,=&|?:+][ \\t\\r]{0,20}\\n)|(?=\\s{0,60}[.?:)\\]}|&]))[^;\\n]{0,300}){0,10})`, 'g'))].slice(0, 5);
   // (a name like `headers` is the request's only when it isn't given something else here)
-  if (!given.length) return REQUEST_NAME.test(root);
+  // (one declared here is judged by that, whatever a function beside it calls its parameters)
+  if (!given.some((m) => /^(?:const|let|var)\s/.test(m[0])) && (isParameter() || (!given.length && REQUEST_NAME.test(root)))) return true;
   return given.some((m) => (m[1].replace(JS_STRING, '""').match(/(?<![\w$.])[A-Za-z_$][\w$]*/g) || []).slice(0, 30).some((x) => x !== root && sentByCaller(x, body, seen)));
 }
 /** envSecretNames of a whole file, kept until another file is read: it's asked once per route. */

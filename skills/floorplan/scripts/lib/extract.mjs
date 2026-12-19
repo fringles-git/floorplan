@@ -2335,6 +2335,19 @@ function sfController(t, cls) {
   return c && phpStr(pair[1]) ? { cls: cls(c[1]), fn: phpStr(pair[1]) } : null;
 }
 
+/** Whether a condition on the environment holds in production, clause by clause: true, false, or null when it can't be told. */
+function sfPicksProduction(cond) {
+  const clause = (c) => {
+    if (!/env\s*\(|environment|getEnvironment/.test(c)) return null;
+    const words = [...c.matchAll(/(['"])(\w+)\1/g)].map((m) => m[2]);
+    return words.includes(SF_ENV) === !/!==?|!\s*(?:\$|\(|\\?in_array\s*\()/.test(c);
+  };
+  if (/!\s*\(/.test(cond)) return clause(cond); // a group turned around as a whole
+  const every = (c) => { const r = c.split('&&').map(clause); return r.includes(false) ? false : r.includes(null) ? null : true; };
+  const r = cond.split('||').map(every);
+  return r.includes(true) ? true : r.includes(null) ? null : false;
+}
+
 /**
  * Symfony route config written in PHP, in code[from, to) (a config/routes.php closure, or Kernel::configureRoutes):
  * `$routes->import(…)->prefix(…)->namePrefix(…)` and `$routes->add('name', '/path')->controller(…)->methods(…)`, alone
@@ -2357,8 +2370,8 @@ function sfConfigEntries({ code, bare, close, spend, at, cls, consts }, from, to
     if (end - open > 500) continue;
     const cond = code.slice(open + 1, end - 1);
     if (!/env\s*\(|environment|getEnvironment/.test(cond)) continue;
-    const words = [...cond.matchAll(/(['"])(\w+)\1/g)].map((x) => x[2]);
-    const forProd = words.includes(SF_ENV) === !/!==?|!\s*(?:\$|\\?in_array\s*\()/.test(cond);
+    const forProd = sfPicksProduction(cond);
+    if (forProd === null) continue; // (it depends on something else too, so either side may run)
     const b = pastSpace(end);
     if (bare[b] !== '{') continue;
     if (!forProd) { skipped.push([b, close(b)]); continue; }

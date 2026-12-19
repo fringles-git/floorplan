@@ -249,3 +249,7 @@ test('a handler that makes a router but answers itself is an endpoint; one that 
   assert.deepEqual(entry('res.json({ ok: true });'), ['ANY /api/a api/a.js:2']);
   for (const last of ['return app(req, res);', 'app.handle(req, res);', 'return serverless(app)(req, res);']) assert.deepEqual(entry(last), [], last);
 });
+
+test('files that require each other do not stop the scan', () => {
+  assert.deepEqual(functionsOf({ 'src/b.js': "module.exports = require('../api/a.js');\n", 'api/a.js': "module.exports = require('../src/b.js');\n" }), ['ANY /api/a api/a.js:1']);
+});

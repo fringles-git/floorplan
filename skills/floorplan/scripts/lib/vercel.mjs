@@ -229,6 +229,10 @@ function exportsRouter(file, has, read, routed) {
   // only makes a router, and answers the request itself, is a handler like any other
   const handsOver = (f, text) => [...text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]{0,60})(?:\.[\w$]{1,60}){0,3}\s*\(\s*(?:(?:['"]request['"]\s*,\s*)?(?:req|request)\b|([\w$]{1,60})\s*\)\s*\(\s*(?:req|request)\b)/g)].slice(0, 20).some((m) => local(f, m[2] || m[1]));
   const exported = (f, name) => {
+    // (files can lead back to each other)
+    const key = `${f}|export ${name}`;
+    if (seen.has(key) || seen.size >= 100) return false;
+    seen.add(key);
     const { code } = fileOf(f);
     for (const x of exportLists(code)) for (const n of x.names) if (n.as === name) return x.spec ? imported(f, { spec: x.spec, name: n.name }) : local(f, n.name);
     if (name === 'default') {
