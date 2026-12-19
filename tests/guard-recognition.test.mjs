@@ -67,6 +67,17 @@ test('Fastify: an index file passes on the plugin that is registered, not everyt
   assert.deepEqual(open, ['POST /independent']);
 });
 
+test('Fastify: only the registered plugin of a file is behind the hook, with what it registers or calls', () => {
+  const plugin = (name) => `export default async function ${name}(fastify) {\n  fastify.post('/${name}', save);\n}\n`;
+  const { open } = health({ ...PKG,
+    'src/app.ts': "import Fastify from 'fastify';\nimport { orders } from './orders';\nimport wrapped from './wrapped';\nconst app = Fastify();\napp.addHook('onRequest', app.authenticate);\napp.register(orders);\napp.register(wrapped);\n",
+    'src/orders.ts': "import Fastify from 'fastify';\nimport inner from './inner';\nimport outer from './outer';\nfunction more(app) {\n  app.post('/more', save);\n}\nexport async function orders(app) {\n  app.post('/orders', save);\n  app.register(inner);\n  app.register(async (child) => {\n    child.post('/child', save);\n  });\n  more(app);\n}\nexport async function other(app) {\n  app.post('/other', save);\n}\nconst server = Fastify();\nserver.post('/independent', save);\nserver.register(outer);\n",
+    'src/wrapped.ts': "import fp from 'fastify-plugin';\nconst wrapped = async (fastify, opts) => {\n  fastify.post('/wrapped', save);\n};\nexport default fp(wrapped);\n",
+    'src/inner.ts': plugin('inner'), 'src/outer.ts': plugin('outer'),
+  });
+  assert.deepEqual(open, ['POST /independent', 'POST /other', 'POST /outer']);
+});
+
 test("Fastify: a plugin's hook reaches the plugins it registers from other files", () => {
   const { open } = health({ ...PKG,
     'src/api.ts': "import orders from './orders';\nimport open from './open';\nexport async function priv(app) {\n  app.addHook('onRequest', requireUser);\n  app.register(orders);\n}\nexport async function pub(app) {\n  app.register(open);\n}\n",
@@ -102,9 +113,10 @@ test('a secret read into a variable and compared with what the caller sent is a 
     'src/d.ts': route('d', 'if (got !== expected) return reply.send({ ok: false });').replace('SECRET;', "SECRET ? 'v2' : 'v1';"),
     'src/e.ts': route('e', 'if (got !== expected) return reply.send({ ok: false });').replace('SECRET;', "SECRET ?? '';"),
     'src/f.ts': route('f', 'expected = req.body.version;\n    if (got !== expected) return reply.send({ ok: false });').replace('const expected', 'let expected'),
+    'src/g.ts': route('g', 'if (req.headers.expected !== req.body.version) return reply.send({ ok: false });'),
     'src/c.ts': route('c', 'if (expected === undefined) return reply.send({ ok: false });'),
   });
-  assert.deepEqual(open, ['POST /c', 'POST /d', 'POST /f']);
+  assert.deepEqual(open, ['POST /c', 'POST /d', 'POST /f', 'POST /g']);
 });
 
 const nest = (guard, body) => ({
@@ -224,4 +236,20 @@ test('ASP.NET Core: RequireAuthorization on a group whose prefix is not a litera
     assert.deepEqual(health(api(prefix, '.RequireAuthorization(Policies.Agent)')).open, [], prefix);
     assert.deepEqual(health(api(prefix, '')).open, ['POST /api/agent/jobs'], prefix);
   }
+});
+
+test("NestJS: a decorator is the one the controller imports, not another repo's of the same name", () => {
+  const wraps = "import { applyDecorators, UseGuards } from '@nestjs/common';\nexport const Access = () => applyDecorators(UseGuards(JwtAuthGuard));\n";
+  const ctl = (path, from) => `import { Controller, Post } from '@nestjs/common';\nimport { Access } from '${from}';\n@Controller('${path}')\nexport class C${path} {\n  @Access()\n  @Post()\n  create() { return 1; }\n}\n`;
+  const pkg = JSON.stringify({ dependencies: { '@nestjs/common': '11' } });
+  const root = makeProject({
+    'apps/admin/package.json': pkg, 'apps/admin/src/access.ts': wraps, 'apps/admin/src/auth/index.ts': "export { Access } from '../access';\n",
+    'apps/admin/src/users.controller.ts': ctl('users', './access'), 'apps/admin/src/teams.controller.ts': ctl('teams', './auth'),
+    'apps/api/package.json': pkg, 'apps/api/src/access.ts': "import { SetMetadata } from '@nestjs/common';\nexport const Access = () => SetMetadata('access', true);\n",
+    'apps/api/src/orders.controller.ts': ctl('orders', './access'),
+  }, { repos: ['apps/admin', 'apps/api'], arch: ARCH });
+  try {
+    scanAndBuild(root);
+    assert.deepEqual(openEndpoints(readGraph(root)), ['POST /orders']);
+  } finally { cleanup(root); }
 });
