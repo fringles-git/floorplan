@@ -305,7 +305,8 @@ function mountArg(arg) {
 
 /** The patterns of an import.meta.glob first argument: one literal or an array of literals, else null. */
 function globPatterns(arg) {
-  const t = (arg || '').trim();
+  // (TypeScript's `as const` and `as string` are gone by the time Vite reads the call)
+  const t = (arg || '').trim().replace(/(['"`\]])\s*\bas\s+[\w$\s.[\]]{1,100}$/, '$1');
   const items = t.startsWith('[') && t.endsWith(']') ? callArgs(t, 1, 4000, ']') || [] : [t]; // ('./{a,b}/*.vue' is one item)
   const out = [];
   for (const s of items) {
