@@ -564,23 +564,53 @@ function autoloadDir(arg) {
   return /^(?:\w{1,20}\.)?(?:fileURLToPath\(\s*)?new URL\(\s*['"]([^'"]{1,200})['"]\s*,\s*import\.meta\.url/.exec(t)?.[1] || /^`\$\{__dirname\}\/([^`$]{1,200})`/.exec(t)?.[1] || null;
 }
 
-/** The plugin files an instance registers (any instance, without `v`), by the path they're imported from, and whether a folder is autoloaded. */
-function fastifyRegisters(code, v) {
-  const registers = new Set();
-  const autoload = [];
+/** Where a name this file uses is imported from: { spec, name }, its name there ('default' for a default import). */
+function importOf(code, local) {
+  const n = local.replace(/\$/g, '\\$'), q = '["\'`]([^"\'`\\n]{1,300})["\'`]';
+  const head = code.slice(0, 60000);
+  const m = new RegExp('\\bimport\\b([^;"\'`]{0,400}?(?<![\\w$])' + n + '(?![\\w$])[^;"\'`]{0,400}?)\\bfrom\\s*' + q).exec(head);
+  if (m) {
+    const braces = /\{([^}]*)\}/.exec(m[1])?.[1].split(',').map((x) => x.trim().replace(/^type\s+/, '').split(/\s+as\s+/)) || [];
+    const own = braces.find((x) => x[x.length - 1] === local);
+    return { spec: m[2], name: own ? own[0] : 'default' };
+  }
+  const r = new RegExp('(?<![\\w$])(\\{[^}]{0,400}(?<![\\w$]))?' + n + '(?![\\w$])[^=;]{0,400}=\\s*(?:await\\s+)?(?:require|import)\\s*\\(\\s*' + q).exec(head);
+  return r ? { spec: r[2], name: r[1] ? local : 'default' } : null;
+}
+
+/** What an index file passes on from others: { exports: { name: { spec, name } }, stars: [spec] }. */
+function reexportsOf(code) {
+  const exports = {}, stars = [];
+  for (const m of [...code.matchAll(/^[ \t]*export\s*\{([^}]{0,2000})\}\s*(?:from\s*["']([^"'\n]{1,300})["'])?/gm)].slice(0, 200)) for (const x of m[1].split(',').slice(0, 100)) {
+    const [name, as = name] = x.trim().split(/\s+as\s+/);
+    if (!/^[\w$]{1,60}$/.test(name)) continue;
+    const from = m[2] ? { spec: m[2], name } : Object.keys(exports).length < 100 && importOf(code, name);
+    if (from) exports[as] = from;
+  }
+  for (const m of [...code.matchAll(/^[ \t]*export\s*\*\s*from\s*["']([^"'\n]{1,300})["']/gm)].slice(0, 100)) stars.push(m[1]);
+  return { ...(Object.keys(exports).length ? { exports } : {}), ...(stars.length ? { stars } : {}) };
+}
+
+/** Every x.register(…) in a file: on what, and the plugin ({ spec, name } where it's imported from) or the folder autoloaded. */
+function fastifyRegisters(code) {
+  const found = [], imports = new Map();
   for (const m of [...code.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]{0,60})\s*\.register\s*\(/g)].slice(0, 500)) {
-    if (v && m[1] !== v) continue;
     const arg = code.slice(m.index + m[0].length, m.index + m[0].length + 400).trimStart();
     const inline = /^(?:await\s+)?(?:import|require)\s*\(\s*["'`]([^"'`\n]{1,300})["'`]/.exec(arg)?.[1];
     const name = /^([A-Za-z_$][\w$]{0,60})/.exec(arg)?.[1];
-    if (inline) registers.add(inline);
-    else if (name && /auto_?load/i.test(name)) { const dir = autoloadDir(arg); if (dir) autoload.push(dir); }
-    else if (name) {
-      const spec = new RegExp(`(?:\\bimport\\b[^;"'\`]{0,400}?(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])[^;"'\`]{0,400}?\\bfrom\\s*|(?<![\\w$])${name.replace(/\$/g, '\\$')}\\s*=\\s*(?:await\\s+)?(?:require|import)\\s*\\(\\s*)["'\`]([^"'\`\\n]{1,300})["'\`]`).exec(code.slice(0, 60000))?.[1];
-      if (spec) registers.add(spec);
-    }
+    const dir = !inline && name && /auto_?load/i.test(name) ? autoloadDir(arg) : null;
+    if (!inline && name && !dir && !imports.has(name)) imports.set(name, /auto_?load/i.test(name) ? null : importOf(code, name));
+    const plugin = inline ? { spec: inline, name: 'default' } : !dir && name ? imports.get(name) : null;
+    if (plugin || dir) found.push({ v: m[1], index: m.index, plugin, dir });
   }
-  return { registers: [...registers], ...(autoload.length ? { autoload } : {}) };
+  return found;
+}
+
+/** What those registrations bring in, each once: { registers, autoload }. */
+function pluginsOf(found) {
+  const registers = new Map(found.filter((r) => r.plugin).map((r) => [`${r.plugin.spec}|${r.plugin.name}`, r.plugin]));
+  const autoload = [...new Set(found.filter((r) => r.dir).map((r) => r.dir))];
+  return { registers: [...registers.values()], ...(autoload.length ? { autoload } : {}) };
 }
 
 /** Variables that hold a secret from the environment wherever the file uses the name: one also declared as something else, or a parameter, isn't one. */
@@ -597,6 +627,8 @@ function envSecretNames(code) {
     if (/^(?:if|while|for|switch)$/.test(m[1]) || /[=!]==?|&&|\|\|/.test(m[2])) continue;
     for (const n of m[2].match(/[A-Za-z_$][\w$]*/g) || []) other.add(n);
   }
+  // (or given another value later)
+  for (const m of code.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]{0,60})\s{0,20}=(?![=>])/g)) if (names.has(m[1]) && !/(?:const|let|var)\s+$/.test(code.slice(Math.max(0, m.index - 12), m.index))) other.add(m[1]);
   for (const n of other) names.delete(n);
   return names;
 }
@@ -866,7 +898,7 @@ function jsRoutes(src, f, out) {
   // route tables (keyed, listed, Bun.serve's) are checked by the dispatcher or inside the handler, where this can't
   // see; leaving them out also keeps them from cutting short the code read for the routes around them
   const routes = (f.routes || []).filter((r) => r.framework !== 'table');
-  if (!routes.length && !/\.use\(/.test(src) && !/(^|\/)middleware\.(t|j)s$/.test(f.path) && !/\bAPP_GUARD\b|\.useGlobalGuards\s*\(|\bCanActivate\b|\bapplyDecorators\s*\(|\.(?:addHook|register)\s*\(/.test(src)) return;
+  if (!routes.length && !/\.use\(/.test(src) && !/(^|\/)middleware\.(t|j)s$/.test(f.path) && !/\bAPP_GUARD\b|\.useGlobalGuards\s*\(|\bCanActivate\b|\bapplyDecorators\s*\(|\.(?:addHook|register)\s*\(/.test(src) && !(/(^|\/)index\.[cm]?[jt]s$/.test(f.path) && /\bexport\b[^;]{0,2000}\bfrom\b|\bexport\s*\{/.test(src))) return;
   const lines = src.split('\n');
   // NestJS: `{ provide: APP_GUARD, useClass: AuthGuard }` in a module, or `app.useGlobalGuards(new JwtAuthGuard())`
   // in main.ts, guards every Nest route of the app, except the ones a @Public()-style decorator opens. It turns
@@ -897,8 +929,7 @@ function jsRoutes(src, f, out) {
   for (const m of src.matchAll(/(?<![\w$])[A-Za-z_$][\w$]*\.useGlobalGuards\s*\(/g)) {
     if (commented(m.index)) continue;
     const names = (callArgs(src, m.index + m[0].length) || []).map((a) => /^(?:new\s+)?([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)/.exec(a.replace(JS_STRING, '""').trim())?.[1]?.split('.').pop());
-    const name = names.find(isNestGlobalGuard) || names.find(Boolean);
-    if (name) appGuard(name, m.index);
+    for (const name of names.some(isNestGlobalGuard) ? [names.find(isNestGlobalGuard)] : names.filter(Boolean)) appGuard(name, m.index);
   }
   // Next.js middleware.ts protecting the app
   if (/(^|\/)(src\/)?middleware\.(t|j)s$/.test(f.path) && NEXT_MIDDLEWARE_GUARD.test(src)) {
@@ -913,11 +944,17 @@ function jsRoutes(src, f, out) {
   const lineOf = lineIndex(src);
   const typed = new Map();
   const routeId = (line, receiver, method, url) => `${line}:${receiver}:${method}:${url}`;
-  const jsCode = routes.length || /\.(?:addHook|register)\s*\(/.test(src) ? stripCStyle(src) : '';
+  const jsCode = routes.length || /\.(?:addHook|register)\s*\(|\bexport\s*[{*]/.test(src) ? stripCStyle(src) : '';
   const hooks = fastifyHooks(jsCode);
   const isExpress = /\bfrom\s{0,5}['"]express['"]|\brequire\(\s{0,5}['"]express['"]/.test(src);
-  for (const h of hooks) if (h.root) out.push({ k: 'global-guard', framework: 'fastify', ...(h.name === 'addHook' ? {} : { name: h.name }), ...fastifyRegisters(jsCode, h.v), line: lineOf(h.index) });
-  if (/\.register\s*\(/.test(jsCode)) out.push({ k: 'fastify-plugins', ...fastifyRegisters(jsCode), line: 1 });
+  // (a plugin's own hook reaches the plugins it registers, as the instance's does)
+  const registered = /\.register\s*\(/.test(jsCode) ? fastifyRegisters(jsCode) : [];
+  for (const h of hooks) out.push({ k: 'global-guard', framework: 'fastify', ...(h.name === 'addHook' ? {} : { name: h.name }), ...pluginsOf(registered.filter((r) => h.covers(r.v, lineOf(r.index)))), line: lineOf(h.index) });
+  const isIndex = /(^|\/)index\.[cm]?[jt]s$/.test(f.path);
+  if (isIndex || /\.register\s*\(/.test(jsCode)) {
+    const plugins = { ...pluginsOf(registered), ...(isIndex ? reexportsOf(jsCode) : {}) };
+    if (plugins.registers.length || Object.keys(plugins).length > 1) out.push({ k: 'fastify-plugins', ...plugins, line: 1 });
+  }
   for (const head of jsShorthandHeads(jsCode)) {
     if (head.typed) typed.set(routeId(lineOf(head.start), head.receiver, head.method, head.path), head);
   }
@@ -2036,18 +2073,28 @@ export function buildHealth({ graph, scan, arch, root }) {
   const fastifyFiles = new Map(); // the global guard -> the files behind it
   const behindFastify = (g) => {
     if (fastifyFiles.has(g)) return fastifyFiles.get(g);
-    const behind = new Set(), todo = [[g.file, g]];
+    const behind = new Set(), seen = new Set(), todo = [];
+    // the file a path in `file` leads to
+    const follow = (file, { spec, name }) => {
+      const t = spec.replace(/^(?:\.{0,2}\/|[@~]\/|#)+/, '').replace(/\.[cm]?[jt]sx?$/, '').replace(/\/index$/, '');
+      for (const to of edgesFrom.get(file) || []) { const stem = '/' + to.replace(/\.[cm]?[jt]sx?$/, ''); if (stem.endsWith('/' + t) || stem.endsWith('/' + (t ? t + '/' : '') + 'index')) todo.push([to, name]); }
+    };
+    const spread = (file, { registers = [], autoload = [] }) => {
+      for (const r of registers) follow(file, r);
+      for (const given of autoload) { const dir = path.posix.join(path.posix.dirname(file), given).replace(/\/$/, ''); for (const f of scan.files) if (dir === '.' || f.path.startsWith(dir + '/')) todo.push([f.path, 'default']); }
+    };
+    spread(g.file, g);
     while (todo.length) {
-      const [file, { registers = [], autoload }] = todo.pop();
-      const tails = registers.map((x) => x.replace(/^(?:\.{0,2}\/|[@~]\/|#)+/, '').replace(/\.[cm]?[jt]sx?$/, ''));
-      const isBarrel = /(^|\/)index\.[cm]?[jt]s$/.test(file) && file !== g.file;
-      const next = (edgesFrom.get(file) || []).filter((to) => { const stem = '/' + to.replace(/\.[cm]?[jt]sx?$/, ''); return isBarrel || tails.some((t) => stem.endsWith('/' + t) || stem.endsWith('/' + (t ? t + '/' : '') + 'index')); });
-      for (const given of autoload || []) { const dir = path.posix.join(path.posix.dirname(file), given).replace(/\/$/, ''); for (const f of scan.files) if (dir === '.' || f.path.startsWith(dir + '/')) next.push(f.path); }
-      for (const to of next) {
-        if (behind.has(to) || to === g.file) continue;
-        behind.add(to);
-        todo.push([to, findings(to).find((x) => x.k === 'fastify-plugins') || {}]);
-      }
+      const [file, name] = todo.pop();
+      if (seen.has(file + '|' + name) || file === g.file) continue;
+      seen.add(file + '|' + name);
+      const plugins = findings(file).find((x) => x.k === 'fastify-plugins') || {};
+      // an index file that only passes this plugin on: the plugin is in the file it comes from
+      if (Object.hasOwn(plugins.exports || {}, name)) { follow(file, plugins.exports[name]); continue; }
+      const star = (plugins.stars || []).filter((x) => plugins.stars.length === 1 || path.posix.basename(x).replace(/\.\w+$/, '').toLowerCase() === name.toLowerCase());
+      for (const x of star) follow(file, { spec: x, name });
+      behind.add(file);
+      spread(file, plugins);
     }
     fastifyFiles.set(g, behind);
     return behind;

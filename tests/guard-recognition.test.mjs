@@ -56,6 +56,26 @@ test('Fastify: a hook covers its own instance only, not another server in the pa
   assert.deepEqual(open, ['POST /express', 'POST /other', 'POST /other-nested', 'POST /unregistered']);
 });
 
+test('Fastify: an index file passes on the plugin that is registered, not everything it exports', () => {
+  const plugin = (name) => `export async function ${name}(fastify) {\n  fastify.post('/${name}', save);\n}\n`;
+  const { open } = health({ ...PKG,
+    'src/app.ts': "import Fastify from 'fastify';\nimport { orders as o, items } from './plugins/index.js';\nconst app = Fastify();\napp.addHook('onRequest', app.authenticate);\napp.register(o);\napp.register(items);\n",
+    'src/plugins/index.ts': "import { items } from './items';\nexport { orders } from './orders';\nexport { server } from './independent';\nexport { items };\n",
+    'src/plugins/orders.ts': plugin('orders'), 'src/plugins/items.ts': plugin('items'),
+    'src/plugins/independent.ts': "import Fastify from 'fastify';\nexport const server = Fastify();\nserver.post('/independent', save);\n",
+  });
+  assert.deepEqual(open, ['POST /independent']);
+});
+
+test("Fastify: a plugin's hook reaches the plugins it registers from other files", () => {
+  const { open } = health({ ...PKG,
+    'src/api.ts': "import orders from './orders';\nimport open from './open';\nexport async function priv(app) {\n  app.addHook('onRequest', requireUser);\n  app.register(orders);\n}\nexport async function pub(app) {\n  app.register(open);\n}\n",
+    'src/orders.ts': "export default async function orders(fastify) {\n  fastify.post('/orders', save);\n}\n",
+    'src/open.ts': "export default async function open(fastify) {\n  fastify.post('/open', save);\n  fastify.post('/guarded', { preHandler: requireUser }, save);\n}\n",
+  });
+  assert.deepEqual(open, ['POST /open']);
+});
+
 test('Fastify: a folder of autoloaded plugins is behind the hook too', () => {
   const { open } = health({ ...PKG,
     'src/app.ts': "import Fastify from 'fastify';\nimport AutoLoad from '@fastify/autoload';\nconst app = Fastify();\napp.addHook('onRequest', app.authenticate);\napp.register(AutoLoad, { dir: join(__dirname, 'routes') });\n",
@@ -81,9 +101,10 @@ test('a secret read into a variable and compared with what the caller sent is a 
     'src/b.ts': route('b', 'if (req.headers.authorization !== `Bearer ${expected}`) return reply.send({ ok: false });'),
     'src/d.ts': route('d', 'if (got !== expected) return reply.send({ ok: false });').replace('SECRET;', "SECRET ? 'v2' : 'v1';"),
     'src/e.ts': route('e', 'if (got !== expected) return reply.send({ ok: false });').replace('SECRET;', "SECRET ?? '';"),
+    'src/f.ts': route('f', 'expected = req.body.version;\n    if (got !== expected) return reply.send({ ok: false });').replace('const expected', 'let expected'),
     'src/c.ts': route('c', 'if (expected === undefined) return reply.send({ ok: false });'),
   });
-  assert.deepEqual(open, ['POST /c', 'POST /d']);
+  assert.deepEqual(open, ['POST /c', 'POST /d', 'POST /f']);
 });
 
 const nest = (guard, body) => ({
@@ -112,6 +133,12 @@ test('NestJS: a guard is judged by its own class, not the next one in the file',
   files['src/access/guard.ts'] = "import { CanActivate } from '@nestjs/common';\nexport class AccessGuard implements CanActivate { canActivate() { return true; } }\nexport class OtherGuard implements CanActivate {\n  canActivate(c) { if (!c.user) throw new UnauthorizedException(); return true; }\n}\n";
   const { custom } = health(files);
   assert.deepEqual(custom, [['low', 'AccessGuard', 2]], 'said to be unconfirmed, not taken for a check');
+});
+
+test('NestJS: every guard given to useGlobalGuards is looked at', () => {
+  const files = nest('AccessGuard', '    if (!context.user) throw new UnauthorizedException();\n    return true;');
+  files['src/access/access.module.ts'] = "const app = await NestFactory.create(AppModule);\napp.useGlobalGuards(new MaintenanceGuard(), new AccessGuard());\n";
+  assert.deepEqual(health(files).open, []);
 });
 
 test('NestJS: a guard only an example registers protects nothing', () => {
@@ -161,6 +188,18 @@ test('ASP.NET Core: an attribute that is a resource or action filter counts when
     'A.cs': controller('Keyed', ', ResourceKey'), 'B.cs': controller('Stored', ', Cached'), 'C.cs': controller('Tenant', ', TenantAccess'),
   }));
   assert.deepEqual([open, custom], [['POST /stored'], [['low', 'TenantAccess', 1]]]);
+});
+
+test('ASP.NET Core: a filter has to refuse callers before the action runs', () => {
+  const run = (body) => health(cs({ ...secured, 'Orders.cs': controller('Orders'),
+    'Program.cs': 'var builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddControllers(o => o.Filters.Add<CheckLoginFilter>());\nbuilder.Build().Run();\n',
+    'F.cs': `namespace App;\npublic class CheckLoginFilter : IAsyncActionFilter\n{\n${body}\n}\n` })).custom.length;
+  const refuse = 'context.Result = new UnauthorizedResult();', method = (inner) => `    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)\n    {\n        ${inner}\n    }`;
+  // 1: said to be unconfirmed; 0: a check
+  assert.equal(run(`    public void OnActionExecuting(ActionExecutingContext context) { }\n    public void OnActionExecuted(ActionExecutedContext context) { ${refuse} }`), 1);
+  assert.equal(run(method(`await next();\n        ${refuse}`)), 1);
+  assert.equal(run(method(`if (!Known(context)) { ${refuse} return; }\n        await next();`)), 0);
+  assert.equal(run(method(`if (Known(context)) { await next(); return; }\n        ${refuse}`)), 0);
 });
 
 test('ASP.NET Core: filters of the same name in two projects are judged apart', () => {
