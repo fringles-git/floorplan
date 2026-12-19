@@ -416,11 +416,15 @@ function extractJs(src, filePath) {
     const args = paren < 0 ? null : callArgs(code, paren + 1);
     const patterns = args && globPatterns(args[0]);
     if (!patterns) continue;
-    const eager = /\beager\s*:\s*true\b/.test(args[1] || '');
+    // (its own options only: query: { base: 'x' } is for the files, not for finding them)
+    const given = (args[1] || '').trim();
+    const options = given.startsWith('{') ? callArgs(given, 1, 4000, '}') || [] : [];
+    const option = (name) => options.map((o) => /^\s*(["']?)([\w$]+)\1\s*:\s*([\s\S]*)$/.exec(o)).find((x) => x?.[2] === name)?.[3].trim();
+    const eager = option('eager') === 'true', hidden = option('exhaustive') === 'true';
     // the folder relative patterns start from; one worked out at run time leaves the files unknown
-    const base = /\bbase\s*:\s*(?:(["'`])([^"'`\n$\\]{1,300})\1)?/.exec(args[1] || '');
+    const base = option('base') != null && /^(?:(["'`])([^"'`\n$\\]{1,300})\1)?/.exec(option('base'));
     if (base && !base[2]) continue;
-    imports.push({ spec: patterns.join(','), glob: patterns, ...(base ? { base: base[2] } : {}), names: [], line: at(m.index), ...(eager ? {} : { dynamic: true }) });
+    imports.push({ spec: patterns.join(','), glob: patterns, ...(base ? { base: base[2] } : {}), ...(hidden ? { hidden } : {}), names: [], line: at(m.index), ...(eager ? {} : { dynamic: true }) });
   }
 
   const symbols = [];
@@ -2407,6 +2411,7 @@ function sfConfigEntries({ code, bare, close, spend, at, cls, consts }, from, to
         // ->add('first', …)->controller(…)->add('second', …): the next route starts there
         if (name === 'add') { if (e.name && e.paths.length) out.push(e); e = route(cargs); }
         else if (name === 'controller') e.controller = sfController(cargs[0], cls);
+        else if (name === 'defaults') { const c = phpPairs(cargs[0] || '').find(([k]) => k === '_controller'); if (c) e.controller = sfController(c[1], cls); }
         else if (name === 'methods') e.methods = sfVerbs(phpStrings(cargs[0]));
       }
       if (e.name && e.paths.length) out.push(e);
@@ -2456,7 +2461,7 @@ function symfonyFacts({ src, code, bare, close, spend, at, lines, cls, decls, me
   for (const [k, d] of list.entries()) {
     const parent = /\bextends\s+(\\?[\w\\]+)/.exec(d.head)?.[1];
     const uses = [...bare.slice(d.start, Math.min(d.bodyEnd, list[k + 1]?.start ?? Infinity)).matchAll(/^[ \t]*use\s+([\w\\, \t]{1,500})[;{]/gm)].flatMap((m) => m[1].split(',')).map((x) => cls(x.trim())).filter(Boolean);
-    if (!parent && !uses.length && !own.has(d)) continue;
+    if (!parent && !uses.length && !own.has(d) && !named.get(d).includes('__invoke')) continue;
     family.push({ cls: ns ? `${ns}\\${d.name}` : d.name, line: d.line, ...(parent ? { parent: cls(parent) } : {}), ...(uses.length ? { uses } : {}), ...(d.abstract || d.kind === 'trait' ? { abstract: true } : {}), methods: named.get(d) });
     familyOf.set(d, family[family.length - 1]);
   }
@@ -2476,7 +2481,7 @@ function symfonyFacts({ src, code, bare, close, spend, at, lines, cls, decls, me
 
   const out = {};
   if (classes.length) out.classes = classes;
-  if (family.some((x) => x.parent || x.uses || x.actions?.length)) out.family = family;
+  if (family.some((x) => x.parent || x.uses || x.actions?.length || x.methods.includes('__invoke'))) out.family = family;
   // the Kernel: a class that uses MicroKernelTrait or extends Symfony's Kernel
   const consts = {};
   for (const m of bare.matchAll(/\bconst\s+(?:\w+\s+)?([A-Za-z_]\w*)\s*=\s*(['"])/g)) {
@@ -2618,7 +2623,7 @@ function extractPhp(src, filePath) {
   }
 
   // Symfony: routes on controller classes, the Kernel, and route config written in PHP (lib/symfony.mjs)
-  const symfony = /#\[|@(?:Route|Method)\s*\(|RoutingConfigurator|RouteCollectionBuilder|MicroKernelTrait|\bKernel\b|\bextends\s|^[ \t]+use\s/m.test(bare) || /@Route\s*\(|Routing\\(?:Annotation|Attribute)/.test(src)
+  const symfony = /#\[|@(?:Route|Method)\s*\(|RoutingConfigurator|RouteCollectionBuilder|MicroKernelTrait|\bKernel\b|\bextends\s|^[ \t]+use\s|\b__invoke\b/m.test(bare) || /@Route\s*\(|Routing\\(?:Annotation|Attribute)/.test(src)
     ? symfonyFacts({ src, code, bare, close, spend, at, lines, cls, decls: { ns, list: decls }, methods, attributes, imports }) : null;
 
   const { calls, hosts } = extractCalls(code, at, { skip: /\bRoute\s*::|->(?:prefix|group|middleware)\(/ });
