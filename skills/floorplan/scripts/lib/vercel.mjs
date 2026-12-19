@@ -39,7 +39,7 @@ function branchMethods(code) {
   // `=== 'GET') return res.status(405)`: that method is turned away
   const turnsAway = (i) => { const { then } = after(i); return then.length <= 300 && /\b405\b/.test(then); };
   // `!== 'GET')` followed by an error: the others are. One that only does more for them (a sign-in check) says nothing.
-  const turnsOthersAway = (i) => { const { cond, then } = after(i); return !(/&&/.test(cond) && !/\bmethod\b/.test(cond)) && /\b(?:40[045]|501)\b|\bthrow\b|not.?allowed/i.test(then); };
+  const turnsOthersAway = (i) => { const { cond, then } = after(i); return !(/&&/.test(cond) && !/\bmethod\b/.test(cond)) && (/\b(?:40[045]|501)\b|\bthrow\b|not.?allowed/i.test(then) || /^[\s)]*return(?:\s+\w{1,40}\.end\(\s*\))?\s*;?\s*$/.test(then)); };
   const branch = (method, i) => { if (turnsAway(i)) { away.add(method); refusals--; } else found.add(method); };
   for (const m of code.matchAll(new RegExp(`\\bmethod\\s*([!=]==?)\\s*${one}\\2`, 'g'))) {
     if (m[1][0] === '!') { if (turnsOthersAway(m.index + m[0].length)) { found.add(m[3]); refused = true; } } else branch(m[3], m.index + m[0].length);
