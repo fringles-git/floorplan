@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git, compileGlob, blockComments, blankBlockComments, forwardIndexOf, callArgs } from './common.mjs';
 import { csRoutes, csCors, csStripeEvents, csStripeVerified, csBuildContext, csFinding } from './health-csharp.mjs';
-import { stripPhp, phpBare, phpBrackets, phpBudget, phpParts, phpSplit, phpStr, phpArrayBody, phpNamed, phpPairs } from './extract.mjs';
+import { jsShorthandHeads, stripCStyle, stripPhp, phpBare, phpBrackets, phpBudget, phpParts, phpSplit, phpStr, phpArrayBody, phpNamed, phpPairs } from './extract.mjs';
 
 export const lineIndex = (src) => {
   const starts = [0];
@@ -683,6 +683,63 @@ function pyRoutes(src, f, out) {
   }
 }
 
+/**
+ * What callArgs reads, but for code that may be cut off at `stop`, and with regular expressions skipped (/[(]/ opens
+ * nothing): the items up to the closing bracket. `end` is where that is, or -1; the last item is then what was read of it.
+ */
+function argsUpTo(code, start, stop, close = ')') {
+  const args = [], done = (end, i) => { args.push(code.slice(from, i)); return Object.assign(args.map((a) => a.trim()).filter(Boolean), { end }); };
+  let depth = 0, from = start, before = '(';
+  for (let i = start; i < stop; i++) {
+    const c = code[i];
+    if (/\s/.test(c)) continue;
+    if (c === '"' || c === "'" || c === '`') { for (i++; i < stop && code[i] !== c; i++) if (code[i] === '\\') i++; }
+    else if (c === '/' && /[(,=:[!&|?{};+]/.test(before)) {
+      for (let set = false, k = i + 1; k < stop && code[k] !== '\n'; k++) {
+        if (code[k] === '\\') k++;
+        else if (code[k] === '[') set = true;
+        else if (code[k] === ']') set = false;
+        else if (code[k] === '/' && !set) { i = k; break; }
+      }
+    } else if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) { if (!depth) return done(c === close ? i : -1, i); depth--; }
+    else if (c === ',' && !depth) { args.push(code.slice(from, i)); from = i + 1; }
+    before = c;
+  }
+  return done(-1, stop);
+}
+
+/**
+ * The options and handler of a typed shorthand route, read up to `stop` (the next route): `hooks` is the functions
+ * named before the handler or in its options, `handler` the code to look for a check in, that of functions written in
+ * place included. `functions` is where each function of the file starts, by name.
+ */
+function typedShorthandArgs(code, pathEnd, stop, functions) {
+  const firstComma = /^\s*,/.exec(code.slice(pathEnd, pathEnd + 200));
+  if (!firstComma) return { hooks: [], handler: '' };
+  const args = argsUpTo(code, pathEnd + firstComma[0].length, stop).map((a) => a.replace(/\s(?:as|satisfies)\s+[\w$.<>[\]\s]{1,200}$/, ''));
+  const HOOKS = ['preHandler', 'onRequest', 'preValidation'], hooks = [], bodies = [];
+  const options = args[0]?.startsWith('{') ? argsUpTo(args[0], 1, args[0].length, '}') : [];
+  const value = (names) => options.flatMap((f) => { const m = /^(["']?)([\w$]+)\1\s*:\s*([\s\S]*)$/.exec(f); return m && names.includes(m[2]) ? [m[3]] : []; });
+  const methods = (names) => options.filter((f) => names.includes(/^(?:async\s+)?([\w$]+)\s*\(/.exec(f)?.[1]));
+  const given = args[0]?.startsWith('{') ? value(HOOKS) : args.slice(0, -1).filter((a) => !/(?:opts|options|config|schema)$/i.test(a));
+  for (const g of given.flatMap((v) => (v.startsWith('[') ? argsUpTo(v, 1, v.length, ']') : [v]))) {
+    // a function written in place is judged by what it does, not by the names in it: `const user = …` checks no one
+    const fn = g.search(/(?:\basync\b|\bfunction\b|\([^()]{0,300}\)\s{0,20}(?::[^=;]{1,100})?=>|[\w$]{1,60}\s{0,20}=>)/);
+    if (fn < 0) hooks.push(g);
+    else { bodies.push(g); if (fn) hooks.push(g.slice(0, fn)); }
+  }
+  let own = args[0]?.startsWith('{') && args.length < 2 ? [...value(['handler']), ...methods(['handler'])].join('\n') : args.at(-1) || '';
+  // a handler that's a function of this file: its own code
+  if (/^[\w$]{1,60}$/.test(own)) {
+    const name = own, at = functions.get(name);
+    if (typeof at === 'string') own = at; // (read for another route)
+    const open = typeof at === 'number' ? /^[^;]{0,600}?(?:\)|=>)[^;{}()]{0,200}\{/.exec(code.slice(at, at + 900)) : null;
+    if (open) { const from = at + open[0].length; own = argsUpTo(code, from, Math.min(code.length, from + 8000), '}').join(','); functions.set(name, own); }
+  }
+  return { hooks, handler: [...bodies, ...methods(HOOKS), own].join('\n') };
+}
+
 function jsRoutes(src, f, out) {
   // route tables (keyed, listed, Bun.serve's) are checked by the dispatcher or inside the handler, where this can't
   // see; leaving them out also keeps them from cutting short the code read for the routes around them
@@ -714,6 +771,20 @@ function jsRoutes(src, f, out) {
   // don't count, nor does middleware that never checks the caller (cors, helmet, express-session…)
   const uses = [];
   const lineOf = lineIndex(src);
+  const typed = new Map();
+  const routeId = (line, receiver, method, url) => `${line}:${receiver}:${method}:${url}`;
+  const jsCode = routes.length ? stripCStyle(src) : '';
+  // (only the file's own routes: a request the handler sends, api.get('/stock'), doesn't end it)
+  const known = new Set(routes.map((r) => routeId(r.line, r.var, r.method, r.path)));
+  const heads = [...jsShorthandHeads(jsCode)].filter((h) => known.has(routeId(lineOf(h.start), h.receiver, h.method, h.path)));
+  for (const [i, head] of heads.entries()) {
+    head.stop = Math.min(jsCode.length, heads[i + 1]?.start ?? Infinity, head.start + 20000);
+    if (head.typed) typed.set(routeId(lineOf(head.start), head.receiver, head.method, head.path), head);
+  }
+  const routeLines = [...new Set(routes.map((x) => x.line))].sort((a, b) => a - b);
+  const below = new Map(routeLines.map((l, i) => [l, routeLines[i + 1]]));
+  const functions = new Map();
+  if (typed.size) for (const m of jsCode.matchAll(/(?<![\w$.])(?:function\s+([\w$]{1,60})\s*[(<]|(?:const|let|var)\s+([\w$]{1,60})\s*(?::[^=;]{1,200})?=\s*(?:async\b|function\b|\())/g)) functions.set(m[1] || m[2], m.index);
   for (const m of src.matchAll(/(?<![\w$])(\w+)\.use\(/g)) {
     const before = src.slice(Math.max(0, m.index - 300), m.index);
     if (/(^|[^:])\/\//.test(before.slice(before.lastIndexOf('\n') + 1))) continue; // commented out
@@ -778,7 +849,9 @@ function jsRoutes(src, f, out) {
     }
     // the route call's own arguments before its handler: router.post('/x', requireAuth, async (req, res) => …),
     // or router.post('/x', requireAuth, createOrder) where the last one is the handler
-    const head = lines.slice(r.line - 1, r.line + 4).join('\n');
+    const typeHead = typed.get(routeId(r.line, r.var, r.method, r.path));
+    const typedArgs = typeHead ? typedShorthandArgs(jsCode, typeHead.pathEnd, typeHead.stop, functions) : null;
+    const head = typeHead ? '' : lines.slice(r.line - 1, r.line + 4).join('\n');
     const call = /\.\w+\(\s*["'`][^"'`]*["'`]\s*,/.exec(head);
     let args = '';
     if (call) {
@@ -789,15 +862,15 @@ function jsRoutes(src, f, out) {
       args = fn ? own.slice(0, fn.index) : own.slice(0, Math.max(0, own.lastIndexOf(',')));
     }
     // Fastify per-route hooks take precedence over adjacent route middleware.
-    const objectMw = (r.guardOptions || [])
+    const objectMw = [...(r.guardOptions || []), ...(typedArgs?.hooks || [])]
       .flatMap((option) => option.replace(JS_STRING, '""').match(/[A-Za-z_$][\w$.]*/g) || [])
       .map((name) => name.split('.').pop())
       .find(isJsGuardName);
     const mw = objectMw || (args.replace(JS_STRING, '""').match(/[A-Za-z_$][\w$.]*/g) || [])
       .map((name) => name.split('.').pop()).find(isJsGuardName);
     // the next route below this one (routes are listed by kind, not in file order)
-    const next = Math.min(...routes.map((x) => x.line).filter((l) => l > r.line), r.line + 60);
-    const body = lines.slice(r.line - 1, Math.min(next - 1, r.line + 60)).join('\n');
+    const next = Math.min(below.get(r.line) ?? Infinity, r.line + 60);
+    const body = typedArgs?.handler ?? lines.slice(r.line - 1, Math.min(next - 1, r.line + 60)).join('\n');
     const prior = uses.find((u) => u.v === r.var && u.line < r.line);
     if (mw) Object.assign(rec, { guard: mw, via: 'middleware' });
     else if (prior) Object.assign(rec, { guard: prior.name, via: 'router' });
