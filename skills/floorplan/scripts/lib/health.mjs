@@ -774,7 +774,9 @@ function jsRoutes(src, f, out) {
   const typed = new Map();
   const routeId = (line, receiver, method, url) => `${line}:${receiver}:${method}:${url}`;
   const jsCode = routes.length ? stripCStyle(src) : '';
-  const heads = [...jsShorthandHeads(jsCode)];
+  // (only the file's own routes: a request the handler sends, api.get('/stock'), doesn't end it)
+  const known = new Set(routes.map((r) => routeId(r.line, r.var, r.method, r.path)));
+  const heads = [...jsShorthandHeads(jsCode)].filter((h) => known.has(routeId(lineOf(h.start), h.receiver, h.method, h.path)));
   for (const [i, head] of heads.entries()) {
     head.stop = Math.min(jsCode.length, heads[i + 1]?.start ?? Infinity, head.start + 20000);
     if (head.typed) typed.set(routeId(lineOf(head.start), head.receiver, head.method, head.path), head);

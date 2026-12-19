@@ -217,3 +217,20 @@ test("a typed request of a web client named like a server isn't an endpoint", ()
     assert.deepEqual([routes.length, calls.map((c) => c.path)], [0, ['/api/orders']]);
   }
 });
+
+test('a request a typed handler sends does not cut its code short', () => {
+  const src = [
+    "app.post<T>('/orders', async (req, reply) => {",
+    "  const stock = await api.get('/stock');",
+    "  if (!req.user) return reply.status(401).send();",
+    "  return save(stock);",
+    "});",
+    "app.put<T>('/open', async (req) => {",
+    "  return api.get('/stock');",
+    "});",
+    "app.delete<T>('/next', async (req, reply) => { if (!req.user) return reply.status(401).send(); });",
+  ].join('\n');
+  const r = extract(src, 'typescript', 'api/app.ts');
+  const found = findIssues(src, { path: 'api/app.ts', lang: 'typescript', category: 'code', ...r }).filter((x) => x.k === 'route');
+  assert.deepEqual(found.map((x) => [x.method, x.via]), [['POST', 'inline'], ['PUT', undefined], ['DELETE', 'inline']]);
+});
