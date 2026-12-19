@@ -342,3 +342,20 @@ test('PHP route config giving the controller as a default', () => {
     assert.deepEqual(readGraph(root).routes.map((r) => `${r.m} ${r.p} ${r.f}`), ['GET /items src/Controller/A.php']);
   } finally { cleanup(root); }
 });
+
+test("an import's controller answers every route it brings in", () => {
+  const root = makeProject({
+    'composer.json': JSON.stringify({ require: { 'symfony/framework-bundle': '^7' }, autoload: { 'psr-4': { 'App\\': 'src/' } } }),
+    'config/routes.yaml': "a:\n    resource: child.yaml\n    controller: App\\Controller\\A::go\nb:\n    resource: more.yaml\n    defaults:\n        _controller: App\\Controller\\A::go\nc:\n    resource: more.php\n",
+    'config/child.yaml': 'one:\n    path: /one\n    methods: GET\n',
+    'config/more.yaml': 'two:\n    path: /two\n    methods: GET\n    controller: App\\Controller\\B::other\n',
+    'config/more.php': "<?php\nuse Symfony\\Component\\Routing\\Loader\\Configurator\\RoutingConfigurator;\nuse App\\Controller\\A;\nreturn function (RoutingConfigurator $routes) {\n    $routes->import('last.yaml')->controller([A::class, 'go']);\n};\n",
+    'config/last.yaml': 'three:\n    path: /three\n    methods: GET\n',
+    'src/Controller/A.php': controller('App\\Controller', 'A', '    public function go() {}'),
+    'src/Controller/B.php': controller('App\\Controller', 'B', '    public function other() {}'),
+  }, ARCH);
+  try {
+    run('scan.mjs', root); run('build.mjs', root, '--no-claude-md');
+    assert.deepEqual(readGraph(root).routes.map((r) => `${r.m} ${r.p} ${r.f}`).sort(), ['GET /one src/Controller/A.php', 'GET /three src/Controller/A.php', 'GET /two src/Controller/A.php']);
+  } finally { cleanup(root); }
+});

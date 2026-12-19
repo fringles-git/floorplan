@@ -173,3 +173,15 @@ test('a method compared without turning the others away leaves every method open
   assert.deepEqual(keys.sort(), ['ANY /api/extra', 'ANY /api/keyed', 'POST /api/safe', 'POST /api/unused', 'POST /api/used']);
   assert.ok(open.includes('POST /api/unused') && !open.includes('POST /api/used'));
 });
+
+test('a list of methods narrows a function only when the others are refused', () => {
+  const fn = (body) => `${DB}export default async function handler(req, res) {\n  ${body}\n  res.json(await db.query('x'));\n}\n`;
+  const { keys } = project({
+    'api/extra.js': fn("if (['GET'].includes(req.method)) res.setHeader('Cache-Control', 'max-age=60');"),
+    'api/signed.js': fn("if (!['GET'].includes(req.method)) await requireUser(req, res);"),
+    'api/two.js': fn("if (!['GET', 'POST'].includes(req.method)) return res.status(405).end();"),
+    'api/wrapped.js': fn("if (!(['PUT'].includes(req.method))) { return res.status(405).end(); }"),
+    'api/known.js': fn("const ok = ['PATCH'].includes(req.method);\n  if (!ok) return res.status(405).end();"),
+  });
+  assert.deepEqual(keys.filter((k) => !k.includes('/safe')).sort(), ['ANY /api/extra', 'ANY /api/signed', 'GET /api/two', 'PATCH /api/known', 'POST /api/two', 'PUT /api/wrapped']);
+});
