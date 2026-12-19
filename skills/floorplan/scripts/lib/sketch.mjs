@@ -13,7 +13,7 @@ const REWRITTEN = 0.6;
 const ENOUGH = 8;
 // imports say nothing about what the file does, and are listed elsewhere
 // (a JavaScript one can span lines; it ends in a quoted path, and has no bracket or = before it as code would)
-const JS_IMPORT = /^[ \t]*import[ \t]*(?:['"]|(?:[\w$*{]|type\b)[^;'"()=]{0,500}?\bfrom[ \t]*['"])[^'"\n]{0,500}['"]/gm;
+const JS_IMPORT = /^[ \t]*import[ \t]*(?:['"]|(?:[\w$*{]|type\b)(?:[^;'"()=\n]|\n(?![ \t]*import\b)){0,2000}?\bfrom[ \t]*['"])[^'"\n]{0,500}['"]/gm;
 // (not in SQL, where `from customers` is the query itself)
 const IMPORT_LINE = /^[ \t]*(?:import|from|using|use|package|namespace|#include|require)\b[^=(\n]{0,200}$/gm;
 

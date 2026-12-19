@@ -125,3 +125,11 @@ test('the tables a query reads, and code after an escaped slash, count in the sk
   const rust = "fn f<'a>(x: &'a str) -> &'a str { x }";
   assert.equal(sketch(`${rust} // why it lives\n`, 'rust'), sketch(`${rust}\n`, 'rust'));
 });
+
+test('a long import list stays out of the sketch, and many unfinished imports are read in time', () => {
+  const src = (word) => `import {\n${Array.from({ length: 60 }, (_, i) => `  ${word}Component${i},`).join('\n')}\n} from './ui';\nexport const total = (a, b) => a + b * 2;\n`;
+  assert.equal(sketch(src('old'), 'typescript'), sketch(src('new'), 'typescript'));
+  const start = performance.now();
+  sketch('import a\n'.repeat(200000), 'javascript');
+  assert.ok(performance.now() - start < 2000);
+});
