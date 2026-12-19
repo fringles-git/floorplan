@@ -91,3 +91,13 @@ test('a sketch is small, ignores layout, order and imports, and holds no text of
   sketch('import '.repeat(300000)); sketch('a\n'.repeat(500000)); sketch(Array.from({ length: 50000 }, (_, i) => `x${i}`).join('\n'));
   assert.ok(performance.now() - t < 2000);
 });
+
+test("a Python import doesn't take the code after it out of the sketch", () => {
+  const py = (body, word) => `import os\n\ndef run(rows):\n${body}\n    return '${word}'\n`;
+  const totals = py('    total = 0\n    for row in rows:\n        total += row.price * row.count\n    average = total / len(rows)\n    print(total, average)', 'accepted');
+  const sorts = py('    seen = set()\n    kept = []\n    for row in sorted(rows, key=os.path.getsize):\n        if row not in seen:\n            seen.add(row)\n            kept.append(row)', 'refused');
+  assert.ok(sketch(totals).length > 40);
+  assert.equal(rewritten(sketch(totals), sketch(sorts)), true);
+  // JavaScript imports still don't count
+  assert.equal(sketch("import a, {\n  b,\n} from './x';\nimport './y.css';\nrun(a, b);\n"), sketch('run(a, b);\n'));
+});

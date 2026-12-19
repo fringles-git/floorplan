@@ -12,7 +12,8 @@ const REWRITTEN = 0.6;
 /** …and at least this many differ, so a changed constant in a three-line file isn't a rewrite. */
 const ENOUGH = 8;
 // imports say nothing about what the file does, and are listed elsewhere
-const JS_IMPORT = /^[ \t]*import\b[^;'"]{0,2000}['"][^'"\n]{0,500}['"]/gm;
+// (a JavaScript one can span lines; it ends in a quoted path, and has no bracket or = before it as code would)
+const JS_IMPORT = /^[ \t]*import[ \t]*(?:['"]|(?:[\w$*{]|type\b)[^;'"()=]{0,2000}?\bfrom[ \t]*['"])[^'"\n]{0,500}['"]/gm;
 const IMPORT_LINE = /^[ \t]*(?:import|from|using|use|package|namespace|#include|require)\b[^=(\n]{0,200}$/gm;
 
 /** The file's distinct runs of words, hashed, the SIZE smallest hashes of them: the same runs always keep the same ones. */
