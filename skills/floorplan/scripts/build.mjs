@@ -27,6 +27,7 @@ import { resolveLanguage, translator, writingInstruction, LABELS } from './lib/i
 import { CONCEPT_IDS } from './lib/concepts.mjs';
 import { checkGraph } from './lib/graph-check.mjs';
 import { writeFilesAtomic } from './lib/atomic-write.mjs';
+import { fingerprintEntries } from './lib/fingerprint.mjs';
 import { readKnowledge, knowledgeToScan, buildKnowledgeHealth } from './lib/knowledge.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -732,6 +733,8 @@ const graph = {
   ...(outRecent?.items.length ? { recent: outRecent } : {}),
 };
 if (outDomains.length) graph.domains = outDomains;
+// the fingerprints of the mapped files (lib/fingerprint.mjs): each with the node that owns its file
+if (scan.fingerprints) graph.fingerprints = fingerprintEntries(scan.fingerprints, included, owner);
 // an English map carries none of this; any other carries its labels, so a shared copy speaks it too
 if (lang !== 'en') Object.assign(graph.meta, { language: lang, labels: LABELS[lang] });
 // no tour written for this map: one is worked out from how its parts depend on each other (never saved to architecture.json)

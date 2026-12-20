@@ -10,6 +10,8 @@
 
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { FINGERPRINTS_SCHEMA, analyserDigest, analysisOf, fingerprintOf, loadPrevious, saveScanState } from './lib/fingerprint.mjs';
 import path from 'node:path';
 import { discover, listGitFiles, explainGitError, gitInfo, classify, themeRoots, toPosix, parseArgs, fmtNum, HARD_IGNORE_DIRS, MAP_DIR, LEGACY_MAP_DIR, isMapDir, mapDir, keepOutOfGit, unattendedMode, printJson, skippedConfigs, MAX_CONFIG_BYTES, readJsonFile, notMapped } from './lib/common.mjs';
 import { extract, callableCallsVia, phpPages } from './lib/extract.mjs';
@@ -84,6 +86,12 @@ if (unattended && problems.length) {
 // ---------- 2. classify, read, extract ----------
 const files = [];
 const themes = themeRoots(fileList.map((f) => f.path));
+const analyser = analyserDigest(path.dirname(fileURLToPath(import.meta.url)));
+const fpFile = path.join(path.dirname(outFile), 'fingerprints.json');
+// the last scan's analysis, when it was made by this code; a first scan, a --full one, or an older map analyses every file
+const previous = args.full ? null : loadPrevious(fpFile, analyser);
+const fingerprints = new Map();
+let analysed = 0, reused = 0;
 for (const { path: p, repo } of fileList) {
   const abs = path.join(root, p);
   let st;
@@ -92,26 +100,38 @@ for (const { path: p, repo } of fileList) {
   const { category, lang } = classify(p, st.size, { themes });
   const f = { path: p, repo, category, lang, bytes: st.size, loc: 0 };
   if ((category === 'code' || category === 'config' || category === 'docs') && st.size <= maxBytes) {
-    let src;
-    try { src = fs.readFileSync(abs, 'utf8'); } catch { src = ''; }
+    let src, buf = Buffer.alloc(0);
+    try { buf = fs.readFileSync(abs); src = buf.toString('utf8'); } catch { src = ''; }
     if (src.includes('\u0000')) { f.category = 'asset'; files.push(f); continue; }
     f.loc = src.split('\n').filter((l) => l.trim()).length;
-    if (category === 'code' && src.length) {
-      try { Object.assign(f, extract(src, lang, p)); } catch (e) { f.extractError = String(e.message || e); }
-      // h: exact content. sig: the parts a description depends on (exports, routes, docstring),
-      // so edits inside function bodies don't mark a file's description as stale.
-      f.h = hash(src);
-      // sk: hashes of runs of its words, to tell code rewritten behind the same exports from a small edit (lib/sketch.mjs)
-      f.sk = sketch(src, f.lang);
-      const concepts = findConcepts(src, p);
-      if (concepts.length) f.concepts = concepts;
-      f.sig = hash(JSON.stringify([(f.symbols || []).map((s) => s.name).sort(), [...(f.routes || []), ...(f.symfony?.classes || []).flatMap((c) => c.routes)].map((r) => `${r.method || r.methods} ${r.path}`).sort(), f.doc || '']));
-    }
-    // extension hooks: per-file health findings (lib/health.mjs) and app screens (lib/screens.mjs)
-    if (src.length) {
-      try { const iss = findIssues(src, f); if (iss?.length) f.issues = iss; } catch (e) { f.healthError = String(e.message || e); }
-      try { const scr = findScreens(src, f); if (scr?.length) f.screens = scr; } catch (e) { f.screensError = String(e.message || e); }
-    }
+    // Same bytes and kind as in the last scan: its analysis from then stands. Only the cross-file passes run again.
+    const fp = fingerprintOf(buf);
+    const prior = previous?.get(p);
+    if (prior && prior.sha === fp.sha && prior.size === fp.size && prior.category === category && prior.lang === lang && prior.analysis) {
+      Object.assign(f, JSON.parse(JSON.stringify(prior.analysis)));
+      fingerprints.set(p, { ...fp, category, lang, analysis: prior.analysis });
+      reused++;
+    } else {
+      analysed++;
+      if (category === 'code' && src.length) {
+        try { Object.assign(f, extract(src, lang, p)); } catch (e) { f.extractError = String(e.message || e); }
+        // h: exact content. sig: the parts a description depends on (exports, routes, docstring),
+        // so edits inside function bodies don't mark a file's description as stale.
+        f.h = hash(src);
+        // sk: hashes of runs of its words, to tell code rewritten behind the same exports from a small edit (lib/sketch.mjs)
+        f.sk = sketch(src, f.lang);
+        const concepts = findConcepts(src, p);
+        if (concepts.length) f.concepts = concepts;
+        f.sig = hash(JSON.stringify([(f.symbols || []).map((s) => s.name).sort(), [...(f.routes || []), ...(f.symfony?.classes || []).flatMap((c) => c.routes)].map((r) => `${r.method || r.methods} ${r.path}`).sort(), f.doc || '']));
+      }
+      // extension hooks: per-file health findings (lib/health.mjs) and app screens (lib/screens.mjs)
+      if (src.length) {
+        try { const iss = findIssues(src, f); if (iss?.length) f.issues = iss; } catch (e) { f.healthError = String(e.message || e); }
+        try { const scr = findScreens(src, f); if (scr?.length) f.screens = scr; } catch (e) { f.screensError = String(e.message || e); }
+      }
+        // taken before the cross-file passes change the entry, so a later scan can re-use it as it was read
+        fingerprints.set(p, { ...fp, category, lang, analysis: analysisOf(f) });
+      }
   } else if (category === 'code' || category === 'config' || category === 'docs') {
     // too big to read and parse, but still on the map: count its lines without loading it all
     f.tooLarge = true;
@@ -182,6 +202,13 @@ for (const e of edges) {
 // Firebase callable helpers used from other files: `import { callFunction } from '../lib/firebase'`,
 // then callFunction('approveItem', data) calls the approveItem function
 const wrappers = new Map(files.filter((f) => f.callableWrappers).map((f) => [f.path, new Set(f.callableWrappers)]));
+// A screen's component file is read from its import (lib/screens.mjs). A re-used entry has no such getter, so it gets
+// the value from this scan's imports, as a fresh hint would.
+for (const f of files) for (const hint of f.screens || []) {
+  if (!hint.spec || 'files' in hint) continue;
+  const resolved = (f.imports || []).find((i) => i.spec === hint.spec && i.files?.length)?.files;
+  if (resolved) hint.files = resolved;
+}
 if (wrappers.size) for (const f of files) {
   const via = (f.imports || []).flatMap((imp) => Object.entries(imp.locals || {}).filter(([, orig]) => imp.files?.some((t) => wrappers.get(t)?.has(orig))).map(([local]) => local));
   if (!via.length) continue;
@@ -249,7 +276,9 @@ const scan = {
   hosts,
 };
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
-fs.writeFileSync(outFile, JSON.stringify(scan));
+scan.fingerprints = { analyser, files: Object.fromEntries([...fingerprints].map(([f, v]) => [f, { sha: v.sha, size: v.size }])) };
+scan.reuse = { mode: previous ? 'incremental' : 'full', analysed, reused, dropped: previous ? [...previous.keys()].filter((f) => !fingerprints.has(f)).length : 0 };
+saveScanState({ scanFile: outFile, scanJson: JSON.stringify(scan), fpFile, fpJson: JSON.stringify({ schema: FINGERPRINTS_SCHEMA, analyser, files: Object.fromEntries(fingerprints) }) });
 if (!args.out) keepOutOfGit(outDir);
 
 function dedupeExt(list) {
