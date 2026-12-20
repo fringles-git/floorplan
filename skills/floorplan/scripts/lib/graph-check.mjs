@@ -35,11 +35,18 @@ export function checkGraph(graph) {
 
   const files = new Set(Array.isArray(graph.files) ? graph.files.map((f) => f?.p) : []);
   const routeCount = Array.isArray(graph.routes) ? graph.routes.length : 0;
-  // a reference is "n:<node id>", "f:<file path>" or "r:<index in routes>", as build.mjs writes them
+  // a symbol step is "s:<file path>#<index in that file's symbols>" (build.mjs resolves sym: steps to it)
+  const symbolCount = new Map((Array.isArray(graph.files) ? graph.files : []).map((f) => [f?.p, Array.isArray(f?.s) ? f.s.length : 0]));
+  const isSymbolRef = (ref) => {
+    const m = /^s:(.+)#(\d+)$/.exec(ref);
+    return !!m && symbolCount.has(m[1]) && Number(m[2]) < symbolCount.get(m[1]);
+  };
+  // a reference is "n:<node id>", "f:<file path>", "r:<index in routes>" or "s:<file path>#<symbol index>", as build.mjs writes them
   const known = (ref) => typeof ref === 'string' && (
     (ref.startsWith('n:') && nodeIds.has(ref.slice(2))) ||
     (ref.startsWith('f:') && files.has(ref.slice(2))) ||
-    (/^r:\d+$/.test(ref) && Number(ref.slice(2)) < routeCount));
+    (/^r:\d+$/.test(ref) && Number(ref.slice(2)) < routeCount) ||
+    isSymbolRef(ref));
 
   (Array.isArray(graph.links) ? graph.links : []).forEach((l, i) => {
     const where = `links[${i}]`;
@@ -98,10 +105,12 @@ export function checkGraph(graph) {
         if (!SEVERITIES.includes(it.severity)) bad(`health.issues[${i}] ("${it.id}").severity "${it.severity}" is not high, medium or low`);
         else counts[it.severity]++;
       });
-      // the summary leaves out issues people dismissed (health.dismissed), so it can only be lower than the list
+      // The summary counts every issue, but a list can leave some out: dismissed issues are kept in the list and not
+      // counted, and a blueprint (review: true) keeps only the first 40 of each kind. So the counts are only compared
+      // when neither applies.
       if (health.summary) for (const s of SEVERITIES) {
-        if (health.summary[s] > counts[s]) bad(`health.summary.${s} is ${health.summary[s]} but only ${counts[s]} issues have that severity`);
-        if (!Array.isArray(health.dismissed) && health.summary[s] !== counts[s]) bad(`health.summary.${s} is ${health.summary[s]} but ${counts[s]} issues have that severity`);
+        if (!Number.isInteger(health.summary[s]) || health.summary[s] < 0) bad(`health.summary.${s} must be a whole number`);
+        else if (!Array.isArray(health.dismissed) && !health.review && health.summary[s] !== counts[s]) bad(`health.summary.${s} is ${health.summary[s]} but ${counts[s]} issues have that severity`);
       }
     }
   }

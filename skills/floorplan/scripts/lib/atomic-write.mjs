@@ -1,8 +1,9 @@
 // Writes one map build's files all together, or leaves the last good ones in place.
 // Every file is first written to a temp file beside it (a failure there changes nothing). Then each old file is
-// moved aside, the new one renamed into its place, and the moved-aside copies are deleted. If a rename fails, the
-// files already swapped are put back from their moved-aside copies. The temp and moved-aside names carry the
-// process id, so two builds never touch each other's files.
+// moved aside, the new one renamed into its place, and the moved-aside copies are deleted. If anything fails during
+// the swap, every target installed so far is removed, the old files are put back from their moved-aside copies, and
+// the temp files are deleted. The temp and moved-aside names carry the process id, so two builds never touch each
+// other's files.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -12,8 +13,8 @@ import path from 'node:path';
  */
 export function writeFilesAtomic(files, { write = fs.writeFileSync, rename = fs.renameSync } = {}) {
   const tag = `.${process.pid}`;
-  const staged = [];   // [temp, target]
-  const moved = [];    // [target, movedAside]
+  const staged = [];    // [temp, target]: registered before the write, so a partial temp is removed too
+  const swapped = [];   // [target, movedAside | null]: everything that may need undoing
   const removeTemps = () => { for (const [t] of staged) fs.rmSync(t, { force: true }); };
   try {
     for (const [target, data] of files) {
@@ -23,8 +24,8 @@ export function writeFilesAtomic(files, { write = fs.writeFileSync, rename = fs.
       }
       fs.mkdirSync(path.dirname(target), { recursive: true });
       const temp = `${target}${tag}.tmp`;
-      write(temp, data);
       staged.push([temp, target]);
+      write(temp, data);
     }
   } catch (e) {
     removeTemps();
@@ -36,18 +37,21 @@ export function writeFilesAtomic(files, { write = fs.writeFileSync, rename = fs.
       if (fs.existsSync(target)) {
         aside = `${target}${tag}.old`;
         rename(target, aside);
-        moved.push([target, aside]);
       }
+      swapped.push([target, aside]);
       rename(temp, target);
     }
   } catch (e) {
-    // put back what was swapped, then drop the temps that were not used
-    for (const [target, aside] of moved.reverse()) {
-      try { fs.rmSync(target, { force: true }); rename(aside, target); } catch { /* keep going: report the first error */ }
+    // undo in reverse: remove what was installed, put back what was moved aside
+    for (const [target, aside] of swapped.reverse()) {
+      try {
+        fs.rmSync(target, { force: true });
+        if (aside) rename(aside, target);
+      } catch { /* keep going: the first error is the one reported */ }
     }
     removeTemps();
     throw e;
   }
-  for (const [, aside] of moved) fs.rmSync(aside, { force: true });
+  for (const [, aside] of swapped) if (aside) fs.rmSync(aside, { force: true });
   return [...files.keys()];
 }
