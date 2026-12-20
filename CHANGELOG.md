@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.5 (2026-12-20)
+
+- **Tests no longer depend on how busy the machine is:** two timing tests (a vault of broken links, and C# files built to make pattern matching slow) compare their work with a benign control measured in the same run, or with a smaller run, instead of a fixed number of milliseconds. Product code is unchanged.
+
 ## 0.11.4 (2026-12-20)
 
 - **A refresh re-analyses only what changed:** the scan keeps a fingerprint of every mapped file (SHA-256 of its bytes and its size) in `floorplan/.cache/fingerprints.json`, and the map carries them too (`graph.fingerprints`, each with the node that owns its file). A file whose fingerprint still matches keeps the analysis it had, and only the cross-file parts (imports, calls, screens) are worked out again, so a file that starts importing a new file is still linked to it. Deleted and renamed-away files are dropped. A map from before this version, or one whose scanner code has changed, is analysed in full once. `scan.mjs --full` forces a full analysis. Refresh reports how many files it analysed and how many it skipped, and the fingerprints and the scan are saved together, so an interrupted save keeps the last pair.

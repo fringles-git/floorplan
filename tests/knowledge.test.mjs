@@ -229,11 +229,26 @@ test('a vault full of the same missing links resolves in time', async () => {
   const missing = Array.from({ length: 30 }, (_, i) => `[[ghost${i}]]`).join(' ');
   for (let i = 0; i < 1500; i++) files[`w/n${i}.md`] = `# n${i}\n${missing}\n`;
   withWiki(files, (root) => {
-    const started = Date.now();
     const kb = readKnowledge(path.join(root, 'w'));
     assert.equal(kb.broken.length, 1500 * 30);
-    assert.ok(Date.now() - started < 4000, `took ${Date.now() - started} ms`);
   });
+  // the work grows in step with the vault: 10x the notes costs about 10x the time, not 100x (a quadratic blow-up).
+  // Each size is timed three times and the best kept, which keeps load from deciding the ratio.
+  const timeVault = (count) => {
+    const files = {};
+    for (let i = 0; i < count; i++) files[`w/n${i}.md`] = `# n${i}\n${missing}\n`;
+    let best = Infinity;
+    withWiki(files, (root) => {
+      for (let r = 0; r < 3; r++) {
+        const started = performance.now();
+        readKnowledge(path.join(root, 'w'));
+        best = Math.min(best, performance.now() - started);
+      }
+    });
+    return best;
+  };
+  const small = timeVault(150), large = timeVault(1500);
+  assert.ok(large < Math.max(25 * small, 400), `1500 notes took ${Math.round(large)} ms, 150 took ${Math.round(small)} ms`);
 });
 
 test('links inside an HTML comment are not links, and Health stays quick with many broken ones', async () => {
@@ -272,9 +287,13 @@ test('a comment opener in code is text, and a note of unclosed brackets is parse
   const { parseNote } = await lib('knowledge.mjs');
   const n = parseNote('```html\n<!-- example\n```\nRead [[B]] and `<!--` then [[C]].\n');
   assert.deepEqual(n.wikilinks.map((w) => w.target), ['B', 'C']);
+  // Each input is compared with a benign note of the same size, timed in the same run: a pattern blow-up is far slower than
+  // that, while a slow machine slows both alike (a fixed limit flaked on a slow CI runner).
+  const timeParse = (text) => { const started = performance.now(); parseNote(text); return performance.now() - started; };
+  const sized = (unit) => (unit + '\n').repeat(Math.ceil(400000 / unit.length));
+  const control = Math.min(timeParse(sized('word ')), timeParse(sized('word ')));
   for (const hostile of ['['.repeat(32000), '[['.repeat(16000), '[a]('.repeat(8000), '`'.repeat(32000), 'a`'.repeat(16000), '(['.repeat(16000), '[x][' .repeat(8000)]) {
-    const started = Date.now();
-    parseNote((hostile + '\n').repeat(Math.ceil(400000 / hostile.length)));
-    assert.ok(Date.now() - started < 3000, `${hostile.slice(0, 6)}… took ${Date.now() - started} ms`);
+    const ms = timeParse(sized(hostile));
+    assert.ok(ms < Math.max(40 * control, 300), `${hostile.slice(0, 6)}… took ${Math.round(ms)} ms (a benign note of the same size: ${Math.round(control)} ms)`);
   }
 });
