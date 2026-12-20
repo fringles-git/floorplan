@@ -8,6 +8,7 @@ import { withPolicy, scriptCode } from '../../assets/page-safety.mjs';
 
 const MAX_PARTS = 60, CW = 204, CH = 66, GX = 60, GY = 22, PAD = 16;
 const MAX_LIST = 40;
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
 const DIAGRAM_CSS = `
 .mini .edge.http { stroke-dasharray: 2 4; }
@@ -138,7 +139,7 @@ export function renderArchitecture(graph) {
 
   const name = graph.project?.name || 'Floorplan';
   const summary = graph.project?.summary || '';
-  const stats = `${parts.length} parts · ${pairs.length} dependencies · ${(graph.routes || []).length} endpoints · ${health.cycles.length} cycles · ${health.hotspots.length} hubs · ${health.violations.length} layer violations`;
+  const stats = `${plural(parts.length, "part")} · ${plural(pairs.length, "dependency", "dependencies")} · ${plural((graph.routes || []).length, "endpoint")} · ${plural(health.cycles.length, "cycle")} · ${plural(health.hotspots.length, "hub")} · ${plural(health.violations.length, "layer violation")}`;
   const hidden = allParts.length - parts.length;
   const html = `<!doctype html>
 <html lang="en" data-style="classic" data-theme="light">

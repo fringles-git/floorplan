@@ -122,6 +122,7 @@ test('an empty graph and a graph with no endpoints still draw a page', () => {
   const empty = renderArchitecture({ schema: 'floorplan/graph@1', nodes: [], files: [], links: [], routes: [] });
   assert.match(empty, /No top-level parts in this map yet\./);
   assert.match(empty, /No endpoints found in this map\./);
+  assert.match(empty, /0 parts · 0 dependencies · 0 endpoints/);
   assert.doesNotMatch(empty, /https?:\/\//);
 
   const root = makeProject({ 'lib/util.js': 'export const a = 1;\n' }, { arch: { project: { name: 'Plain' }, nodes: [{ id: 'lib', label: 'Lib', kind: 'library', paths: ['lib/**'] }] } });
