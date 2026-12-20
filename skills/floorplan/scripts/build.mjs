@@ -25,6 +25,8 @@ import { runPrWalkthrough } from './lib/pr-walkthrough.mjs';
 import { runExplainer } from './lib/explainer.mjs';
 import { resolveLanguage, translator, writingInstruction, LABELS } from './lib/i18n.mjs';
 import { CONCEPT_IDS } from './lib/concepts.mjs';
+import { checkGraph } from './lib/graph-check.mjs';
+import { writeFilesAtomic } from './lib/atomic-write.mjs';
 import { readKnowledge, knowledgeToScan, buildKnowledgeHealth } from './lib/knowledge.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -766,8 +768,19 @@ if (graph.health?.issues && fs.existsSync(dismissedFile)) {
 fs.mkdirSync(outDir, { recursive: true });
 const trackedWarning = keepOutOfGit(outDir);
 const configWritten = language.save();
-fs.writeFileSync(path.join(outDir, 'graph.json'), JSON.stringify(graph, null, 0));
-if (diffOverlay) fs.writeFileSync(path.join(outDir, 'diff-overlay.json'), JSON.stringify(diffOverlay, null, 0));
+// Everything below is collected first, then written together (lib/atomic-write.mjs), so a failure leaves the last good map.
+// The graph must satisfy its own contract (lib/graph-check.mjs) before any file is touched.
+const graphProblems = checkGraph(graph);
+if (graphProblems.length) {
+  const lines = [`✗ graph.json failed its contract check; the last good map is left as it was:`, ...graphProblems.slice(0, 20).map((p) => `  - ${p}`)];
+  if (graphProblems.length > 20) lines.push(`  … and ${graphProblems.length - 20} more`);
+  if (args.json) await printJson(stopped(lines.join('\n')), 1);
+  console.error(lines.join('\n')); process.exit(1);
+}
+const outputs = new Map();
+const put = (name, data) => outputs.set(path.join(outDir, name), data);
+put('graph.json', JSON.stringify(graph, null, 0));
+if (diffOverlay) put('diff-overlay.json', JSON.stringify(diffOverlay, null, 0));
 
 const template = fs.readFileSync(path.join(SKILL_DIR, 'assets', 'viewer.html'), 'utf8');
 // The layout engine (elkjs 0.9.3) and fonts (Inter, JetBrains Mono) are bundled in assets/vendor/ and
@@ -798,28 +811,28 @@ const uiScripts = fs.existsSync(uiDir) ? fs.readdirSync(uiDir).filter((n) => n.e
 // the map on disk (and as serve.mjs serves it): only its own scripts run, and it talks to nothing but its own
 // local server. The copy for the Claude app (--artifact) gets none: the app runs its own code in that page.
 const html = withPolicy(page(graph), 'local');
-fs.writeFileSync(path.join(outDir, 'index.html'), html);
+put('index.html', html);
 // --artifact: a copy to publish to the Claude app, without this machine's absolute path (editor links)
 // (and without the reasons on dismissed health issues, which are notes to self)
 const sharedHealth = graph.health?.dismissed ? { ...graph.health, dismissed: graph.health.dismissed.map(({ reason, ...d }) => d) } : graph.health;
 if (args.artifact) {
   const { diffOverlay: _diffOverlay, ...sharedGraph } = graph;
-  fs.writeFileSync(path.join(outDir, 'artifact.html'), page({ ...sharedGraph, ...(sharedHealth ? { health: sharedHealth } : {}), meta: { ...graph.meta, root: null, agent: 'claude' } }));
+  put('artifact.html', page({ ...sharedGraph, ...(sharedHealth ? { health: sharedHealth } : {}), meta: { ...graph.meta, root: null, agent: 'claude' } }));
 }
 // Self-contained helpers next to the map: ask questions through the Claude Code CLI or Codex (serve.mjs)
 // and the graph lookups it hands to them (query.mjs). They need only Node, not this skill.
-fs.writeFileSync(path.join(outDir, 'query.mjs'), `${graphQuery}
+put('query.mjs', `${graphQuery}
 // ---- cli ----
 ${fs.readFileSync(path.join(SKILL_DIR, 'assets', 'query-cli.mjs'), 'utf8')}`);
 // Written fresh, not copied: a copy keeps the original's permissions, so a skill installed read-only left
 // read-only files here and the next build couldn't replace them. Removing first replaces one left that way.
 for (const name of ['serve.mjs', 'page-safety.mjs']) {
   const bytes = fs.readFileSync(path.join(SKILL_DIR, 'assets', name));
-  fs.rmSync(path.join(outDir, name), { force: true });
-  fs.writeFileSync(path.join(outDir, name), bytes);
+  put(name, bytes);
 }
 // a blueprint can be changed from the map: serve.mjs redraws it with this skill's plan.mjs and build.mjs
-if (scan.blueprint) { fs.mkdirSync(path.join(outDir, '.cache'), { recursive: true }); fs.writeFileSync(path.join(outDir, '.cache', 'skill.json'), JSON.stringify({ dir: SKILL_DIR })); }
+if (scan.blueprint) put(path.join('.cache', 'skill.json'), JSON.stringify({ dir: SKILL_DIR }));
+writeFilesAtomic(outputs);
 // the logo and tab icon are inlined so the map stays one self-contained file
 function dataUri(name) { return 'data:image/png;base64,' + fs.readFileSync(path.join(SKILL_DIR, 'assets', name)).toString('base64'); }
 function escapeHtml(s) { return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
