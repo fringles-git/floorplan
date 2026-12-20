@@ -29,7 +29,7 @@ const SEQ_CSS = `
 .steps .n { font-weight: 600; color: var(--dim); }
 .steps small { color: var(--dim); }
 .steps code { font: 12px ui-monospace, "Cascadia Code", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
-@media print { .figure-scroll { overflow: visible; } }
+@media print { .figure-scroll { overflow: visible; } .seq { width: 100% !important; max-width: 100%; height: auto; } }
 `;
 
 /** The flows the page draws, in order: the map's own flows first, then each domain's. */
