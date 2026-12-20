@@ -210,3 +210,55 @@ test('methods exported through a list are endpoints, whether kept here or in ano
   assert.deepEqual(functionsOf({ 'api/a.ts': 'const run = () => {};\nconst limit = 1;\nexport { run as GET, run as POST, limit };\n' }), ['GET /api/a api/a.ts:3', 'POST /api/a api/a.ts:3']);
   assert.deepEqual(functionsOf({ 'api/b.ts': 'const GET_ALL = 1;\nexport { GET_ALL };\n' }), []);
 });
+
+test('an app is told from a handler by what is exported, through re-exports, wrappers and factories', () => {
+  const app = "import express from 'express';\nconst app = express();\napp.use(routes);\nexport default app;\n";
+  const left = (files) => assert.deepEqual(functionsOf(files), [], JSON.stringify(files));
+  left({ 'src/b.js': app, 'src/a.js': "export { default } from './b.js';\n", 'api/a.js': "export { default } from '../src/a.js';\n" });
+  left({ 'api/a.js': "import express from 'express';\nimport serverless from 'serverless-http';\nconst app = express();\nconst handler = serverless(app);\nexport default handler;\n" });
+  left({ 'src/app.js': app, 'api/a.js': "import app from '../src/app.js';\nexport default function handler(req, res) {\n  return app(req, res);\n}\n" });
+  left({ 'src/app.js': "import express from 'express';\nexport function createApp() {\n  const app = express();\n  return app;\n}\n", 'api/a.js': "import { createApp } from '../src/app.js';\nexport default createApp();\n" });
+  // a factory that's the default export, with routers from other files
+  for (const factory of ['export default function createApp() {', 'const createApp = () => {']) left({ 'src/orders.js': "import { Router } from 'express';\nexport default Router();\n", 'src/app.js': `import express from 'express';\nimport orders from './orders.js';\n${factory}\n  const app = express();\n  app.use('/orders', orders);\n  return app;\n}\n${factory.startsWith('const') ? 'export default createApp;\n' : ''}`, 'api/index.js': "import createApp from '../src/app.js';\nexport default createApp();\n" });
+  // a handler with a name of its own that hands the request over
+  for (const handler of ['const handler = (req, res) => app(req, res);', 'const handler = (req, res) => app(req, res)\n', 'const handler = async (req, res) => {\n  await app(req, res);\n};', 'function handler(req, res) {\n  return app(req, res);\n}']) {
+    left({ 'src/app.js': app, 'api/a.js': `import app from '../src/app.js';\n${handler}\nexport default handler;\n` });
+    left({ 'src/app.js': app, 'api/a.js': `import app from '../src/app.js';\n${handler}\nmodule.exports = handler;\n` });
+  }
+  // (what another function in the file does isn't the handler's)
+  assert.deepEqual(functionsOf({ 'src/app.js': app, 'api/a.js': "import app from '../src/app.js';\nconst handler = (req, res) => res.end()\nfunction local(req, res) {\n  return app(req, res);\n}\nexport default handler;\n" }), ['ANY /api/a api/a.js:6']);
+  // a helper kept beside a server isn't one
+  assert.deepEqual(functionsOf({ 'src/auth.js': "import express from 'express';\nexport const dev = express();\nexport const withAuth = (f) => f;\n", 'api/a.js': "import { withAuth } from '../src/auth.js';\nexport default withAuth(function h(req, res) { res.end(); });\n" }), ['ANY /api/a api/a.js:2']);
+});
+
+test('export * and longer re-export chains are followed', () => {
+  assert.deepEqual(functionsOf({ 'src/h.js': 'export async function GET() {}\nexport async function POST() {}\n', 'api/a.js': "\nexport * from '../src/h.js';\n" }), ['GET /api/a api/a.js:2', 'POST /api/a api/a.js:2']);
+  assert.deepEqual(functionsOf({ 'src/b.js': "export default (req, res) => {\n  if (req.method !== 'POST') return res.status(405).end();\n};\n", 'src/a.js': "export { default } from './b.js';\n", 'api/a.js': "export { default } from '../src/a.js';\n" }), ['POST /api/a api/a.js:1']);
+  assert.deepEqual(functionsOf({ 'src/x.js': "export * from './y.js';\n", 'src/y.js': "export * from './x.js';\n", 'api/a.js': "export * from '../src/x.js';\n" }), []);
+});
+
+test('imports written to be slow to read are read in time', () => {
+  const src = `import { ${'a, '.repeat(160)}b }\n`.repeat(2000) + `export default a(${Array.from({ length: 60 }, (_, i) => 'a' + i).join(', ')});\n`;
+  const start = performance.now();
+  functionsOf({ 'api/a.js': src });
+  assert.ok(performance.now() - start < 3000);
+});
+
+test('only the code of the handler itself is read through a file that passes on others (Codex review of #30)', () => {
+  assert.deepEqual(functionsOf({
+    'src/h.js': 'export default (req, res) => res.end();\n',
+    'src/db.js': "export default (req, res) => { if (req.method !== 'POST') return res.status(405).end(); };\n",
+    'src/index.js': "export { default } from './h.js';\nexport { default as database } from './db.js';\n",
+    'api/a.js': "export { default } from '../src/index.js';\n",
+  }), ['ANY /api/a api/a.js:1']);
+});
+
+test('a handler that makes a router but answers itself is an endpoint; one that hands the request over is not', () => {
+  const entry = (last) => functionsOf({ 'api/a.js': `import express from 'express';\nexport default function handler(req, res) {\n  const app = express();\n  ${last}\n}\n` });
+  assert.deepEqual(entry('res.json({ ok: true });'), ['ANY /api/a api/a.js:2']);
+  for (const last of ['return app(req, res);', 'app.handle(req, res);', 'return serverless(app)(req, res);']) assert.deepEqual(entry(last), [], last);
+});
+
+test('files that require each other do not stop the scan', () => {
+  assert.deepEqual(functionsOf({ 'src/b.js': "module.exports = require('../api/a.js');\n", 'api/a.js': "module.exports = require('../src/b.js');\n" }), ['ANY /api/a api/a.js:1']);
+});

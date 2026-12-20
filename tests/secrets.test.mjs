@@ -217,3 +217,12 @@ test('a password kept in a Ruby variable, or one made of words, is still a passw
   assert.deepEqual(secrets('<Field\n  :password="form.newPwd2"\n/>', 'src/Form.vue', 'vue'), []);
   assert.deepEqual(secrets('puts %(<Field :password="form.newPwd2" />)', 'app/page.rb', 'ruby'), []);
 });
+
+test('a real password as the second answer of a choice, or after an @ in plain JavaScript, is found', () => {
+  assert.equal(secrets(`const pw = isDev ? 'password' : '${FAKE_PASSWORD}';`, 'src/a.js', 'javascript').length, 1);
+  assert.equal(secrets(`const pw = isDev ? 'password' : 'Company${'Password'}';`, 'src/a.js', 'javascript').length, 1);
+  assert.equal(secrets(`const pw = isDev ? 'password' : 'company${'Password'}';`, 'src/a.js', 'javascript').length, 1);
+  for (const label of ['confirm-password', 'newPassword', 'forgot_password', 'auth.fields.password']) assert.deepEqual(secrets(`const id = isNew ? 'password' : '${label}';`, 'src/a.js', 'javascript'), [], label);
+  assert.equal(secrets(`  @password = "${FAKE_PASSWORD}"`, 'src/a.js', 'javascript').length, 1);
+  assert.deepEqual(secrets("const rules = { password: 'required_if:role,admin|string' };", 'src/a.js', 'javascript'), []);
+});
