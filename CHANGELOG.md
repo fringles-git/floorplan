@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.3 (2026-12-20)
+
+- **A map is written whole or not at all:** before anything is written, a build checks its own graph: every reference resolves (node, file, route, flow step, tour stop, diff overlay), the required fields are there, and the health counts add up. A graph that fails stops the build with the reasons, and the last good map stays. The files are written together: each goes to a temporary file first, and an interrupted write leaves the previous files in place with no temporary files behind.
+
 ## 0.11.2 (2026-12-20)
 
 - **This fork's versions are patches of 0.11:** it starts from upstream's 0.11.0, so every release adds one to the last number. What was called 0.12.0 is now 0.11.1.
