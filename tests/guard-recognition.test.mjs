@@ -300,14 +300,25 @@ test('a file with thousands of routes is checked in time', () => {
 
 test('a secret compared with something the caller does not send checks no one', () => {
   const route = (check) => health({ ...PKG, 'src/a.ts': `const k = process.env.API_KEY;\nexport default async function p(app) {\n  app.post('/orders', async (req) => { const sent = req.headers['x-key']; if (${check}) return 1; return db.save(req.query.id); });\n}\n` }).open;
-  for (const check of ['k === void 0', 'k === cfg.mode', 'k === 0', "cfg['headers'] !== k", "cfg.headers['x-key'] !== k", "cfg.get('headers') !== k", "cfg?.['headers'] !== k"]) assert.deepEqual(route(check), ['POST /orders'], check);
+  for (const check of ['k === void 0', 'k === cfg.mode', 'k === 0', "cfg['headers'] !== k", "cfg.headers['x-key'] !== k", "cfg.get('headers') !== k", "cfg?.['headers'] !== k", "(req.headers['x-key'] ?? cfg.apiKey) !== k", "String(req.headers['x-key'] || cfg.apiKey) !== k", "(req.headers['x-key'] ? req.headers['x-key'] : cfg.apiKey) !== k"]) assert.deepEqual(route(check), ['POST /orders'], check);
   const alias = (given) => health({ ...PKG, 'src/a.ts': `const k = process.env.API_KEY;\nexport default async function p(app) {\n  app.post('/orders', async (req) => {\n    ${given}\n    if (mode !== k) return 1;\n    return db.save(req.query.id);\n  });\n}\n` }).open;
   assert.deepEqual(alias('const mode = cfg.mode;'), ['POST /orders']);
+  assert.deepEqual(alias("const mode = req.headers['x-key'] ?? cfg.apiKey;"), ['POST /orders']);
+  assert.deepEqual(alias("const mode = req.headers['x-key'] || req.query.key || '';"), []);
   assert.deepEqual(alias('const headers = cfg.headers;\n    const mode = headers.apiKey;'), ['POST /orders']);
   assert.deepEqual(alias('const headers = cfg.headers;\n    function helper(headers) { return headers; }\n    const mode = headers.apiKey;'), ['POST /orders']);
   assert.deepEqual(alias('const headers = req.headers;\n    const mode = headers.apiKey;'), []);
   for (const given of ["const mode = req.headers['x-key'];", "const { mode } = req.query;", "const auth = req.headers.authorization;\n    const mode = auth.split(' ')[1];", "const mode = readKey(\n      req,\n    );", "let mode;\n    mode = req.query.key;"]) assert.deepEqual(alias(given), [], given);
-  for (const check of ['sent !== k', 'req.query.key !== k', "req.headers['x-key'] !== k", "req.headers?.['x-key'] !== k", "req.get('x-key') !== k", "String(req.headers['x-key']) !== k", "(req.headers['x-key'] || '') !== k", "req\n  .headers['x-key'] !== k", "k !== req.headers['x-key']"]) assert.deepEqual(route(check), [], check);
+  for (const check of ['sent !== k', 'req.query.key !== k', "req.headers['x-key'] !== k", "req.headers?.['x-key'] !== k", "req.get('x-key') !== k", "(req.headers['x-key'] ?? req.query.key) !== k", "(cfg.useQuery ? req.query.key : req.headers['x-key']) !== k", "String(req.headers['x-key']) !== k", "(req.headers['x-key'] || '') !== k", "req\n  .headers['x-key'] !== k", "k !== req.headers['x-key']"]) assert.deepEqual(route(check), [], check);
+});
+
+test('Fastify: plugins nested on one line keep their depth', () => {
+  const guard = (on) => {
+    const src = `const app = Fastify();\nconst other = Fastify();\napp.addHook('onRequest', requireAuth);\n${on}.register(async (server) => { server.register(async (child) => { child.post('/orders', save); }); });\n`;
+    return findIssues(src, { path: 'src/a.ts', lang: 'typescript', category: 'code', routes: [{ method: 'POST', path: '/orders', var: 'child', line: 4, framework: 'fastify' }] }).find((x) => x.k === 'route').guard;
+  };
+  assert.equal(guard('app'), 'requireAuth');
+  assert.equal(guard('other'), undefined);
 });
 
 test("Fastify: a hook that reads the route's config, or a named one that looks at the address, is not confirmed", () => {

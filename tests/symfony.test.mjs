@@ -405,6 +405,9 @@ test('an environment check turned around with ! is read the right way', () => {
   // compared with something only known at run time, it may be production
   for (const cond of ['$routes->env() === $environment', '$routes->env() !== $environment', "in_array($routes->env(), [$extra, 'dev'], true)", '$routes->env() === self::LIVE', "$routes->env() === $other || $routes->env() === 'dev'"]) assert.deepEqual(when(cond), ['GET /posts'], cond);
   assert.deepEqual(when("$environment === 'dev'"), []);
+  // a group turned around is its own part of the condition
+  for (const [cond, served] of [["$routes->env() === 'prod' && !(function_exists('x'))", 1], ["!($routes->env() === 'dev')", 1], ["!($routes->env() === 'prod')", 0], ["!($routes->env() === 'dev' || $routes->env() === 'test')", 1],
+    ["($routes->env() === 'dev') && !(function_exists('x'))", 0], ["!($routes->env() !== 'prod') && ($debug || $routes->env() === 'prod')", 1]]) assert.deepEqual(when(cond), served ? ['GET /posts'] : [], cond);
 });
 
 test("a path written with the project folder's parameter is read; one with another parameter is said to be unread", () => {

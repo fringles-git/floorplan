@@ -218,6 +218,8 @@ test('an app is told from a handler by what is exported, through re-exports, wra
   left({ 'api/a.js': "import express from 'express';\nimport serverless from 'serverless-http';\nconst app = express();\nconst handler = serverless(app);\nexport default handler;\n" });
   left({ 'src/app.js': app, 'api/a.js': "import app from '../src/app.js';\nexport default function handler(req, res) {\n  return app(req, res);\n}\n" });
   left({ 'src/app.js': "import express from 'express';\nexport function createApp() {\n  const app = express();\n  return app;\n}\n", 'api/a.js': "import { createApp } from '../src/app.js';\nexport default createApp();\n" });
+  // a factory that's the default export, with routers from other files
+  for (const factory of ['export default function createApp() {', 'const createApp = () => {']) left({ 'src/orders.js': "import { Router } from 'express';\nexport default Router();\n", 'src/app.js': `import express from 'express';\nimport orders from './orders.js';\n${factory}\n  const app = express();\n  app.use('/orders', orders);\n  return app;\n}\n${factory.startsWith('const') ? 'export default createApp;\n' : ''}`, 'api/index.js': "import createApp from '../src/app.js';\nexport default createApp();\n" });
   // a handler with a name of its own that hands the request over
   for (const handler of ['const handler = (req, res) => app(req, res);', 'const handler = (req, res) => app(req, res)\n', 'const handler = async (req, res) => {\n  await app(req, res);\n};', 'function handler(req, res) {\n  return app(req, res);\n}']) {
     left({ 'src/app.js': app, 'api/a.js': `import app from '../src/app.js';\n${handler}\nexport default handler;\n` });

@@ -514,7 +514,7 @@ function fastifyHooks(code) {
   if (!hooks.length) return hooks;
   // the braces around each hook, and each x.register(…) call, in one pass over the code outside strings
   const makers = [...code.matchAll(/(?<![\w$.])(?:const|let|var)\s+([A-Za-z_$][\w$]{0,60})\s*(?::[^=;\n]{1,200}?)?=\s*(?:await\s+)?(?:[Ff]astify)\s*(?:<[^;()]{0,200}?>\s*)?\(/g)].map((m) => ({ v: m[1], index: m.index, block: -1 }));
-  const registers = [...code.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]{0,60})\s*\.register\s*\(/g)].slice(0, 500).map((m) => ({ v: m[1], index: m.index + m[0].length - 1, at: m.index, line: at(m.index), from: at(m.index), to: 0, param: PLUGIN_PARAM.exec(code.slice(m.index + m[0].length, m.index + m[0].length + 500))?.slice(1).find(Boolean) }));
+  const registers = [...code.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]{0,60})\s*\.register\s*\(/g)].slice(0, 500).map((m) => ({ v: m[1], index: m.index + m[0].length - 1, at: m.index, scope: m.index, line: at(m.index), from: at(m.index), to: 0, param: PLUGIN_PARAM.exec(code.slice(m.index + m[0].length, m.index + m[0].length + 500))?.slice(1).find(Boolean) }));
   const opened = new Map(registers.map((r) => [r.index, r]));
   const marks = [...hooks, ...makers].sort((a, b) => a.index - b.index);
   const open = [], parens = [];
@@ -532,11 +532,11 @@ function fastifyHooks(code) {
   // a plugin written as a function of this file and registered by name: app.register(orders)
   for (const r of registers.slice(0, 100)) {
     const fn = functionNamed(code, /^\s*([A-Za-z_$][\w$]{0,60})\s*[,)]/.exec(code.slice(r.index + 1, r.index + 100))?.[1]);
-    if (fn) registers.push({ ...r, named: true, param: fn.param, from: at(fn.index), to: at(fn.end) });
+    if (fn) registers.push({ ...r, named: true, scope: fn.index, param: fn.param, from: at(fn.index), to: at(fn.end) });
   }
   // the registers around a line, by line: asked for each hook and route
   const aroundLine = new Map();
-  const registersAround = (line) => { if (!aroundLine.has(line)) aroundLine.set(line, registers.filter((r) => r.at >= 0 && r.from <= line && r.to >= line).sort((a, b) => b.from - a.from)); return aroundLine.get(line); };
+  const registersAround = (line) => { if (!aroundLine.has(line)) aroundLine.set(line, registers.filter((r) => r.at >= 0 && r.from <= line && r.to >= line).sort((a, b) => b.scope - a.scope)); return aroundLine.get(line); };
   for (const h of hooks) {
     if (makers.some((x) => x.v === h.v && x.block === h.block)) h.root = true;
     // a route is behind it on the same instance, or on a plugin registered on that instance, however deep
@@ -547,7 +547,8 @@ function fastifyHooks(code) {
       const hookLine = at(h.index);
       if (every.some((r) => r.named && !around.includes(r) && !(r.from <= hookLine && r.to >= hookLine))) return false;
       // outwards, plugin by plugin: the instance it's given is the one it was registered on; any other name stays what it is
-      const levels = [...new Set(around.map((r) => `${r.from}|${r.to}`))].map((k) => around.filter((r) => `${r.from}|${r.to}` === k));
+      // (a function registered more than once is one level; two written in place on one line are two)
+      const levels = [...new Set(around.map((r) => r.scope))].map((k) => around.filter((r) => r.scope === k));
       const reaches = (v, i) => (i >= levels.length ? v === h.v : levels[i].every((r) => reaches(r.param && r.param !== v ? v : r.v, i + 1)));
       return reaches(v, 0);
     };
@@ -731,15 +732,54 @@ function expressionBefore(code, end) {
   }
   return code.slice(i, end);
 }
+/** The values an expression can end up as: both sides of ?? and ||, and both answers of a choice (not what it asks). */
+function outcomes(text) {
+  let t = text.trim();
+  for (let n = 0; n < 5; n++) { const inner = /^(?:String)?\s*\(/.exec(t), shut = inner ? closing(t, inner[0].length - 1) : -1; if (shut !== t.length - 1 || shut < 0) break; t = t.slice(inner[0].length, shut).trim(); }
+  const out = [];
+  let from = 0, depth = 0, choice = 0;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) depth--;
+    else if (/['"`]/.test(c)) { for (i++; i < t.length && t[i] !== c; i++) if (t[i] === '\\') i++; }
+    else if (depth) continue;
+    else if ((c === '?' && t[i + 1] === '?') || (c === '|' && t[i + 1] === '|')) { out.push(t.slice(from, i)); from = i += 2; i--; }
+    else if (c === '?' && t[i + 1] !== '.') { choice++; from = i + 1; }
+    else if (c === ':' && choice) { choice--; out.push(t.slice(from, i)); from = i + 1; }
+  }
+  out.push(t.slice(from));
+  return out;
+}
+/** Where the bracket at text[open] closes, or -1. */
+function closing(text, open) {
+  for (let i = open, depth = 0; i < text.length; i++) {
+    const c = text[i];
+    if (/['"`]/.test(c)) { for (i++; i < text.length && text[i] !== c; i++) if (text[i] === '\\') i++; }
+    else if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c) && !--depth) return i;
+  }
+  return -1;
+}
+/** Whether every value an expression can end up as is sent by the caller; '' or null for a missing one is fine. */
+function allSent(text, body, seen, self) {
+  const parts = outcomes(text).map(namesIn).map((names) => names.filter((x) => !/^(?:undefined|null|void|await|as|string)$/.test(x))).filter((names) => names.length);
+  return parts.length > 0 && parts.every((names) => names.some((x) => x !== self && sentByCaller(x, body, seen)));
+}
 /**
  * Whether the other side of a comparison can come from the request: the request itself, a parameter, or a variable
  * whose value leads back to one; not a setting kept elsewhere (cfg.mode), or a variable holding it.
  */
-function sentByCaller(side, body, seen = new Set()) {
+function sentByCaller(side, body, seen = new Map()) {
   const root = /^([A-Za-z_$][\w$]*)(?:\.[\w$]+)*$/.exec(side)?.[1];
-  if (!root) return namesIn(side).some((x) => sentByCaller(x, body, seen));
-  if (seen.has(root) || seen.size >= 20) return false;
-  seen.add(root);
+  if (!root) return allSent(side, body, seen);
+  if (seen.has(root) || seen.size >= 20) return !!seen.get(root);
+  seen.set(root, false); // (until it's known, as variables can lead back to each other)
+  const sent = tracedToCaller(root, body, seen);
+  seen.set(root, sent);
+  return sent;
+}
+function tracedToCaller(root, body, seen) {
   const n = escapeRe(root);
   const isParameter = () => new RegExp(`\\([^()]{0,300}(?<![\\w$.])${n}(?![\\w$])[^()]{0,300}\\)\\s*(?::[^={}]{0,100})?=>|\\bfunction\\b[^()]{0,60}\\([^()]{0,300}(?<![\\w$.])${n}(?![\\w$])|(?<![\\w$.])${n}\\s*=>`).test(body);
   // what it's given: to the end of the line, and the lines that carry on from it
@@ -747,7 +787,7 @@ function sentByCaller(side, body, seen = new Set()) {
   // (a name like `headers` is the request's only when it isn't given something else here)
   // (one declared here is judged by that, whatever a function beside it calls its parameters)
   if (!given.some((m) => /^(?:const|let|var)\s/.test(m[0])) && (isParameter() || (!given.length && REQUEST_NAME.test(root)))) return true;
-  return given.some((m) => namesIn(m[1]).some((x) => x !== root && sentByCaller(x, body, seen)));
+  return given.some((m) => allSent(m[1], body, seen, root));
 }
 /** envSecretNames of a whole file, kept until another file is read: it's asked once per route. */
 function fileSecretNames(code) {

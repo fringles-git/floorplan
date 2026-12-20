@@ -245,7 +245,7 @@ function exportsRouter(file, has, read, routed) {
       const m = /(?:^[ \t]*export\s+default\b|\bmodule\.exports\s*=|^[ \t]*exports\.default\s*=)([^\n;]{0,300})/m.exec(code);
       if (!m) return false;
       const at = m.index + m[0].length - m[1].length;
-      if (isFunction(m[1].trim())) return handsOver(f, runs(code, at));
+      if (isFunction(m[1].trim())) return routes(f, code, at);
       return expression(f, m[1]);
     }
     if (new RegExp(`\\bexports(?:\\.${escapeRe(name)}\\s*=|\\s*=\\s*\\{[^}]{0,1000}(?<![\\w$])${escapeRe(name)}(?![\\w$]))|^[ \\t]*export\\s+(?:async\\s+)?(?:const|let|var|function)\\s+${escapeRe(name)}(?![\\w$])`, 'm').test(code)) return local(f, name);

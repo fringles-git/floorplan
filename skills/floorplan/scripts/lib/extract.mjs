@@ -2344,12 +2344,32 @@ function sfPicksProduction(cond) {
     const getter = /\$\w+(?:\s*->\s*\w+(?:\(\s*\))?){0,5}?\s*->\s*(?:env\(\s*\)|environment\b|getEnvironment\(\s*\))/g;
     const rest = getter.test(c) ? c.replace(getter, '') : c.replace(/\$\w{0,60}environment\b/i, '');
     if (!words.length || /\$\w|::/.test(rest)) return null;
-    return words.includes(SF_ENV) === !/!==?|!\s*(?:\$|\(|\\?in_array\s*\()/.test(c);
+    return words.includes(SF_ENV) === !/!==?|!\s*(?:\$|\\?in_array\s*\()/.test(c);
   };
-  if (/!\s*\(/.test(cond)) return clause(cond); // a group turned around as a whole
-  const every = (c) => { const r = c.split('&&').map(clause); return r.includes(false) ? false : r.includes(null) ? null : true; };
-  const r = cond.split('||').map(every);
-  return r.includes(true) ? true : r.includes(null) ? null : false;
+  // the parts of a condition between `op`, outside brackets and strings; and where the bracket at c[open] closes
+  const scan = (c, op, open = -1) => {
+    const parts = [];
+    let depth = 0, from = 0;
+    for (let i = Math.max(open, 0); i < c.length; i++) {
+      if (c[i] === "'" || c[i] === '"') { i = phpStringEnd(c, i) - 1; continue; }
+      if (c[i] === '(' || c[i] === '[') depth++;
+      else if (c[i] === ')' || c[i] === ']') { if (!--depth && open >= 0) return i; }
+      else if (op && !depth && c.startsWith(op, i)) { parts.push(c.slice(from, i)); from = i + 2; i++; }
+    }
+    return open >= 0 ? -1 : [...parts, c.slice(from)];
+  };
+  const holds = (c) => {
+    c = c.trim();
+    const or = scan(c, '||');
+    if (or.length > 1) { const r = or.map(holds); return r.includes(true) ? true : r.includes(null) ? null : false; }
+    const and = scan(c, '&&');
+    if (and.length > 1) { const r = and.map(holds); return r.includes(false) ? false : r.includes(null) ? null : true; }
+    const group = /^(!?)\s*\(/.exec(c);
+    if (!group || scan(c, '', group[0].length - 1) !== c.length - 1) return clause(c);
+    const r = holds(c.slice(group[0].length, -1));
+    return group[1] && r !== null ? !r : r;
+  };
+  return holds(cond);
 }
 
 /**
