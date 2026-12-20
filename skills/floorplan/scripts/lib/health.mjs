@@ -230,6 +230,12 @@ const encryptedKeyAt = (src, idx) => /^[^\n]*\n(?:[^\n]*\n)?\s*Proc-Type:\s*4,\s
 /** A key file's head holds a private key that isn't passphrase-protected. */
 const plainKeyIn = (head) => [...head.matchAll(/-----BEGIN ([A-Z ]*)PRIVATE KEY(?: BLOCK)?-----/g)].some((m) => !/ENCRYPTED/.test(m[1]) && !encryptedKeyAt(head, m.index));
 
+// The words a form's password fields are named with: confirm-password, newPassword, forgot_password. Any other word
+// beside "password" may be what someone typed: companyPassword
+const LABEL_WORD = /^(?:password|passwords|passcode|passphrase|pwd|pin|otp|code|new|old|current|previous|confirm|confirmed|confirmation|repeat|repeated|retype|again|verify|reset|forgot|forgotten|change|set|update|create|edit|enter|choose|show|hide|hidden|visible|login|signin|signup|sign|in|up|register|user|username|email|account|text|input|field|label|form|placeholder|title|error|hint|one|time|your|the|or|and)$/i;
+/** A label or a field's name, not a password: all its words are a form's, or it's a dotted path (auth.fields.password). */
+const isFieldLabel = (v) => /^[a-z][A-Za-z]*(?:[-_.][A-Za-z]+)*$/.test(v) && (v.includes('.') || v.split(/[-_]|(?<=[a-z])(?=[A-Z])/).every((w) => LABEL_WORD.test(w)));
+
 /**
  * A name = "value" match that isn't one: the two answers of a choice (mode === 'signup' ? 'new-password' :
  * 'current-password'), where the first answer only looks like a name, a Vue binding whose value is code
@@ -241,7 +247,7 @@ function notAnAssignment(m, text, sqlish, markup) {
   if (op === '=' && m[3] === '"' && (markup || /<[A-Za-z][\w.-]*\s[^<>]*$/.test(text.slice(0, m.index))) && /(?:^|\s)(?:v-bind|v-model|v-on)?[:@]$/.test(text.slice(Math.max(0, m.index - 12), m.index))) return true;
   if (op !== ':') return false;
   // (the second answer can still be a password someone typed: isDev ? 'password' : 'Xk29…')
-  if (q && /\?\s*$/.test(text.slice(0, m.index))) return AUTOFILL_VALUE.test(value) || !valueLooksReal(value, 'password') || /^[a-z][A-Za-z]*(?:[-_.][A-Za-z]+)*$/.test(value); // (a label: confirm-password, newPassword)
+  if (q && /\?\s*$/.test(text.slice(0, m.index))) return AUTOFILL_VALUE.test(value) || !valueLooksReal(value, 'password') || isFieldLabel(value);
   // (psql reads :'name' as a variable with or without a space before it: PASSWORD:'app_password')
   return sqlish && !q && /^password$/i.test(name) && /^[A-Za-z_]\w*$/.test(value) && /^\s*:["']/.test(whole.slice(name.length));
 }
@@ -700,13 +706,38 @@ function envSecretNames(code) {
 let lastSecretNames = { code: null, names: null };
 // What a handler usually calls the request, or a part of it
 const REQUEST_NAME = /^(?:req|request|ctx|context|c|event|e|evt|headers?|cookies?|query|body|params|this|args|input)$/i;
+/** The variables and functions an expression uses, without what's in its strings or the properties it reads. */
+const namesIn = (text) => (text.replace(JS_STRING, '""').match(/(?<![\w$.])[A-Za-z_$][\w$]*/g) || []).slice(0, 30);
+/** The whole expression that ends at code[end]: req.headers['x-key'], String(req.query.key), req?.get('x'). */
+function expressionBefore(code, end) {
+  let i = end;
+  const floor = Math.max(0, end - 500);
+  const quoteStart = (at) => { let k = at - 1; while (k > floor && code[k] !== code[at]) k--; return k; };
+  while (i > floor) {
+    const c = code[i - 1];
+    if (/[\w$.]/.test(c)) i--;
+    else if (c === '?' && code[i] === '.') i--;
+    else if (/\s/.test(c) && code[i] === '.') { while (i > floor && /\s/.test(code[i - 1])) i--; }
+    else if (/['"`]/.test(c)) i = quoteStart(i - 1);
+    else if (c === ']' || c === ')') {
+      let depth = 0, k = i - 1;
+      for (; k >= floor; k--) {
+        if (/['"`]/.test(code[k])) k = quoteStart(k);
+        else if (code[k] === ']' || code[k] === ')') depth++;
+        else if ((code[k] === '[' || code[k] === '(') && !--depth) break;
+      }
+      i = Math.max(k, floor);
+    } else break;
+  }
+  return code.slice(i, end);
+}
 /**
  * Whether the other side of a comparison can come from the request: the request itself, a parameter, or a variable
  * whose value leads back to one; not a setting kept elsewhere (cfg.mode), or a variable holding it.
  */
 function sentByCaller(side, body, seen = new Set()) {
   const root = /^([A-Za-z_$][\w$]*)(?:\.[\w$]+)*$/.exec(side)?.[1];
-  if (!root) return true;
+  if (!root) return namesIn(side).some((x) => sentByCaller(x, body, seen));
   if (seen.has(root) || seen.size >= 20) return false;
   seen.add(root);
   const n = escapeRe(root);
@@ -716,7 +747,7 @@ function sentByCaller(side, body, seen = new Set()) {
   // (a name like `headers` is the request's only when it isn't given something else here)
   // (one declared here is judged by that, whatever a function beside it calls its parameters)
   if (!given.some((m) => /^(?:const|let|var)\s/.test(m[0])) && (isParameter() || (!given.length && REQUEST_NAME.test(root)))) return true;
-  return given.some((m) => (m[1].replace(JS_STRING, '""').match(/(?<![\w$.])[A-Za-z_$][\w$]*/g) || []).slice(0, 30).some((x) => x !== root && sentByCaller(x, body, seen)));
+  return given.some((m) => namesIn(m[1]).some((x) => x !== root && sentByCaller(x, body, seen)));
 }
 /** envSecretNames of a whole file, kept until another file is read: it's asked once per route. */
 function fileSecretNames(code) {
@@ -736,7 +767,7 @@ function comparesEnvSecret(code, body) {
   for (const m of body.matchAll(/([\w$.\])'"`]{1,80})\s*[!=]==?\s*(?:[`'"]Bearer\s+\$\{\s*)?([\w$.'"`]{1,80})/g)) {
     // (the variable itself, not a property with its name: req.headers.expected)
     const [a, b] = [/^[\w$]+$/.test(m[1]) && body[m.index - 1] !== '#' ? m[1] : '', m[2].split(/[^\w$.]/)[0] || m[2]];
-    const other = names.has(b) ? m[1] : names.has(a) ? m[2] : null;
+    const other = names.has(b) ? expressionBefore(body, m.index + m[1].length) : names.has(a) ? m[2] : null;
     if (other && !/^(?:undefined|null|void|\d+|''|""|``|true|false|['"`]\w{0,20}['"`]?)$/.test(other) && !/^typeof\b/.test(other) && sentByCaller(other, body)) return true;
   }
   return false;
