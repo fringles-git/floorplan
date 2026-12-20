@@ -13,10 +13,10 @@ import { scriptCode, withPolicy } from '../../assets/page-safety.mjs';
 const MAX_PANELS = 12, MAX_PARTS = 12, EXCERPT_LINES = 14;
 
 const visible = (s) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, (c) => `[U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}]`);
-const h = (s) => visible(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const clip = (s, n) => { const c = Array.from(visible(s)); return c.length <= n ? c.join('') : c.slice(0, n - 1).join('') + '…'; };
+export const h = (s) => visible(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+export const clip = (s, n) => { const c = Array.from(visible(s)); return c.length <= n ? c.join('') : c.slice(0, n - 1).join('') + '…'; };
 
-function partLookup(graph) {
+export function partLookup(graph) {
   const nodes = new Map((graph.nodes || []).map((n) => [n.id, n]));
   const top = (id) => {
     const seen = new Set();
@@ -114,12 +114,12 @@ function sourceCard(root, graph, look, ref, t, cache) {
   return `<figure class="source" data-commit="${h(sha)}"><figcaption><span>${h(t('Source'))}</span> <code>${h(where.path)}@${h(sha.slice(0, 7))}:L${from}–${to}</code></figcaption><pre><code>${body.map((l) => h(clip(l, 240))).join('\n')}</code></pre></figure>`;
 }
 
-const ICONS = {
+export const ICONS = {
   theme: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg>',
   print: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H4V8h16v9h-3"/><path d="M7 14h10v7H7z"/></svg>',
 };
 
-const CSS = `
+export const CSS = `
 :root { color-scheme: light; --bg: #f3f3f1; --card: #fff; --text: #161616; --dim: #595959; --hair: #dcdcd8; --accent: #1f5fd6; --accent-bg: #e4ecfb; --radius: 16px; --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --grid: none; }
 :root[data-theme="dark"] { color-scheme: dark; --bg: #0f0f0f; --card: #1a1a1a; --text: #ececec; --dim: #b4b4b4; --hair: #333; --accent: #7aa7ff; --accent-bg: #1d2b47; }
 :root[data-style="blueprint"] { --radius: 5px; --grid: linear-gradient(color-mix(in srgb, var(--accent) 9%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--accent) 9%, transparent) 1px, transparent 1px); }
@@ -191,7 +191,7 @@ body { margin: 0; background: var(--bg) var(--grid); background-size: 26px 26px;
 }
 `;
 
-const JS = `
+export const JS = `
 (() => {
   const root = document.documentElement;
   const get = (k) => { try { return localStorage.getItem('floorplan:explainer-' + k); } catch { return null; } };
