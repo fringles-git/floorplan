@@ -1,5 +1,6 @@
 // Shared helpers for the tests: build a throwaway project on disk, run the skill's scripts on it,
 // and read what they wrote. Every project lives in the OS temp folder and is removed afterwards.
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,6 +40,24 @@ export const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 export const writeJson = (file, data) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(data, null, 2)); };
 export const readGraph = (root) => readJson(path.join(root, 'floorplan', 'graph.json'));
 export const cleanup = (root) => fs.rmSync(root, { recursive: true, force: true });
+
+// Timing budgets for tests that check a hostile input is read in time. A fixed millisecond limit flakes on a slow
+// runner, so a hostile run is compared with a benign run of the same size, timed in the same process. A blow-up
+// (catastrophic backtracking, quadratic work) lands far above the factor; a slow machine slows both runs alike.
+export const timedMs = (fn) => { const t = performance.now(); fn(); return performance.now() - t; };
+export const controlMs = (fn) => Math.min(timedMs(fn), timedMs(fn));
+// Plain prose of exactly `length` characters: the cheapest honest baseline for a file of that size. Ordinary code is
+// not used, because real code takes slow paths that hostile inputs skip, which would make the control the slow one.
+// Not a repeated unit either: a repeated unit takes the fast path hostile inputs are built to defeat.
+export function benignText(length, line = (i) => `note ${i} reads ${(i * 7919) % 10007} then ${(i * 104729) % 1000003} ok\n`) {
+  let s = '';
+  for (let i = 0; s.length < length; i++) s += line(i);
+  return s.slice(0, length);
+}
+export function assertWithinBudget(label, ms, control, factor, floor = 300) {
+  const budget = Math.max(factor * control, floor);
+  assert.ok(ms < budget, `${label}: took ${ms.toFixed(0)} ms; a benign input of the same size took ${control.toFixed(1)} ms (budget ${budget.toFixed(0)} ms)`);
+}
 
 /** Every file under a folder, as { path, text }. */
 export function allFiles(dir) {

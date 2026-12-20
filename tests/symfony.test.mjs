@@ -8,7 +8,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { REPO, makeProject, run, readJson, readGraph, routeKeys, openEndpoints, cleanup } from './helpers.mjs';
+import { REPO, makeProject, run, readJson, readGraph, routeKeys, openEndpoints, cleanup, timedMs, controlMs, benignText, assertWithinBudget } from './helpers.mjs';
 
 const ARCH = { arch: {
   project: { name: 'shop', summary: 'Test fixture.' },
@@ -210,16 +210,21 @@ test('route config that imports itself in circles, or is very large, is read qui
   const cart = { 'src/Controller/CartController.php': controller('App\\Controller', 'CartController', "    #[Route('/cart', methods: ['GET'])]\n    public function show() {}") };
   // twelve files each importing all of them (themselves included): Symfony refuses a file already being read
   const circles = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`config/routes/r${i}.yaml`, 'all:\n    resource: ./*.yaml\n    prefix: /x\nc:\n    resource: ../../src/Controller/\n    type: attribute\n']));
-  let t = performance.now();
-  const a = symfony({ ...circles, ...cart });
+  let a;
+  const ms = timedMs(() => { a = symfony({ ...circles, ...cart }); });
   assert.ok(a.keys.includes('GET /cart'), a.keys.slice(0, 3).join(', '));
-  assert.ok(performance.now() - t < 20000, `circular imports took ${Math.round(performance.now() - t)} ms`);
+  const benignCircles = Object.fromEntries(Object.entries(circles).map(([file, text]) => [file, benignText(text.length, (i) => `k${i}: v\n`)]));
+  const control = controlMs(() => symfony({ ...benignCircles, ...cart }));
+  assertWithinBudget('circular imports', ms, control, 40);
   // a megabyte of routes
-  const big = Array.from({ length: 20000 }, (_, i) => `r${i}:\n    path: /r${i}\n    controller: App\\Controller\\CartController::show\n`).join('');
-  t = performance.now();
-  const b = symfony({ 'config/routes.yaml': big, ...cart });
+  // scaling: 20000 routes must not cost much more than ten times 2000
+  const routesYaml = (n) => Array.from({ length: n }, (_, i) => `r${i}:\n    path: /r${i}\n    controller: App\\Controller\\CartController::show\n`).join('');
+  const bigYaml = routesYaml(20000), smallYaml = routesYaml(2000);
+  let b;
+  const big = timedMs(() => { b = symfony({ 'config/routes.yaml': bigYaml, ...cart }); });
   assert.equal(b.keys.length, 20000);
-  assert.ok(performance.now() - t < 20000, `a large routes.yaml took ${Math.round(performance.now() - t)} ms`);
+  const small = controlMs(() => symfony({ 'config/routes.yaml': smallYaml, ...cart }));
+  assertWithinBudget('20000 routes against 2000', big, small, 50);
 });
 
 test("an import whose path can't be read: its routes are kept at their own address, and the scan says why", () => {

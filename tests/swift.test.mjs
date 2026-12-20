@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { lib, makeProject, run, SKILL } from './helpers.mjs';
+import { lib, makeProject, run, SKILL, timedMs, controlMs, benignText, assertWithinBudget } from './helpers.mjs';
 
 const { extract } = await lib('extract.mjs');
 
@@ -133,9 +133,8 @@ test('Swift files of unclosed strings, long attribute runs and unclosed comments
     'one long name': mb('A'),
   };
   for (const [name, src] of Object.entries(cases)) {
-    const t = performance.now();
-    extract(src, 'swift', 'Sources/Slow/Slow.swift');
-    const ms = performance.now() - t;
-    assert.ok(ms < 2000, `${name} took ${Math.round(ms)} ms`);
+    const ms = timedMs(() => extract(src, 'swift', 'Sources/Slow/Slow.swift'));
+    const control = controlMs(() => extract(benignText(src.length), 'swift', 'Sources/Slow/Slow.swift'));
+    assertWithinBudget(name, ms, control, 100);
   }
 });

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { lib, makeProject, run, readJson, readGraph, writeJson, cleanup } from './helpers.mjs';
+import { lib, makeProject, run, readJson, readGraph, writeJson, cleanup, timedMs, controlMs, benignText, assertWithinBudget } from './helpers.mjs';
 
 const { sketch, likeness, rewritten } = await lib('sketch.mjs');
 const ARCH = { project: { name: 'Parts', summary: 'Reads part lists.' }, nodes: [{ id: 'lib', label: 'Library', kind: 'library', summary: 'Reads parts.', paths: ['src/**', 'scripts/**'] }] };
@@ -87,9 +87,12 @@ test('a sketch is small, ignores layout, order and imports, and holds no text of
   assert.equal(rewritten(sketch(answers('accepted')), sketch(answers('refused'))), true);
   assert.equal(rewritten(s, sketch(long(40))), true);
   assert.equal(rewritten(undefined, s), false);
-  const t = performance.now();
-  sketch('import '.repeat(300000)); sketch('a\n'.repeat(500000)); sketch(Array.from({ length: 50000 }, (_, i) => `x${i}`).join('\n'));
-  assert.ok(performance.now() - t < 2000);
+  const inputs = ['import '.repeat(300000), 'a\n'.repeat(500000), Array.from({ length: 50000 }, (_, i) => `x${i}`).join('\n')];
+  for (const text of inputs) {
+    const ms = timedMs(() => sketch(text));
+    const control = controlMs(() => sketch(benignText(text.length)));
+    assertWithinBudget(`sketch of ${text.length} characters`, ms, control, 100);
+  }
 });
 
 test("a Python import doesn't take the code after it out of the sketch", () => {
@@ -112,9 +115,12 @@ test("comments don't count, and text in strings does", () => {
   assert.notEqual(sketch(py.replace('not a', 'still no'), 'python'), sketch(py, 'python'));
   const sql = 'select a, b from t where a > 1;\n';
   assert.equal(sketch('-- the rows we need\n' + sql, 'sql'), sketch(sql, 'sql'));
-  const t = Date.now();
-  for (const [unit, lang] of [['/*', 'javascript'], ['"""', 'python'], ['<!--', 'html'], ['`', 'javascript'], [' #', 'python'], ["'\\\\", 'javascript']]) sketch(unit.repeat(250000), lang);
-  assert.ok(Date.now() - t < 5000, `took ${Date.now() - t} ms`);
+  for (const [unit, lang] of[['/*', 'javascript'], ['"""', 'python'], ['<!--', 'html'], ['`', 'javascript'], [' #', 'python'], ["'\\\\", 'javascript']]) {
+    const text = unit.repeat(250000);
+    const ms = timedMs(() => sketch(text, lang));
+    const control = controlMs(() => sketch(benignText(text.length), lang));
+    assertWithinBudget(JSON.stringify(unit), ms, control, 100);
+  }
 });
 
 test('the tables a query reads, and code after an escaped slash, count in the sketch; a lifetime opens no string', () => {
@@ -129,7 +135,8 @@ test('the tables a query reads, and code after an escaped slash, count in the sk
 test('a long import list stays out of the sketch, and many unfinished imports are read in time', () => {
   const src = (word) => `import {\n${Array.from({ length: 60 }, (_, i) => `  ${word}Component${i},`).join('\n')}\n} from './ui';\nexport const total = (a, b) => a + b * 2;\n`;
   assert.equal(sketch(src('old'), 'typescript'), sketch(src('new'), 'typescript'));
-  const start = performance.now();
-  sketch('import a\n'.repeat(200000), 'javascript');
-  assert.ok(performance.now() - start < 2000);
+  const text = 'import a\n'.repeat(200000);
+  const ms = timedMs(() => sketch(text, 'javascript'));
+  const control = controlMs(() => sketch(benignText(text.length), 'javascript'));
+  assertWithinBudget('many unfinished imports', ms, control, 100);
 });

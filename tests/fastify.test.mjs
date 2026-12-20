@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { REPO, lib, makeProject, run, readGraph, routeKeys, cleanup } from './helpers.mjs';
+import { REPO, lib, makeProject, run, readGraph, routeKeys, cleanup, timedMs, controlMs, benignText, assertWithinBudget } from './helpers.mjs';
 
 const { extract } = await lib('extract.mjs');
 const { findIssues } = await lib('health.mjs');
@@ -194,9 +194,9 @@ test('Health reads typed routes with a trailing comma, and Express middleware be
 
 test('a file of unclosed type arguments is read quickly', () => {
   const src = 'app.get<'.repeat(65536);
-  const t = performance.now();
-  extract(src, 'typescript', 'api/app.ts');
-  assert.ok(performance.now() - t < 2000, `took ${Math.round(performance.now() - t)} ms`);
+  const ms = timedMs(() => extract(src, 'typescript', 'api/app.ts'));
+  const control = controlMs(() => extract(benignText(src.length), 'typescript', 'api/app.ts'));
+  assertWithinBudget('unclosed type arguments', ms, control, 100);
 });
 
 test('Health reads typed routes whatever is in their options and handlers', () => {

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { lib, makeProject, scanAndBuild, readGraph, cleanup } from './helpers.mjs';
+import { lib, makeProject, scanAndBuild, readGraph, cleanup, timedMs, controlMs, benignText, assertWithinBudget } from './helpers.mjs';
 
 const ARCH = { project: { name: 'App', summary: 'A sample app.' }, nodes: [{ id: 'app', label: 'App', kind: 'service', summary: 'The app.', paths: ['**'] }] };
 
@@ -123,24 +123,30 @@ test('a project glob matches what its tool would, and never slowly', async () =>
   assert.equal(projectGlob('a/[b'), null);
   for (const p of ['a/!(b).js', 'a/+(b|c).js', 'a/*(b|c).js']) assert.equal(projectGlob(p), null, p);
   assert.equal(projectGlob('{a,b}'.repeat(40)), null);
-  const t = performance.now();
-  for (let i = 0; i < 200; i++) assert.equal(g('src/*a*a*a*a*a*a*a*ab.js', `src/${'a'.repeat(250)}.js`), false);
-  assert.equal(g('**/a/'.repeat(50) + 'b.js', 'a/'.repeat(2000) + 'c.js'), false);
-  assert.ok(performance.now() - t < 2000, `took ${Math.round(performance.now() - t)} ms`);
+  const ms = timedMs(() => {
+    for (let i = 0; i < 200; i++) assert.equal(g('src/*a*a*a*a*a*a*a*ab.js', `src/${'a'.repeat(250)}.js`), false);
+    assert.equal(g('**/a/'.repeat(50) + 'b.js', 'a/'.repeat(2000) + 'c.js'), false);
+  });
+  const benignName = `src/${benignText(250, (i) => String.fromCharCode(98 + (i % 20)))}.js`;
+  const benignPath = benignText('a/'.repeat(2000).length + 5, (i) => `${String.fromCharCode(98 + (i % 20))}/`);
+  const control = controlMs(() => {
+    for (let i = 0; i < 200; i++) g('src/*a*a*a*a*a*a*a*ab.js', benignName);
+    g('**/a/'.repeat(50) + 'b.js', benignPath);
+  });
+  assertWithinBudget('wildcards in a pattern and a long path', ms, control, 100);
 });
 
 test('a pattern stuffed with wildcards, or a file full of globs, is read quickly', () => {
   const files = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`src/${'aaaa/'.repeat(8)}a${i}.js`, 'export {};']));
-  const root = makeProject({
-    'package.json': '{}',
-    'src/main.js': `import.meta.glob('./${'**/'.repeat(60)}b.js');\nimport.meta.glob('./${'*a'.repeat(60)}b.js');\nimport.meta.glob('./${'{a,a}'.repeat(50)}b.js');\n` + "import.meta.glob('./**/*.js', ".repeat(20000),
-    ...files,
-  }, { repos: ['.'], arch: ARCH });
+  const project = (mainJs) => makeProject({ 'package.json': '{}', 'src/main.js': mainJs, ...files }, { repos: ['.'], arch: ARCH });
+  const hostileMain = `import.meta.glob('./${'**/'.repeat(60)}b.js');\nimport.meta.glob('./${'*a'.repeat(60)}b.js');\nimport.meta.glob('./${'{a,a}'.repeat(50)}b.js');\n` + "import.meta.glob('./**/*.js', ".repeat(20000);
+  const root = project(hostileMain);
+  const control = project(benignText(hostileMain.length));
   try {
-    const t = performance.now();
-    scanAndBuild(root);
-    assert.ok(performance.now() - t < 20000, `took ${Math.round(performance.now() - t)} ms`);
-  } finally { cleanup(root); }
+    const base = timedMs(() => scanAndBuild(control));
+    const ms = timedMs(() => scanAndBuild(root));
+    assertWithinBudget('a file full of globs', ms, base, 100);
+  } finally { cleanup(root); cleanup(control); }
 });
 
 test('what a glob leaves out, its root and its type assertions are read as Vite 8 reads them', () => {

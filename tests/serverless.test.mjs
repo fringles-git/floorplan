@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { REPO, lib, makeProject, run, readGraph, routeKeys, openEndpoints, cleanup } from './helpers.mjs';
+import { REPO, lib, makeProject, run, readGraph, routeKeys, openEndpoints, cleanup, timedMs, controlMs, benignText, assertWithinBudget } from './helpers.mjs';
 
 const { parseYaml, serverlessRoutes } = await lib('serverless.mjs');
 
@@ -106,9 +106,10 @@ test('YAML: CloudFormation tags, variables, anchors, flow lists and text blocks 
 
 test('YAML: stray brackets and very long lines are read quickly, never forever', { timeout: 10000 }, () => {
   for (const junk of ['key: [}]', 'key: {]}', 'cors: { origin: * ] }', 'k: [[[}}}]]]', 'k: {{{]]]}}}']) assert.doesNotThrow(() => parseYaml(junk));
-  const t0 = Date.now();
-  parseYaml(['a' + ' '.repeat(200000) + 'b', 'k' + ':x'.repeat(100000), 'key: ' + '['.repeat(5000)].join('\n'));
-  assert.ok(Date.now() - t0 < 2000, `took ${Date.now() - t0} ms`);
+  const src = ['a' + ' '.repeat(200000) + 'b', 'k' + ':x'.repeat(100000), 'key: ' + '['.repeat(5000)].join('\n');
+  const ms = timedMs(() => parseYaml(src));
+  const control = controlMs(() => parseYaml(benignText(src.length, (i) => `k${i}: v${i} w\n`)));
+  assertWithinBudget('long lines and stray brackets', ms, control, 100);
   assert.deepEqual(parseYaml('Fn::ImportValue: x\n"quoted key": y\n-dash: z'), { 'Fn::ImportValue': 'x', 'quoted key': 'y', '-dash': 'z' });
 });
 

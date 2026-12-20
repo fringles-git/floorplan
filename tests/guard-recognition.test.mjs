@@ -3,7 +3,7 @@
 // filters and groups. Each is paired with look-alikes that check nothing, which must still be reported.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lib, makeProject, scanAndBuild, readGraph, openEndpoints, cleanup } from './helpers.mjs';
+import { lib, makeProject, scanAndBuild, readGraph, openEndpoints, cleanup, timedMs, controlMs, benignText, assertWithinBudget } from './helpers.mjs';
 
 const { findIssues } = await lib('health.mjs');
 
@@ -293,9 +293,9 @@ test('ASP.NET Core: an [Authorize] that is also a filter still checks; an author
 test('a file with thousands of routes is checked in time', () => {
   const src = "app.get('/a', (req, res) => res.json(list(req.query)));\n".repeat(6000);
   const routes = Array.from({ length: 6000 }, (_, i) => ({ method: 'GET', path: '/a', var: 'app', line: i + 1, framework: 'express' }));
-  const start = performance.now();
-  findIssues(src, { path: 'src/app.js', lang: 'javascript', category: 'code', routes });
-  assert.ok(performance.now() - start < 5000);
+  const ms = timedMs(() => findIssues(src, { path: 'src/app.js', lang: 'javascript', category: 'code', routes }));
+  const control = controlMs(() => findIssues(benignText(src.length), { path: 'src/app.js', lang: 'javascript', category: 'code', routes }));
+  assertWithinBudget('thousands of routes', ms, control, 100);
 });
 
 test('a secret compared with something the caller does not send checks no one', () => {
@@ -355,7 +355,8 @@ test('Fastify: many hooks, plugins and routes in one file are matched in time', 
   const routes = [];
   for (let i = 0; i < 2500; i++) lines.push("other.get('/b', (req, res) => res.json(list(req.query)));");
   lines.forEach((l, i) => { const m = /(\w+)\.get\('([^']+)'/.exec(l); if (m) routes.push({ method: 'GET', path: m[2], var: m[1], line: i + 1, framework: 'express' }); });
-  const start = performance.now();
-  findIssues(lines.join('\n'), { path: 'src/app.js', lang: 'javascript', category: 'code', routes });
-  assert.ok(performance.now() - start < 5000, `${performance.now() - start} ms`);
+  const src = lines.join('\n');
+  const ms = timedMs(() => findIssues(src, { path: 'src/app.js', lang: 'javascript', category: 'code', routes }));
+  const control = controlMs(() => findIssues(benignText(src.length), { path: 'src/app.js', lang: 'javascript', category: 'code', routes }));
+  assertWithinBudget('many hooks, plugins and routes', ms, control, 100);
 });

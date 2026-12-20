@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { makeProject, cleanup, run, readGraph, lib, SKILL } from './helpers.mjs';
+import { makeProject, cleanup, run, readGraph, lib, SKILL, timedMs, controlMs, assertWithinBudget } from './helpers.mjs';
 
 const FAKE_KEY = 'sk_live_' + 'EXAMPLE'.repeat(4); // built at run time, plainly a placeholder
 const wiki = {
@@ -257,14 +257,18 @@ test('links inside an HTML comment are not links, and Health stays quick with ma
   assert.deepEqual(n.wikilinks.map((w) => [w.target, w.line]), [['A', 1], ['B', 1], ['C', 5], ['D', 5]]);
   assert.deepEqual(n.links, []);
   assert.deepEqual(n.headings, [{ level: 1, text: 'After', line: 6 }]);
-  const pages = 3000, per = 100;
-  const broken = [];
-  for (let i = 0; i < pages; i++) for (let j = 0; j < per; j++) broken.push({ page: `p${i}.md`, line: j + 1, link: `[[g${j}]]` });
-  const graph = { files: Array.from({ length: pages }, (_, i) => ({ p: `p${i}.md` })) };
-  const started = Date.now();
-  const health = buildKnowledgeHealth({ graph, kb: { broken, orphans: [] } });
+  // Scaling, not a fixed limit: 300,000 broken links must not cost much more than 10 times 30,000.
+  const healthInput = (pages) => {
+    const broken = [];
+    for (let i = 0; i < pages; i++) for (let j = 0; j < 100; j++) broken.push({ page: `p${i}.md`, line: j + 1, link: `[[g${j}]]` });
+    return { graph: { files: Array.from({ length: pages }, (_, i) => ({ p: `p${i}.md` })) }, kb: { broken, orphans: [] } };
+  };
+  const big = healthInput(3000), small = healthInput(300);
+  let health;
+  const ms = timedMs(() => { health = buildKnowledgeHealth(big); });
   assert.equal(health.issues[0].items.length, 24);
-  assert.ok(Date.now() - started < 2000, `took ${Date.now() - started} ms`);
+  const control = controlMs(() => buildKnowledgeHealth(small));
+  assertWithinBudget('300,000 broken links against 30,000', ms, control, 50);
 });
 
 test('indented code is not part of the note, and quoted commas stay in a frontmatter value', async () => {
