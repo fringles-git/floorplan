@@ -51,6 +51,7 @@ test('a fixture with two flows renders each flow with its steps, arrows and life
     assert.match(html, /marker-end="url\(#arrow-0\)"/, 'arrows point at the marker, with arrowheads');
     assert.ok(html.includes('href="index.html#s=api"'), 'a lifeline links back to its part in the map');
     assert.ok(html.includes('validates the cart'), 'a step note is shown');
+    assert.match(html, /<svg class="mini seq" style="width:\d+px"/, 'each flow has its fixed width, so a wide one scrolls instead of shrinking');
     assert.ok(html.includes('2. Orders API') || html.includes('2. Store'), 'steps are numbered in order');
   } finally { cleanup(root); }
 });

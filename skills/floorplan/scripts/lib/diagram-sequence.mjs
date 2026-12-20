@@ -89,7 +89,7 @@ function renderFlow(flow, index, graph, look) {
     return `<g><path class="msg${self ? ' self' : ''}" d="${d}" marker-end="url(#arrow-${index})"><title>${h(`${a.number}. ${a.label}`)}</title></path><text class="msg-label" x="${labelX}" y="${y - 8}" text-anchor="${anchor}">${a.number}. ${h(clip(a.label, LABEL))}</text></g>`;
   });
   const figure = lifelines.length
-    ? `<div class="figure-scroll"><svg class="mini seq" style="max-width:${width}px" viewBox="0 0 ${width} ${height}" role="img" aria-label="${h(`${flow.title}: ${steps.length} steps across ${lifelines.length} parts`)}"><defs><marker id="arrow-${index}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>${rails.join('')}${boxes.join('')}${messages.join('')}</svg></div>`
+    ? `<div class="figure-scroll"><svg class="mini seq" style="width:${width}px" viewBox="0 0 ${width} ${height}" role="img" aria-label="${h(`${flow.title}: ${steps.length} steps across ${lifelines.length} parts`)}"><defs><marker id="arrow-${index}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>${rails.join('')}${boxes.join('')}${messages.join('')}</svg></div>`
     : '';
   const list = steps.map((s, i) => {
     const where = look.fileOf(s.ref);
