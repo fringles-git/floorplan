@@ -2340,6 +2340,10 @@ function sfPicksProduction(cond) {
   const clause = (c) => {
     if (!/env\s*\(|environment|getEnvironment/.test(c)) return null;
     const words = [...c.matchAll(/(['"])(\w+)\1/g)].map((m) => m[2]);
+    // compared with a variable or a constant: its value isn't known here
+    const getter = /\$\w+(?:\s*->\s*\w+(?:\(\s*\))?){0,5}?\s*->\s*(?:env\(\s*\)|environment\b|getEnvironment\(\s*\))/g;
+    const rest = getter.test(c) ? c.replace(getter, '') : c.replace(/\$\w{0,60}environment\b/i, '');
+    if (!words.length || /\$\w|::/.test(rest)) return null;
     return words.includes(SF_ENV) === !/!==?|!\s*(?:\$|\(|\\?in_array\s*\()/.test(c);
   };
   if (/!\s*\(/.test(cond)) return clause(cond); // a group turned around as a whole

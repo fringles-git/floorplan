@@ -23,9 +23,9 @@ const CS_AUTH_BASE = /^(AuthorizeAttribute|IAuthorizationFilter|IAsyncAuthorizat
 const CS_FILTER_BASE = /^(?:I(?:Async)?(?:Resource|Action|Authorization)Filter|ActionFilterAttribute)$/;
 // (it sets the result or the status, throws, or sends to a sign-in page; one that only reads a 403 to log it doesn't)
 const CS_REJECTS = /\.Result\s*=(?!=)[^;]{0,300}?(?:Unauthorized|Forbid|Challenge|40[13]\b|log-?in|sign-?in)|\bthrow\s+new\s+(?:Unauthorized|Forbidden|Authentication)|\b(?:Challenge|Forbid)Async\s*\(|\bRedirect\w{0,40}\s*\([^;]{0,200}?(?:log-?in|sign-?in)/i;
-// A status alone doesn't stop the action: a filter also sets the result, or (an async one) doesn't go on to the action
+// A status alone doesn't stop the action: a filter also sets the result, or (an async one) doesn't go on to the action (statusStops)
 const CS_REFUSED_STATUS = /\bStatusCode\s*=(?!=)[^;=]{0,60}?(?:40[13]\b|Unauthorized|Forbidden)/i;
-const CS_STOPS = /\.Result\s*=(?!=)|\bOn(?:Action|Resource)ExecutionAsync\s*\(/;
+const CS_STOPS = /\.Result\s*=(?!=)/;
 // A filter registered once for every controller: options.Filters.Add<CheckLoginFilter>(), .Add(new X(…)), .Add(typeof(X))
 const CS_GLOBAL_FILTER = /\bFilters\s*\.\s*Add(?:Service)?\s*(?:<\s*([\w.]{1,200})\s*>|\(\s*(?:new\s+|typeof\s*\(\s*)([\w.]{1,200}))/g;
 // Framework base classes: following them further says nothing about the project's own checks
@@ -143,14 +143,55 @@ function globalGuards(code, at, out) {
   }
 }
 
+/** Where the statement at `i` ends, its else branches included. */
+function csStatementEnd(flat, close, i, to) {
+  for (let n = 0; n < 50; n++) {
+    while (i < to && /\s/.test(flat[i])) i++;
+    const head = /^(?:if|for|foreach|while|using|lock|switch)\s*\(/.exec(flat.slice(i, i + 60));
+    if (head) { const shut = closeParen(flat, i + head[0].length - 1, to); if (shut < 0) return to; i = shut + 1; continue; }
+    if (flat[i] === '{') i = (close[i] ?? to) + 1; else { const semi = flat.indexOf(';', i); i = semi < 0 ? to : semi + 1; }
+    const other = /^\s*else\b/.exec(flat.slice(i, i + 400));
+    if (!other) return Math.min(i, to);
+    i += other[0].length;
+  }
+  return to;
+}
+function closeParen(flat, open, to) {
+  for (let i = open, depth = 0; i < to; i++) { if (flat[i] === '(') depth++; else if (flat[i] === ')' && !--depth) return i; }
+  return -1;
+}
+
+/**
+ * Whether an async filter's body, flat[from, to), refuses with a status (401, 403) and then returns, throws or ends
+ * without calling `next`. An else is for the other callers; a next() inside an if may still let a refused one through.
+ */
+function statusStops(flat, close, from, to, next) {
+  const status = new RegExp(CS_REFUSED_STATUS.source, 'gi'), goesOn = new RegExp(`\\b(?:${next})\\s*(?:\\.\\s*Invoke\\s*)?\\(`);
+  const past = (i) => { const other = /^\s*else\b/.exec(flat.slice(i, i + 400)); return other ? csStatementEnd(flat, close, i + other[0].length, to) : i; };
+  return [...flat.slice(from, to).matchAll(status)].slice(0, 20).some((m) => {
+    const semi = flat.indexOf(';', from + m.index);
+    if (semi < 0 || semi >= to) return true;
+    for (let i = past(semi + 1), n = 0; i < to && n < 200; n++) {
+      while (i < to && /\s/.test(flat[i])) i++;
+      if (flat[i] === '}') { i = past(i + 1); continue; }
+      const end = csStatementEnd(flat, close, i, to);
+      if (goesOn.test(flat.slice(i, end))) return false;
+      if (/^(?:return|throw)\b/.test(flat.slice(i, i + 7))) return true;
+      i = Math.max(end, i + 1);
+    }
+    return true;
+  });
+}
+
 /**
  * A filter class's code without what runs once the action has: OnActionExecuted and the like, and whatever follows
  * await next() in an async filter. Refusing a caller there is too late. (A next() inside an if is the way on for some
- * callers, so what comes after it still runs before the action for the others.)
+ * callers, so what comes after it still runs before the action for the others.) `stops`: an async filter refuses with a
+ * status and doesn't go on to the action after it.
  */
 function beforeAction(code, flat, close, from, to) {
   const cut = [];
-  let done = from;
+  let done = from, stops = false;
   // (what its way on is called: ActionExecutionDelegate next)
   const next = [...new Set(['next', ...[...flat.slice(from, to).matchAll(/\b(?:Action|Resource)ExecutionDelegate\s+(\w{1,60})/g)].map((m) => m[1])])].slice(0, 10).join('|');
   const bodyOf = (i) => { const brace = flat.indexOf('{', i), arrow = flat.indexOf('=>', i); return arrow >= 0 && arrow < brace ? [arrow, flat.indexOf(';', arrow)] : [brace, close[brace] ?? -1]; };
@@ -159,6 +200,7 @@ function beforeAction(code, flat, close, from, to) {
     if (a < done || b < a) continue;
     done = b;
     if (!m[1]) { cut.push([a, b]); continue; }
+    stops ||= statusStops(flat, close, a, Math.min(b, to), next);
     for (const n of [...flat.slice(a, Math.min(b, to)).matchAll(new RegExp(`\\b(?:${next})\\s*(?:\\.\\s*Invoke\\s*)?\\(`, 'g'))].slice(0, 20)) {
       const at = a + n.index, start = Math.max(flat.lastIndexOf(';', at), flat.lastIndexOf('{', at), flat.lastIndexOf('}', at));
       let depth = 0;
@@ -168,7 +210,7 @@ function beforeAction(code, flat, close, from, to) {
   }
   let out = '', i = from;
   for (const [a, b] of cut.sort((x, y) => x[0] - y[0])) { if (a > i) out += code.slice(i, a); i = Math.max(i, b); }
-  return out + code.slice(i, to);
+  return { before: out + code.slice(i, to), stops };
 }
 
 /** Filters added for every controller, and what each filter class in this file does: whether its code turns callers away. */
@@ -185,8 +227,8 @@ function filterFindings({ code, flat }, types, at, out) {
     if (!filters.delete(m[1])) continue;
     const authorize = bases.includes('AuthorizeAttribute'), authFilter = bases.some((b) => /^I(?:Async)?AuthorizationFilter$/.test(b));
     const open = flat.indexOf('{', m.index);
-    const before = open >= 0 && close[open] > 0 ? beforeAction(code, flat, close, open, Math.min(close[open], open + 20000)) : '';
-    const rejects = CS_REJECTS.test(before) || (CS_REFUSED_STATUS.test(before) && CS_STOPS.test(before));
+    const { before, stops } = open >= 0 && close[open] > 0 ? beforeAction(code, flat, close, open, Math.min(close[open], open + 20000)) : { before: '', stops: false };
+    const rejects = CS_REJECTS.test(before) || stops || (CS_REFUSED_STATUS.test(before) && CS_STOPS.test(before));
     out.push({ k: 'cs-filter', name: m[1], line: at(m.index), ...(rejects ? { rejects } : {}), ...(authorize ? { authorize } : {}), ...(authFilter ? { authFilter } : {}) });
     if (rejects && /Attribute$/.test(m[1])) out.push({ k: 'guard-def', name: m[1].replace(/Attribute$/, ''), line: at(m.index) });
   }

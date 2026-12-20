@@ -214,6 +214,12 @@ test('ASP.NET Core: a filter has to refuse callers before the action runs', () =
   assert.equal(run(method(`await next();\n        ${refuse}`)), 1);
   assert.equal(run(method(`if (!Known(context)) { ${refuse} return; }\n        await next();`)), 0);
   assert.equal(run(method(`if (Known(context)) { await next(); return; }\n        ${refuse}`)), 0);
+  // an async filter that only sets the status has to leave the action out too
+  const status = 'context.HttpContext.Response.StatusCode = 401;';
+  for (const goesOn of [`${status}\n        await next();`, `if (!Known(context)) { ${status} }\n        await next();`, `if (!Known(context)) { ${status} await next(); return; }\n        await next();`,
+    `if (!Known(context)) ${status}\n        if (Quiet) return;\n        await next();`, `${status}\n        return next();`]) assert.equal(run(method(goesOn)), 1, goesOn);
+  for (const stops of [`if (!Known(context)) { ${status} return; }\n        await next();`, `if (!Known(context)) { ${status} } else { await next(); }`, `if (!Known(context)) ${status} else await next();`,
+    `if (Known(context)) { await next(); return; }\n        ${status}`, `if (!Known(context)) { ${status} await context.HttpContext.Response.WriteAsync("no"); return; }\n        await next();`]) assert.equal(run(method(stops)), 0, stops);
 });
 
 test('ASP.NET Core: filters of the same name in two projects are judged apart', () => {

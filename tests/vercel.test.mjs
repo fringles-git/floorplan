@@ -218,6 +218,13 @@ test('an app is told from a handler by what is exported, through re-exports, wra
   left({ 'api/a.js': "import express from 'express';\nimport serverless from 'serverless-http';\nconst app = express();\nconst handler = serverless(app);\nexport default handler;\n" });
   left({ 'src/app.js': app, 'api/a.js': "import app from '../src/app.js';\nexport default function handler(req, res) {\n  return app(req, res);\n}\n" });
   left({ 'src/app.js': "import express from 'express';\nexport function createApp() {\n  const app = express();\n  return app;\n}\n", 'api/a.js': "import { createApp } from '../src/app.js';\nexport default createApp();\n" });
+  // a handler with a name of its own that hands the request over
+  for (const handler of ['const handler = (req, res) => app(req, res);', 'const handler = (req, res) => app(req, res)\n', 'const handler = async (req, res) => {\n  await app(req, res);\n};', 'function handler(req, res) {\n  return app(req, res);\n}']) {
+    left({ 'src/app.js': app, 'api/a.js': `import app from '../src/app.js';\n${handler}\nexport default handler;\n` });
+    left({ 'src/app.js': app, 'api/a.js': `import app from '../src/app.js';\n${handler}\nmodule.exports = handler;\n` });
+  }
+  // (what another function in the file does isn't the handler's)
+  assert.deepEqual(functionsOf({ 'src/app.js': app, 'api/a.js': "import app from '../src/app.js';\nconst handler = (req, res) => res.end()\nfunction local(req, res) {\n  return app(req, res);\n}\nexport default handler;\n" }), ['ANY /api/a api/a.js:6']);
   // a helper kept beside a server isn't one
   assert.deepEqual(functionsOf({ 'src/auth.js': "import express from 'express';\nexport const dev = express();\nexport const withAuth = (f) => f;\n", 'api/a.js': "import { withAuth } from '../src/auth.js';\nexport default withAuth(function h(req, res) { res.end(); });\n" }), ['ANY /api/a api/a.js:2']);
 });
