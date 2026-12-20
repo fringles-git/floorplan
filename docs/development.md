@@ -208,7 +208,7 @@ An engine must be read-only in a way its CLI enforces, not only because the prom
    npm test
    claude plugin validate . --profile directory
    ```
-2. Bump `version` in `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`, and the version badge in `README.md`.
+2. Add one to the last number of `version` (0.11.2 becomes 0.11.3), however big the change: this fork starts from upstream's 0.11.0 and stays on 0.11.x. Write it in `.claude-plugin/`, `.codex-plugin/`, `.copilot-plugin/` and `.cursor-plugin/plugin.json`, `gemini-extension.json`, and the version badge in `README.md`.
 3. Rename `## Unreleased` in `CHANGELOG.md` to `## X.Y.Z (YYYY-MM-DD)`.
 4. Write the release's fingerprints, after the version bump:
    ```bash

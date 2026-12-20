@@ -18,7 +18,7 @@ Your AI coding tool reads your codebase and draws an interactive map of it. Ever
 [![Tests](https://img.shields.io/github/actions/workflow/status/fringles-git/floorplan/test.yml?branch=main&style=flat-square&label=tests)](https://github.com/fringles-git/floorplan/actions/workflows/test.yml)
 [![Fork](https://img.shields.io/badge/fork-fringles--git-111?style=flat-square)](https://github.com/fringles-git/floorplan)
 [![Upstream](https://img.shields.io/badge/upstream-haydenschmitty%2Ffloorplan-111?style=flat-square)](https://github.com/haydenschmitty/floorplan)
-[![Version](https://img.shields.io/badge/version-0.12.0-111?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.11.2-111?style=flat-square)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111?style=flat-square)](LICENSE)
 [![Node 18+](https://img.shields.io/badge/node-%E2%89%A518-111?style=flat-square)](https://nodejs.org)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-0-111?style=flat-square)](#how-it-works)
@@ -138,7 +138,7 @@ Updates re-read only what changed, and an open map reloads itself. Everything ru
 </tr>
 </table>
 
-New in 0.12:
+New in this fork (0.11.1):
 
 - **See what a change touches:** `build.mjs --diff` marks the files you changed and everything that imports or calls them, hop by hop.
 - **Architecture findings:** dependency cycles, coupling hubs and your own `layerRules` show up in Health, next to the security checks.
@@ -156,7 +156,7 @@ Floorplan is made for mapping code you already have. It can also start from a PR
 
 ## See it in action
 
-Want to click around yourself? Open the [upstream live demo](https://haydenschmitty.github.io/floorplan-demo/): the real Brewline map beside a scripted conversation, in Claude Code or Codex. It shows the upstream map, not this fork's 0.12 additions.
+Want to click around yourself? Open the [upstream live demo](https://haydenschmitty.github.io/floorplan-demo/): the real Brewline map beside a scripted conversation, in Claude Code or Codex. It shows the upstream map, not this fork's additions.
 
 <table>
 <tr>

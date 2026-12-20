@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.11.2 (2026-12-20)
+
+- **This fork's versions are patches of 0.11:** it starts from upstream's 0.11.0, so every release adds one to the last number. What was called 0.12.0 is now 0.11.1.
 
 - **A refresh notices rewritten files:** when most of the code in a file is new but its exports stayed the same, its description is now flagged for review instead of being kept in silence. Small edits, reformatting and changed imports still aren't, and a rewrite spread over several refreshes is caught in the end. The result has a new `rewritten` count. A map made before this version starts noticing from its second refresh (upstream issue [#193](https://github.com/haydenschmitty/floorplan/issues/193)).
 - **Fewer false "anyone could change data" findings:** Health now counts a Fastify plugin's `addHook('preHandler', requireAuth)` for the routes of that plugin (upstream issues [#188](https://github.com/haydenschmitty/floorplan/issues/188), [#189](https://github.com/haydenschmitty/floorplan/issues/189), [#190](https://github.com/haydenschmitty/floorplan/issues/190)), a secret read into a variable before it's compared ([#191](https://github.com/haydenschmitty/floorplan/issues/191)), a Nest `APP_GUARD` judged by its own code when its name doesn't say ([#192](https://github.com/haydenschmitty/floorplan/issues/192)), an ASP.NET Core group whose prefix isn't a literal ([#186](https://github.com/haydenschmitty/floorplan/issues/186)), and ASP.NET Core filters, registered globally or used as attributes, whose code turns callers away ([#195](https://github.com/haydenschmitty/floorplan/issues/195), [#200](https://github.com/haydenschmitty/floorplan/issues/200)). A custom guard Floorplan can see but not confirm is listed once, at low severity, by name, and so is a Fastify hook that looks at the address or the route's config before it checks. A plugin also registered on a server without the hook stays open.
@@ -20,10 +22,10 @@
 - **Two map styles:** Classic and Signal. Blueprint and Editorial are gone; a map that had one saved opens in Signal, which is now the default.
 - **This fork installs as itself:** the README, docs and plugin manifests now point at `fringles-git/floorplan` (marketplace `floorplan-fringles`) instead of the upstream 0.11 install, credit Hayden Smith's original up front, and list what was bridged from Archify and Understand Anything. The upstream demo, video and Cloud waitlist are labelled as upstream.
 - **A slow pattern and stricter escaping (CodeQL):** a long run of anchors and tags (`&!&!…`) in a serverless.yml value could make the YAML reader run for ever; it now splits on spaces and checks each part. Names put into patterns are escaped for every regex character, backslash included, in the serverless, route and Health scans.
-- **Credit:** the fork's additions in 0.12.0 (diff overlay, architecture findings, exports, map tools, personas and tours, Domain view, `--language`, PR walkthrough, Explainer, the four platform adapters and `--knowledge`) are by Brandon Lazarre ([@fringles-git](https://github.com/fringles-git)), on top of Hayden Smith's Floorplan. The license and its copyright are unchanged.
+- **Credit:** the fork's additions in 0.11.1 (diff overlay, architecture findings, exports, map tools, personas and tours, Domain view, `--language`, PR walkthrough, Explainer, the four platform adapters and `--knowledge`) are by Brandon Lazarre ([@fringles-git](https://github.com/fringles-git)), on top of Hayden Smith's Floorplan. The license and its copyright are unchanged.
 - **Test fixtures no longer look like Stripe keys:** the placeholder used by the Explainer and notes tests is plainly fake (`EXAMPLE…`) and built at run time. A new test fails if any tracked file holds a live-key-shaped string.
 
-## 0.12.0 (2026-12-18)
+## 0.11.1 (2026-12-18)
 
 - **Outside services that start things now lead the layout:** a webhook sender (Stripe) or a scheduler (pg_cron) sits left of the part it starts, so its flow reads left to right. Before, every outside service was pushed to the right edge and its connections looped back around. Services that only receive (a database) still trail, and one that does both is left to the layout.
 - **Health looks the same in every style:** the Health / Architecture toggle had 22px of dead space above its buttons and sat off the panel's margin; it is now one even pill. `Show on map`, `Fix with Claude` and `Not a problem` each have a colour of their own (blue, solid, amber), readable in light and dark in all four map styles.

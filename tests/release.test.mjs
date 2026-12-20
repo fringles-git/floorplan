@@ -14,6 +14,10 @@ test('the plugin version is a semantic version', () => {
   assert.match(plugin.version, /^\d+\.\d+\.\d+$/);
 });
 
+test('this fork stays on patches of the upstream version it starts from, 0.11.0', () => {
+  assert.match(plugin.version, /^0\.11\.[1-9]\d*$/);
+});
+
 test('the marketplace lists this plugin, from this repo', () => {
   const entry = marketplace.plugins.find((p) => p.name === plugin.name);
   assert.ok(entry, `marketplace.json lists ${plugin.name}`);

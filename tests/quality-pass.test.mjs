@@ -1,4 +1,4 @@
-// The 0.12.0 quality pass: services that start a flow (Stripe webhooks, pg_cron) lead the layout instead of trailing it,
+// The 0.11.1 quality pass: services that start a flow (Stripe webhooks, pg_cron) lead the layout instead of trailing it,
 // the Health toggle and its three action buttons are laid out and coloured on purpose, and a map of Markdown notes talks
 // about notes, headings and links. The page's own code runs here (no browser): the real layout engine, the page's layer
 // rule, and the CSS it ships.
