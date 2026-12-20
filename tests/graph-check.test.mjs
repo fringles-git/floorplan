@@ -69,7 +69,7 @@ test('a parent that does not exist is reported', () => {
 test('health counts that disagree with the issues are reported', () => {
   const g = builtGraph();
   g.health = { summary: { high: 1, medium: 0, low: 0 }, issues: [] };
-  assert.match(checkGraph(g).join('\n'), /health\.summary\.high is 1 but only 0 issues/);
+  assert.match(checkGraph(g).join('\n'), /health\.summary\.high is 1 but 0 issues/);
   g.health = { summary: { high: 0, medium: 0, low: 0 }, issues: [{ id: 'x', kind: 'k', severity: 'urgent' }] };
   assert.match(checkGraph(g).join('\n'), /severity "urgent" is not high, medium or low/);
 });
@@ -99,4 +99,31 @@ test('a build that fails validation keeps the last good map on disk', () => {
   assert.equal(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), before);
   assert.equal(fs.readFileSync(path.join(dir, 'graph.json'), 'utf8'), graphBefore);
   cleanup(root);
+});
+
+test('a custom flow with a symbol step builds, and its map passes the check', () => {
+  const root = makeProject({
+    'web/src/app.ts': 'export function App() { return null; }\n',
+    'api/src/orders.ts': 'export function listOrders() { return []; }\nexport function cancelOrder() { return null; }\n',
+  }, { arch: ARCH });
+  try {
+    run('scan.mjs', root);
+    // a custom flow saved from the map (custom-flows.json), with a step on a symbol
+    fs.writeFileSync(path.join(root, 'floorplan', 'custom-flows.json'), JSON.stringify({ flows: [{ id: 'cancel', title: 'Cancel', steps: [{ ref: 'n:web' }, { ref: 'sym:api/src/orders.ts#cancelOrder' }] }] }));
+    run('build.mjs', root, '--no-claude-md');
+    const g = readGraph(root);
+    assert.equal(g.flows.find((f) => f.id === 'cancel').steps[1].ref, 's:api/src/orders.ts#1');
+    assert.deepEqual(checkGraph(g), []);
+    g.flows[0].steps[1].ref = 's:api/src/orders.ts#9';
+    assert.match(checkGraph(g).join('\n'), /does not resolve/);
+  } finally { cleanup(root); }
+});
+
+test('a blueprint keeps 40 issues of a kind but counts all of them: that is valid', () => {
+  const g = builtGraph();
+  const issues = Array.from({ length: 40 }, (_, i) => ({ id: `q${i}`, kind: 'question', severity: 'medium' }));
+  g.health = { review: true, summary: { high: 0, medium: 41, low: 0 }, issues };
+  assert.deepEqual(checkGraph(g), []);
+  delete g.health.review;
+  assert.match(checkGraph(g).join('\n'), /health\.summary\.medium is 41 but 40 issues/);
 });

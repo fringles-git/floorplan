@@ -72,3 +72,31 @@ test('a target that is a folder is refused before any file is swapped', () => {
   assert.deepEqual(leftovers(dir), []);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('a temp file that fails half-way through its write is removed', () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'graph.json'), 'old graph');
+  const write = (file, data) => { fs.writeFileSync(file, data.slice(0, 3)); throw Object.assign(new Error('ENOSPC: no space left'), { code: 'ENOSPC' }); };
+  assert.throws(() => writeFilesAtomic(new Map([[path.join(dir, 'graph.json'), 'new graph']]), { write }), /ENOSPC/);
+  assert.equal(fs.readFileSync(path.join(dir, 'graph.json'), 'utf8'), 'old graph');
+  assert.deepEqual(leftovers(dir), []);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a file that did not exist before is removed when a later swap fails', () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'graph.json'), 'old graph');
+  const brandNew = path.join(dir, 'artifact.html');
+  let renames = 0;
+  const rename = (from, to) => { if (++renames === 3) throw new Error('file in use'); fs.renameSync(from, to); };
+  // order: graph.json (aside, in), then artifact.html (new: in) and a third file that fails
+  assert.throws(() => writeFilesAtomic(new Map([
+    [path.join(dir, 'graph.json'), 'new graph'],
+    [brandNew, 'new artifact'],
+    [path.join(dir, 'index.html'), 'new page'],
+  ]), { rename }), /file in use/);
+  assert.equal(fs.readFileSync(path.join(dir, 'graph.json'), 'utf8'), 'old graph');
+  assert.equal(fs.existsSync(brandNew), false, 'the new file is not left behind');
+  assert.deepEqual(leftovers(dir), []);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
