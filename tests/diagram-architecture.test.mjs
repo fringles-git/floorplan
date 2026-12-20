@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { lib, makeProject, run, scanAndBuild, readGraph, writeJson, cleanup } from './helpers.mjs';
+import { lib, makeProject, run, scanAndBuild, readGraph, writeJson, cleanup, SKILL } from './helpers.mjs';
 
 const { writeDiagram } = await lib('diagram.mjs');
 const { renderArchitecture } = await lib('diagram-architecture.mjs');
@@ -152,9 +152,44 @@ test('an unknown type lists the available types, and a type not built yet is ref
     const unknown = failureOf(() => run('build.mjs', root, '--diagram', 'pie'));
     assert.match(unknown, /unknown diagram "pie"/);
     assert.match(unknown, /architecture \(done\)/);
-    assert.match(unknown, /sequence \(next\)/);
-    const planned = failureOf(() => run('build.mjs', root, '--diagram', 'sequence'));
+    assert.match(unknown, /sequence \(done\)/);
+    assert.match(unknown, /erd \(next\)/);
+    const planned = failureOf(() => run('build.mjs', root, '--diagram', 'erd'));
     assert.match(planned, /not built yet/);
     assert.equal(fs.existsSync(path.join(root, 'floorplan', 'diagram-pie.html')), false);
   } finally { cleanup(root); }
+});
+
+test('edges carry an arrowhead defined inside the file, with no external reference', () => {
+  const root = makeProject(FILES, { arch: ARCH });
+  try {
+    scanAndBuild(root);
+    const html = buildDiagram(root);
+    assert.match(html, /<marker id="arrow"[^>]*>/);
+    assert.ok(html.includes('marker-end="url(#arrow)"'), 'edges point at the local marker');
+    assert.doesNotMatch(html, /url\((?!#)/, 'no url() to anything but a local fragment');
+  } finally { cleanup(root); }
+});
+
+test('the style picker offers the same styles as the map, Signal by default', () => {
+  const root = makeProject(FILES, { arch: ARCH });
+  try {
+    scanAndBuild(root);
+    const html = buildDiagram(root);
+    const mapSource = fs.readFileSync(path.join(SKILL, 'assets', 'ui', '52-map-tools.js'), 'utf8');
+    const mapStyles = /const STYLE_NAMES = \[([^\]]+)\]/.exec(mapSource)[1].match(/'([a-z]+)'/g).map((x) => x.slice(1, -1));
+    const block = html.slice(html.indexOf('<select id="style"'), html.indexOf('</select>', html.indexOf('<select id="style"')));
+    const picker = [...block.matchAll(/value="([a-z]+)"/g)].map((m) => m[1]);
+    assert.deepEqual([...picker].sort(), [...mapStyles].sort());
+    assert.match(html, /<html lang="en" data-style="signal"/);
+    assert.ok(html.includes('const styles = ["signal","classic"];'), 'the script validates against the same two styles');
+    assert.doesNotMatch(html, /floorplan:explainer-/, 'the diagram keeps its own saved style');
+  } finally { cleanup(root); }
+});
+
+test('a findings list longer than its cap says how many more there are', () => {
+  const cycles = Array.from({ length: 45 }, (_, i) => ({ kind: 'file-cycle', title: `Cycle ${i}`, detail: `detail ${i}` }));
+  const html = renderArchitecture({ schema: 'floorplan/graph@1', nodes: [], files: [], links: [], routes: [], health: { architecture: { cycles, hotspots: [], violations: [] } } });
+  assert.ok(html.includes('<li>5 more</li>'), 'the list says 5 more');
+  assert.equal((html.match(/Cycle \d+/g) || []).length, 40, 'only the first 40 are drawn');
 });

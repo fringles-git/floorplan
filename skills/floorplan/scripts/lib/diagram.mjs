@@ -7,10 +7,11 @@ import { mapDir, readJsonFile, printJson } from './common.mjs';
 import { checkGraph } from './graph-check.mjs';
 import { writeFilesAtomic } from './atomic-write.mjs';
 import { renderArchitecture } from './diagram-architecture.mjs';
+import { renderSequence } from './diagram-sequence.mjs';
 
 export const DIAGRAMS = {
   architecture: { title: 'Architecture', status: 'done', build: renderArchitecture },
-  sequence: { title: 'Sequence', status: 'next', build: null },
+  sequence: { title: 'Sequence', status: 'done', build: renderSequence },
   erd: { title: 'ERD', status: 'next', build: null },
   workflow: { title: 'Workflow', status: 'planned', build: null },
   'data-flow': { title: 'Data Flow', status: 'planned', build: null },
