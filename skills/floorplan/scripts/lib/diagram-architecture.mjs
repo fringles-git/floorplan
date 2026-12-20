@@ -2,7 +2,17 @@
 // laid out in dependency layers, the endpoints each part answers, and the Health findings drawn on top (dependency cycles,
 // coupling hubs, layer-rule violations). It reads graph.json only: nothing is re-scanned and nothing reads the clock, so the
 // same graph always gives the same bytes.
-import { partLookup, h, clip, CSS, ICONS, JS } from './explainer.mjs';
+import { partLookup, h, clip, CSS, ICONS, JS as EXPLAINER_JS } from './explainer.mjs';
+
+// The map's own styles (assets/ui/52-map-tools.js STYLE_NAMES), Signal first as the map's default. The shared Explainer
+// script is adapted here: it validates against four styles and defaults to Classic, and it stores under its own key.
+const MAP_STYLES = ['signal', 'classic'];
+const JS = (() => {
+  const from = "const styles = ['classic', 'blueprint', 'editorial', 'signal'];\n  const select = document.getElementById('style');\n  const style = styles.includes(get('style')) ? get('style') : 'classic';";
+  const to = "const styles = " + JSON.stringify(MAP_STYLES) + ";\n  const select = document.getElementById('style');\n  const style = styles.includes(get('style')) ? get('style') : 'signal';";
+  if (!EXPLAINER_JS.includes(from)) throw new Error('the Explainer style script changed; update the architecture diagram to match');
+  return EXPLAINER_JS.replace(from, to).split("'floorplan:explainer-'").join("'floorplan:diagram-'");
+})();
 import { orderParts } from './tour.mjs';
 import { withPolicy, scriptCode } from '../../assets/page-safety.mjs';
 
@@ -16,6 +26,7 @@ const DIAGRAM_CSS = `
 .mini .edge.violation { stroke: #b91c1c; stroke-opacity: .9; stroke-width: 1.8; stroke-dasharray: 7 4; }
 .mini .part.external rect { stroke-dasharray: 5 4; }
 .mini .part.hub rect { stroke: #7c3aed; stroke-width: 2; }
+.mini marker path { fill: var(--dim); }
 .mini .sub, .mini .badge { font: 11px var(--font); fill: var(--dim); }
 .mini .badge { font-weight: 600; }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 14px 0 0; color: var(--dim); font-size: 14px; }
@@ -111,7 +122,7 @@ export function renderArchitecture(graph) {
     const d = a.x < b.x
       ? `M${a.x + CW} ${y1} C${(a.x + CW + b.x) / 2} ${y1} ${(a.x + CW + b.x) / 2} ${y2} ${b.x} ${y2}`
       : `M${a.x} ${y1} C${a.x - GX * 0.6} ${y1} ${a.x - GX * 0.6} ${y2} ${b.x + CW} ${y2}`;
-    return `<path class="${classes.join(' ')}" d="${d}"><title>${h(title)}</title></path>`;
+    return `<path class="${classes.join(' ')}" d="${d}" marker-end="url(#arrow)"><title>${h(title)}</title></path>`;
   });
 
   const boxSvg = order.map(({ id }) => {
@@ -119,16 +130,16 @@ export function renderArchitecture(graph) {
     const { x, y } = at.get(id);
     const external = node.kind === 'external' ? ' external' : '';
     const hub = hubs.has(id) ? ' hub' : '';
-      const count = endpoints.get(id)?.length || 0;
+    const count = endpoints.get(id)?.length || 0;
     const badges = [hubs.has(id) ? 'hub' : '', cyclesOf.has(id) ? 'cycle' : ''].filter(Boolean).join(' · ');
     return `<a href="index.html#s=${encodeURIComponent(id)}" data-ref="n:${h(id)}" aria-label="${h(`${node.label}: open in the map`)}"><g class="part${external}${hub}"><title>${h(node.summary || node.label)}</title><rect x="${x}" y="${y}" width="${CW}" height="${CH}"/><text class="name" x="${x + 12}" y="${y + 22}">${h(clip(node.label, 24))}</text><text class="sub" x="${x + 12}" y="${y + 40}">${h(clip(id, 30))}</text><text class="sub" x="${x + 12}" y="${y + 56}">${count} ${count === 1 ? 'endpoint' : 'endpoints'}${badges ? `  <tspan class="badge">${h(badges)}</tspan>` : ''}</text></g></a>`;
   });
 
   const svg = order.length
-    ? `<svg class="mini" viewBox="0 0 ${W} ${H}" role="img" aria-label="${h(`Architecture: ${parts.length} parts, ${pairs.length} dependencies`)}">${edgeSvg.join('')}${boxSvg.join('')}</svg>`
+    ? `<svg class="mini" viewBox="0 0 ${W} ${H}" role="img" aria-label="${h(`Architecture: ${parts.length} parts, ${pairs.length} dependencies`)}"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>${edgeSvg.join('')}${boxSvg.join('')}</svg>`
     : '';
 
-  const list = (items, empty) => (items.length ? items.slice(0, MAX_LIST).join('') : `<li>${h(empty)}</li>`);
+  const list = (items, empty) => (items.length ? items.slice(0, MAX_LIST).join('') + (items.length > MAX_LIST ? `<li>${items.length - MAX_LIST} more</li>` : '') : `<li>${h(empty)}</li>`);
   const violationItems = (health.violations || []).map((v) => `<li><b>${h(v.title)}</b> <small>${h(v.detail)}</small>${v.locations?.length ? `<ul>${v.locations.slice(0, 8).map((l) => `<li><code>${h(l.file)}:${h(l.line)}</code> → <code>${h(l.target)}</code></li>`).join('')}</ul>` : ''}</li>`);
   const cycleItems = health.cycles.map((c) => `<li><b>${h(c.title)}</b> <small>${h(c.detail)}</small></li>`);
   const hubItems = health.hotspots.map((s) => `<li><b>${h(s.title)}</b> <small>${h(s.detail)}</small></li>`);
@@ -142,7 +153,7 @@ export function renderArchitecture(graph) {
   const stats = `${plural(parts.length, "part")} · ${plural(pairs.length, "dependency", "dependencies")} · ${plural((graph.routes || []).length, "endpoint")} · ${plural(health.cycles.length, "cycle")} · ${plural(health.hotspots.length, "hub")} · ${plural(health.violations.length, "layer violation")}`;
   const hidden = allParts.length - parts.length;
   const html = `<!doctype html>
-<html lang="en" data-style="classic" data-theme="light">
+<html lang="en" data-style="signal" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -152,7 +163,7 @@ export function renderArchitecture(graph) {
 <body>
 <div class="wrap">
 <div class="tools">
-<select id="style" aria-label="Visual style"><option value="classic">Classic</option><option value="blueprint">Blueprint</option><option value="editorial">Editorial</option><option value="signal">Signal</option></select>
+<select id="style" aria-label="Visual style"><option value="signal">Signal</option><option value="classic">Classic</option></select>
 <button type="button" id="theme" aria-label="Light or dark" title="Light or dark">${ICONS.theme}</button>
 <button type="button" id="print" aria-label="Print or save as PDF" title="Print or save as PDF">${ICONS.print}</button>
 </div>
