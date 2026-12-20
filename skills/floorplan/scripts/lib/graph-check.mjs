@@ -114,5 +114,23 @@ export function checkGraph(graph) {
       }
     }
   }
+  // fingerprints: each names a mapped file once, with the node that owns the file, and a SHA-256 and size
+  if (graph.fingerprints !== undefined && graph.fingerprints !== null) {
+    const fpFiles = graph.fingerprints.files;
+    if (!Array.isArray(fpFiles)) bad('fingerprints.files must be a list');
+    else {
+      const owners = new Map((Array.isArray(graph.files) ? graph.files : []).map((f) => [f?.p, f?.n]));
+      const seen = new Set();
+      fpFiles.forEach((e, i) => {
+        const where = `fingerprints.files[${i}]`;
+        if (!owners.has(e?.file)) return bad(`${where}.file "${e?.file}" is not a mapped file`);
+        if (seen.has(e.file)) bad(`${where}.file "${e.file}" is listed twice`);
+        seen.add(e.file);
+        if (e.node !== owners.get(e.file) || !nodeIds.has(e.node)) bad(`${where}: "${e.file}" belongs to node "${owners.get(e.file)}", not "${e.node}"`);
+        if (typeof e.sha !== 'string' || !/^[0-9a-f]{64}$/.test(e.sha)) bad(`${where}.sha must be a SHA-256 hex digest`);
+        if (!Number.isInteger(e.size) || e.size < 0) bad(`${where}.size must be a whole number of bytes`);
+      });
+    }
+  }
   return problems;
 }

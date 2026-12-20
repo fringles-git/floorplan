@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.4 (2026-12-20)
+
+- **A refresh re-analyses only what changed:** the scan keeps a fingerprint of every mapped file (SHA-256 of its bytes and its size) in `floorplan/.cache/fingerprints.json`, and the map carries them too (`graph.fingerprints`, each with the node that owns its file). A file whose fingerprint still matches keeps the analysis it had, and only the cross-file parts (imports, calls, screens) are worked out again, so a file that starts importing a new file is still linked to it. Deleted and renamed-away files are dropped. A map from before this version, or one whose scanner code has changed, is analysed in full once. `scan.mjs --full` forces a full analysis. Refresh reports how many files it analysed and how many it skipped, and the fingerprints and the scan are saved together, so an interrupted save keeps the last pair.
+
 ## 0.11.3 (2026-12-20)
 
 - **A map is written whole or not at all:** before anything is written, a build checks its own graph: every reference resolves (node, file, route, flow step, tour stop, diff overlay), the required fields are there, and the health counts add up. A graph that fails stops the build with the reasons, and the last good map stays. The files are written together: each goes to a temporary file first, and an interrupted write leaves the previous files in place with no temporary files behind.

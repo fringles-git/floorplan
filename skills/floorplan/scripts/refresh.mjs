@@ -221,6 +221,7 @@ L.push(`Floorplan refresh — last map ${since.toLocaleString()}`);
 L.push(`  files   +${created.length} new · −${deleted.length} deleted · ${renames.size} moved/renamed (descriptions carried over) · ${edited.length} edited, ${digestChanged.length} with changed exports/routes, ${codeRewritten.length} rewritten behind the same ones`);
 L.push(`  routes  +${newRoutes.size} new · −${goneRoutes.length - routeMoves.size} removed · ${routeMoves.size} re-pathed (descriptions carried over)`);
 L.push(`  descriptions: ${carried + routeCarried} carried over, ${pruned + routePruned} removed, ${flagged} flagged for review`);
+if (scan.reuse) L.push(scan.reuse.mode === 'full' ? `  analysis  full: ${scan.reuse.analysed} files read and analysed` : `  analysis  ${scan.reuse.analysed} files re-analysed (new or changed) · ${scan.reuse.reused} skipped, unchanged since the last scan · ${scan.reuse.dropped} dropped (deleted or renamed away)`);
 if (!before.values().next().value?.h) L.push('  (the previous map predates content fingerprints, so edits since then could not be detected; future refreshes will)');
 for (const p of scanResult?.problems || []) L.push(`  ! ${p.message}`);
 const byDir = new Map();
@@ -255,6 +256,7 @@ else {
     warnings: (scanResult?.problems || []).map((p) => p.message),
     changes: {
       files: { new: created.length, deleted: deleted.length, moved: renames.size, edited: edited.length, digestChanged: digestChanged.length, rewritten: codeRewritten.length },
+      analysis: { mode: scan.reuse?.mode || null, analysed: scan.reuse?.analysed ?? null, skipped: scan.reuse?.reused ?? null },
       routes: { new: newRoutes.size, removed: goneRoutes.length - routeMoves.size, repathed: routeMoves.size },
       descriptions: { carried: carried + routeCarried, removed: pruned + routePruned, flagged },
       large: largeChange,
