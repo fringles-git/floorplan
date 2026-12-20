@@ -446,13 +446,20 @@ test('C# files built to make pattern matching slow are read quickly, endpoints a
     'attribute and action on every line': mb('[HttpGet("a")] public void X() {}\n'),
     'unclosed /* and strings': mb('/*"\'@"'),
   };
-  for (const [name, src] of Object.entries(cases)) {
+  // Wall-clock limits flake under load, so each case is compared with a benign file of the same size measured in the
+  // same run: pattern blow-ups are orders of magnitude slower than that, while load slows both alike.
+  const timed = (src) => {
     let t = performance.now();
     const r = extract(src, 'csharp', 'Api/Big.cs');
     const read = performance.now() - t;
     t = performance.now();
     findIssues(src, { path: 'Api/Big.cs', category: 'code', lang: 'csharp', ...r });
-    const checked = performance.now() - t;
-    assert.ok(read < 2000 && checked < 2000, `${name}: read in ${Math.round(read)} ms, checked in ${Math.round(checked)} ms`);
+    return { read, checked: performance.now() - t };
+  };
+  const control = timed(mb('int a = 1;\n'));
+  for (const [name, src] of Object.entries(cases)) {
+    const { read, checked } = timed(src);
+    const limit = (base) => Math.max(40 * base, 300);
+    assert.ok(read < limit(control.read) && checked < limit(control.checked), `${name}: read in ${Math.round(read)} ms (control ${Math.round(control.read)}), checked in ${Math.round(checked)} ms (control ${Math.round(control.checked)})`);
   }
 });

@@ -229,11 +229,26 @@ test('a vault full of the same missing links resolves in time', async () => {
   const missing = Array.from({ length: 30 }, (_, i) => `[[ghost${i}]]`).join(' ');
   for (let i = 0; i < 1500; i++) files[`w/n${i}.md`] = `# n${i}\n${missing}\n`;
   withWiki(files, (root) => {
-    const started = Date.now();
     const kb = readKnowledge(path.join(root, 'w'));
     assert.equal(kb.broken.length, 1500 * 30);
-    assert.ok(Date.now() - started < 4000, `took ${Date.now() - started} ms`);
   });
+  // the work grows in step with the vault: 10x the notes costs about 10x the time, not 100x (a quadratic blow-up).
+  // Each size is timed three times and the best kept, which keeps load from deciding the ratio.
+  const timeVault = (count) => {
+    const files = {};
+    for (let i = 0; i < count; i++) files[`w/n${i}.md`] = `# n${i}\n${missing}\n`;
+    let best = Infinity;
+    withWiki(files, (root) => {
+      for (let r = 0; r < 3; r++) {
+        const started = performance.now();
+        readKnowledge(path.join(root, 'w'));
+        best = Math.min(best, performance.now() - started);
+      }
+    });
+    return best;
+  };
+  const small = timeVault(150), large = timeVault(1500);
+  assert.ok(large < Math.max(25 * small, 400), `1500 notes took ${Math.round(large)} ms, 150 took ${Math.round(small)} ms`);
 });
 
 test('links inside an HTML comment are not links, and Health stays quick with many broken ones', async () => {
