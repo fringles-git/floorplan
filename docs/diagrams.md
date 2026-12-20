@@ -15,7 +15,7 @@ Archify defines ten diagram types. Floorplan follows the same list and adds each
 | Type | Best for | Status |
 |---|---|---|
 | `architecture` | Parts, layers, endpoints, outside services, cycles, hubs and layer violations | Done |
-| `sequence` | API calls, cache fallback, auth, async traces | Next |
+| `sequence` | API calls, cache fallback, auth, async traces | Done |
 | `erd` | Database tables, columns, keys and cardinality | Next |
 | Workflow | CI/CD, approvals, tool calls, runbooks | Planned |
 | Data Flow | Pipelines, lineage, PII, consumers | Planned |
@@ -26,6 +26,10 @@ Archify defines ten diagram types. Floorplan follows the same list and adds each
 | Waterfall | Where the time went in one request or agent run | Planned |
 
 Asking for a type that is not built yet, or a name that is not in the list, prints the list of types and their status and writes nothing.
+
+## Sequence
+
+`--diagram sequence` draws one section per flow: each flow's steps in order as arrows between lifelines, one lifeline per part the flow touches. Flows come from the map's flows (architecture.json and flows saved from the map) and from each domain. Each lifeline links to its part in the map; each step shows its file and line, or its node id when it has no source line. The page lists up to 12 flows and 30 steps per flow; anything past that is counted.
 
 ## Architecture
 

@@ -7,7 +7,7 @@ import { partLookup, h, clip, CSS, ICONS, JS as EXPLAINER_JS } from './explainer
 // The map's own styles (assets/ui/52-map-tools.js STYLE_NAMES), Signal first as the map's default. The shared Explainer
 // script is adapted here: it validates against four styles and defaults to Classic, and it stores under its own key.
 const MAP_STYLES = ['signal', 'classic'];
-const JS = (() => {
+export const DIAGRAM_JS = (() => {
   const from = "const styles = ['classic', 'blueprint', 'editorial', 'signal'];\n  const select = document.getElementById('style');\n  const style = styles.includes(get('style')) ? get('style') : 'classic';";
   const to = "const styles = " + JSON.stringify(MAP_STYLES) + ";\n  const select = document.getElementById('style');\n  const style = styles.includes(get('style')) ? get('style') : 'signal';";
   if (!EXPLAINER_JS.includes(from)) throw new Error('the Explainer style script changed; update the architecture diagram to match');
@@ -195,7 +195,7 @@ ${endpointBlocks.join('\n') || '<p class="desc">No endpoints found in this map.<
 </section>
 </main>
 </div>
-<script>${scriptCode(JS)}</script>
+<script>${scriptCode(DIAGRAM_JS)}</script>
 </body>
 </html>
 `;

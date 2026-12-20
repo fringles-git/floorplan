@@ -18,7 +18,7 @@ Your AI coding tool reads your codebase and draws an interactive map of it. Ever
 [![Tests](https://img.shields.io/github/actions/workflow/status/fringles-git/floorplan/test.yml?branch=main&style=flat-square&label=tests)](https://github.com/fringles-git/floorplan/actions/workflows/test.yml)
 [![Fork](https://img.shields.io/badge/fork-fringles--git-111?style=flat-square)](https://github.com/fringles-git/floorplan)
 [![Upstream](https://img.shields.io/badge/upstream-haydenschmitty%2Ffloorplan-111?style=flat-square)](https://github.com/haydenschmitty/floorplan)
-[![Version](https://img.shields.io/badge/version-0.11.7-111?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.11.8-111?style=flat-square)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111?style=flat-square)](LICENSE)
 [![Node 18+](https://img.shields.io/badge/node-%E2%89%A518-111?style=flat-square)](https://nodejs.org)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-0-111?style=flat-square)](#how-it-works)

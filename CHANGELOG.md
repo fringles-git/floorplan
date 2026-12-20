@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.8 (2026-12-20)
+
+- **Sequence diagram:** `build.mjs <root> --diagram sequence` writes `floorplan/diagram-sequence.html`: one section per flow, its steps as numbered arrows between one lifeline per part, each lifeline linked to the map and each step showing its file and line or node id. It covers the map's flows and each domain's flows, and it says so when there are none.
+- **Architecture diagram:** edges have arrowheads; the style picker offers the map's two styles (Signal by default); findings lists longer than 40 end with "N more".
+
 ## 0.11.7 (2026-12-20)
 
 - **Architecture diagram:** `build.mjs <root> --diagram architecture` writes one offline page, `floorplan/diagram-architecture.html`, with the parts in dependency layers, their endpoints, dependency cycles, coupling hubs and layer-rule violations. It reads the validated graph only, refuses a graph that fails the contract check, and writes through the atomic writer, so a failed write keeps the previous diagram.
