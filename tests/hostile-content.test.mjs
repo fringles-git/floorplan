@@ -9,7 +9,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
-import { makeProject, run, readJson, writeJson, readGraph, cleanup, SKILL, lib } from './helpers.mjs';
+import { makeProject, run, readJson, writeJson, readGraph, cleanup, SKILL, lib, timedMs, controlMs, benignText, assertWithinBudget } from './helpers.mjs';
 
 const pageSafety = () => import(new URL('../skills/floorplan/assets/page-safety.mjs', import.meta.url));
 const LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029), RLO = String.fromCharCode(0x202e), ZWSP = String.fromCharCode(0x200b);
@@ -432,19 +432,25 @@ test('config files: comments stripped in one pass, and oversized ones skipped wi
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'floorplan-cfg-'));
   try {
     // just under the size limit, full of comments that never close: one pass, so quick
-    fs.writeFileSync(path.join(dir, 'tsconfig.json'), '{ ' + '/* '.repeat(Math.floor((MAX_CONFIG_BYTES - 100) / 3)) + '\n"compilerOptions": {} }');
-    let t = Date.now();
-    readJsonLoose(path.join(dir, 'tsconfig.json'));
-    assert.ok(Date.now() - t < 1500, `${Date.now() - t} ms`);
+    const near = '{ ' + '/* '.repeat(Math.floor((MAX_CONFIG_BYTES - 100) / 3)) + '\n"compilerOptions": {} }';
+    fs.writeFileSync(path.join(dir, 'tsconfig.json'), near);
+    fs.writeFileSync(path.join(dir, 'benign.json'), benignText(near.length, (i) => `"k${i}": ${i},\n`));
+    const control = controlMs(() => readJsonLoose(path.join(dir, 'benign.json')));
+    const ms = timedMs(() => readJsonLoose(path.join(dir, 'tsconfig.json')));
+    assertWithinBudget('comments that never close, just under the size limit', ms, control, 100);
     // over it: not read at all, and the scan says so
-    const root = makeProject({ 'tsconfig.json': '{ ' + '/* '.repeat(Math.ceil(MAX_CONFIG_BYTES / 3) + 10) + ' }', 'src/a.ts': `import b from '@/b';\n`, 'src/b.ts': 'export default 1;\n' });
+    const over = '{ ' + '/* '.repeat(Math.ceil(MAX_CONFIG_BYTES / 3) + 10) + ' }';
+    const project = (tsconfig) => makeProject({ 'tsconfig.json': tsconfig, 'src/a.ts': `import b from '@/b';\n`, 'src/b.ts': 'export default 1;\n' });
+    const root = project(over);
+    const base = project(benignText(over.length, (i) => `"k${i}": ${i},\n`));
     try {
-      t = Date.now();
-      const out = run('scan.mjs', root);
-      assert.ok(Date.now() - t < 15000);
+      const scanBase = timedMs(() => run('scan.mjs', base));
+      let out;
+      const scanMs = timedMs(() => { out = run('scan.mjs', root); });
+      assertWithinBudget('scan of an oversize tsconfig', scanMs, scanBase, 10, 15000);
       assert.match(out, /didn't read 1 config file\(s\) over 1 MB .*tsconfig\.json/);
       assert.ok(readJson(path.join(root, 'floorplan', '.cache', 'scan.json')).skipped.some((s) => s.path === 'tsconfig.json' && /not read/.test(s.reason)));
-    } finally { cleanup(root); }
+    } finally { cleanup(root); cleanup(base); }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -472,7 +478,7 @@ test('files built to make pattern matching slow are scanned quickly', () => {
   const mounts = {};
   for (let i = 0; i < 18; i++) mounts[`chain/f${i}.js`] = `const app = require('express')();\napp.use('/a${i}', require('./f${i + 1}'));\napp.use('/b${i}', require('./f${i + 1}'));\n`;
   mounts['chain/f18.js'] = `const app = require('express').Router();\napp.get('/x', h);\nmodule.exports = app;\n`;
-  const root = makeProject({
+  const contents = {
     'blank.js': kb('\n', 400), 'dollar.js': kb('a$', 400), 'comments.js': kb('/*x ', 400), 'wrappers.js': kb('function f(p){fetch(`/a${p}`)}\n', 300),
     'defs.py': kb('def a(\n', 300), 'spaces.js': 'import a' + ' '.repeat(2000), 'keys.js': kb('sk-', 300), 'sql/schema.sql': kb('/* ', 300),
     'app/routes.ts': kb('route("a", ', 200), 'header.js': '// tool reads ' .repeat(1500) + '\nexport const x = 1;\n',
@@ -485,13 +491,17 @@ test('files built to make pattern matching slow are scanned quickly', () => {
     'shop/routes/api.php': '<?php\n' + kb("Route::get('/a', [App\\Http\\Controllers\\A::class, 'b'])->name('a');\nrequire __DIR__.'/web.php';\n", 300),
     'shop/app/Http/Controllers/A.php': '<?php\nnamespace App\\Http\\Controllers;\nclass A {\n' + kb('  public function b() {}\n', 200) + '}\n',
     'shop/resources/js/pages/a.tsx': "import { a } from '@/routes';\nimport A from '@/actions/App/Http/Controllers/A';\n" + kb('a.url(); A.b.url(); ', 300),
-  });
+  };
+  // the control: the same files at the same sizes, with ordinary contents (manifests kept, they are small)
+  const benign = Object.fromEntries(Object.entries(contents).map(([name, text]) => [name, /\.json$/.test(name) ? text : benignText(text.length)]));
+  const root = makeProject(contents);
+  const control = makeProject(benign);
   try {
-    const t = Date.now();
-    run('scan.mjs', root);
-    run('build.mjs', root, '--no-claude-md', '--arch', writeArch(root));
-    assert.ok(Date.now() - t < 30000, `scan and check took ${Date.now() - t} ms`);
-  } finally { cleanup(root); }
+    const scanAndCheck = (dir) => { run('scan.mjs', dir); run('build.mjs', dir, '--no-claude-md', '--arch', writeArch(dir)); };
+    const base = timedMs(() => scanAndCheck(control));
+    const ms = timedMs(() => scanAndCheck(root));
+    assertWithinBudget('scan and check of hostile files', ms, base, 10, 30000);
+  } finally { cleanup(root); cleanup(control); }
 });
 // Reading quickly mustn't mean reading less: a cap on how far a pattern looks would drop a long list of names,
 // and generated API clients import and re-export thousands of characters of them at once.
@@ -596,11 +606,14 @@ test('files of unclosed lists and brackets are still read quickly', async () => 
     'thousands of URL-building methods': ['typescript', Array.from({ length: 60000 }, (_, i) => `  b${i}(a) { return \`/x/\${a}\`; }`).join('\n')],
   };
   for (const [name, [lang, src]] of Object.entries(cases)) {
-    const t = performance.now();
-    extract(src, lang, lang === 'python' ? 'app/routes.py' : lang === 'go' ? 'app/routes.go' : 'app/routes.ts');
-    if (lang === 'typescript' || lang === 'javascript') findScreens(src, { path: 'app/routes.ts', category: 'code', lang });
-    const ms = performance.now() - t;
-    assert.ok(ms < 2000, `${name} (${(src.length / 1048576).toFixed(1)} MB) took ${Math.round(ms)} ms`);
+    const file = lang === 'python' ? 'app/routes.py' : lang === 'go' ? 'app/routes.go' : 'app/routes.ts';
+    const read = (text) => {
+      extract(text, lang, file);
+      if (lang === 'typescript' || lang === 'javascript') findScreens(text, { path: 'app/routes.ts', category: 'code', lang });
+    };
+    const ms = timedMs(() => read(src));
+    const control = controlMs(() => read(benignText(src.length)));
+    assertWithinBudget(`${name} (${(src.length / 1048576).toFixed(1)} MB)`, ms, control, 100);
   }
 });
 
@@ -648,11 +661,13 @@ test('PHP files of unclosed brackets, route groups, statements and Symfony route
     'ifs never closed': sf('return function (RoutingConfigurator $routes) {\n') + 'if ('.repeat(100000),
   };
   for (const [name, src] of Object.entries(cases)) {
-    const t = performance.now();
-    const r = extract(src, 'php', 'routes/web.php');
-    findIssues(src, { path: 'routes/web.php', category: 'code', lang: 'php', methods: r.methods, classes: r.classes });
-    const ms = performance.now() - t;
-    assert.ok(ms < 2000, `${name} (${(src.length / 1048576).toFixed(1)} MB) took ${Math.round(ms)} ms`);
+    const read = (text) => {
+      const r = extract(text, 'php', 'routes/web.php');
+      findIssues(text, { path: 'routes/web.php', category: 'code', lang: 'php', methods: r.methods, classes: r.classes });
+    };
+    const ms = timedMs(() => read(src));
+    const control = controlMs(() => read(benignText(src.length, (i) => `$v${i} = f(${i});\n`)));
+    assertWithinBudget(`${name} (${(src.length / 1048576).toFixed(1)} MB)`, ms, control, 100);
   }
 });
 
@@ -689,9 +704,11 @@ test('the map shows invisible and reordering characters as a visible marker, and
 test('a YAML value of endless anchors and tags is read in linear time, and a real anchor still works', async () => {
   const { parseYaml } = await import(new URL('../skills/floorplan/scripts/lib/serverless.mjs', import.meta.url));
   for (const unit of ['&!', '!&', '&a ', '!t ']) {
-    const t = Date.now();
-    parseYaml(`a:\n  b: ${unit.repeat(20000)} z\n    c: 1\n`);
-    assert.ok(Date.now() - t < 2000, `${unit} took ${Date.now() - t} ms`);
+    const hostile = `a:\n  b: ${unit.repeat(20000)} z\n    c: 1\n`;
+    const ms = timedMs(() => parseYaml(hostile));
+    const benign = `a:\n  b: ${benignText(unit.repeat(20000).length, (i) => `w${i} `)} z\n    c: 1\n`;
+    const control = controlMs(() => parseYaml(benign));
+    assertWithinBudget(JSON.stringify(unit), ms, control, 100);
   }
   assert.deepEqual(parseYaml('a: &x\n  b: 1\n').a, { b: 1 });
 });

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { lib, makeProject, run, readJson, cleanup } from './helpers.mjs';
+import { lib, makeProject, run, readJson, cleanup, timedMs, controlMs, benignText, assertWithinBudget } from './helpers.mjs';
 
 const { extract } = await lib('extract.mjs');
 const { createResolver } = await lib('resolve.mjs');
@@ -139,22 +139,29 @@ test('Kotlin: the top-level names a file declares', () => {
 });
 
 test('Kotlin: a package of thousands of files is looked up by name, not file by file', () => {
-  const files = [];
-  for (let i = 0; i < 3000; i++) {
-    const p = `src/main/kotlin/com/big/Part${i}.kt`;
-    files.push({ path: p, lang: 'kotlin', ...extract(`package com.big\n\nclass Part${i}\nfun helper${i}() = ${i}\n`, 'kotlin', p) });
-  }
-  const user = 'src/main/kotlin/com/big/User.kt';
-  files.push({ path: user, lang: 'kotlin', ...extract('package com.big\n\nfun use() = Part7().also { helper42() }\n', 'kotlin', user) });
-  const resolve = createResolver(path.join(os.tmpdir(), 'floorplan-no-such-project'), files);
-  const started = Date.now();
-  let linked = [];
-  for (const f of files) for (const imp of f.imports) {
-    const res = resolve(f, imp);
-    if (f.path === user && (res.file || res.files)) linked = res.files || [res.file];
-  }
-  assert.deepEqual(linked, ['src/main/kotlin/com/big/Part42.kt', 'src/main/kotlin/com/big/Part7.kt']);
-  assert.ok(Date.now() - started < 5000, `took ${Date.now() - started} ms`);
+  // Scaling, not a fixed limit: resolving 3000 files must not cost much more than 10 times resolving 300.
+  const resolving = (count) => {
+    const files = [];
+    for (let i = 0; i < count; i++) {
+      const p = `src/main/kotlin/com/big/Part${i}.kt`;
+      files.push({ path: p, lang: 'kotlin', ...extract(`package com.big\n\nclass Part${i}\nfun helper${i}() = ${i}\n`, 'kotlin', p) });
+    }
+    const user = 'src/main/kotlin/com/big/User.kt';
+    files.push({ path: user, lang: 'kotlin', ...extract('package com.big\n\nfun use() = Part7().also { helper42() }\n', 'kotlin', user) });
+    const resolve = createResolver(path.join(os.tmpdir(), 'floorplan-no-such-project'), files);
+    let linked = [];
+    const ms = timedMs(() => {
+      for (const f of files) for (const imp of f.imports) {
+        const res = resolve(f, imp);
+        if (f.path === user && (res.file || res.files)) linked = res.files || [res.file];
+      }
+    });
+    return { ms, linked };
+  };
+  const big = resolving(3000);
+  assert.deepEqual(big.linked, ['src/main/kotlin/com/big/Part42.kt', 'src/main/kotlin/com/big/Part7.kt']);
+  const small = Math.min(resolving(300).ms, resolving(300).ms);
+  assertWithinBudget('3000 Kotlin files against 300', big.ms, small, 50);
 });
 
 
@@ -169,9 +176,8 @@ test('Kotlin files of unclosed strings, long modifier runs and deep generics are
     'long receivers': mb('val ' + 'a.'.repeat(150) + ' by \n'),
   };
   for (const [name, src] of Object.entries(cases)) {
-    const t = performance.now();
-    extract(src, 'kotlin', 'src/main/kotlin/com/slow/Slow.kt');
-    const ms = performance.now() - t;
-    assert.ok(ms < 2000, `${name} took ${Math.round(ms)} ms`);
+    const ms = timedMs(() => extract(src, 'kotlin', 'src/main/kotlin/com/slow/Slow.kt'));
+    const control = controlMs(() => extract(benignText(src.length), 'kotlin', 'src/main/kotlin/com/slow/Slow.kt'));
+    assertWithinBudget(name, ms, control, 100);
   }
 });

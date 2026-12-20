@@ -4,7 +4,7 @@
 // code. A Next.js project, or an api/ folder of a project that isn't on Vercel, is left alone.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { lib, makeProject, run, readGraph, routeKeys, openEndpoints, cleanup } from './helpers.mjs';
+import { lib, makeProject, run, readGraph, routeKeys, openEndpoints, cleanup, timedMs, controlMs, benignText, assertWithinBudget } from './helpers.mjs';
 
 const { vercelRoutes } = await lib('vercel.mjs');
 const ARCH = { arch: { project: { name: 'goals', summary: 'Test fixture.' }, nodes: [
@@ -100,9 +100,10 @@ test('methods: the ones named when the others are refused, any when only one is 
 
 test('a large or hostile function file is read quickly', () => {
   for (const unit of ['export {', '["GET"', "req.method === 'GET' ", 'export default ', 'module.exports =', 'a(']) {
-    const t = performance.now();
-    routesOf({ 'vercel.json': '{}', 'api/a.js': unit.repeat(Math.ceil((512 * 1024) / unit.length)) });
-    assert.ok(performance.now() - t < 2000, `${unit} took ${Math.round(performance.now() - t)} ms`);
+    const src = unit.repeat(Math.ceil((512 * 1024) / unit.length));
+    const ms = timedMs(() => routesOf({ 'vercel.json': '{}', 'api/a.js': src }));
+    const control = controlMs(() => routesOf({ 'vercel.json': '{}', 'api/a.js': benignText(src.length) }));
+    assertWithinBudget(unit, ms, control, 100);
   }
 });
 
@@ -239,9 +240,9 @@ test('export * and longer re-export chains are followed', () => {
 
 test('imports written to be slow to read are read in time', () => {
   const src = `import { ${'a, '.repeat(160)}b }\n`.repeat(2000) + `export default a(${Array.from({ length: 60 }, (_, i) => 'a' + i).join(', ')});\n`;
-  const start = performance.now();
-  functionsOf({ 'api/a.js': src });
-  assert.ok(performance.now() - start < 3000);
+  const ms = timedMs(() => functionsOf({ 'api/a.js': src }));
+  const control = controlMs(() => functionsOf({ 'api/a.js': benignText(src.length) }));
+  assertWithinBudget('imports written to be slow to read', ms, control, 100);
 });
 
 test('only the code of the handler itself is read through a file that passes on others (Codex review of #30)', () => {

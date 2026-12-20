@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.6 (2026-12-20)
+
+- **Tests no longer depend on a fixed time limit:** every hostile-input timing test (knowledge, Kotlin, Swift, Liquid, PHP, YAML, Symfony, Vercel, glob, sketch, config and scan tests) compares its run with a benign input of the same size, measured in the same run, or with a 10x-larger input for the scaling tests. A fixed limit flaked on a slow Windows runner; a real slowdown is still caught.
+
 ## 0.11.5 (2026-12-20)
 
 - **Tests no longer depend on how busy the machine is:** two timing tests (a vault of broken links, and C# files built to make pattern matching slow) compare their work with a benign control measured in the same run, or with a smaller run, instead of a fixed number of milliseconds. Product code is unchanged.

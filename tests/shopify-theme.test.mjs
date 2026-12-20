@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { lib, makeProject, run, readJson, readGraph, cleanup } from './helpers.mjs';
+import { lib, makeProject, run, readJson, readGraph, cleanup, timedMs, controlMs, benignText, assertWithinBudget } from './helpers.mjs';
 
 const { extract } = await lib('extract.mjs');
 const { classify, themeRoots } = await lib('common.mjs');
@@ -181,9 +181,8 @@ test('Liquid files built to make pattern matching slow are read quickly', () => 
     'many blocks in a JSON template': ['templates/slow.json', JSON.stringify({ sections: { main: { type: 'main', blocks: Object.fromEntries(Array.from({ length: 60000 }, (_, i) => [`b${i}`, { type: `block-${i}` }])) } } })],
   };
   for (const [name, [p, src]] of Object.entries(cases)) {
-    const t = performance.now();
-    extract(src, 'liquid', p);
-    const ms = performance.now() - t;
-    assert.ok(ms < 2000, `${name} (${(src.length / 1048576).toFixed(1)} MB) took ${Math.round(ms)} ms`);
+    const ms = timedMs(() => extract(src, 'liquid', p));
+    const control = controlMs(() => extract(benignText(src.length), 'liquid', p));
+    assertWithinBudget(`${name} (${(src.length / 1048576).toFixed(1)} MB)`, ms, control, 100);
   }
 });
