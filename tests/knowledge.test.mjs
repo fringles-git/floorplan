@@ -287,9 +287,13 @@ test('a comment opener in code is text, and a note of unclosed brackets is parse
   const { parseNote } = await lib('knowledge.mjs');
   const n = parseNote('```html\n<!-- example\n```\nRead [[B]] and `<!--` then [[C]].\n');
   assert.deepEqual(n.wikilinks.map((w) => w.target), ['B', 'C']);
+  // Each input is compared with a benign note of the same size, timed in the same run: a pattern blow-up is far slower than
+  // that, while a slow machine slows both alike (a fixed limit flaked on a slow CI runner).
+  const timeParse = (text) => { const started = performance.now(); parseNote(text); return performance.now() - started; };
+  const sized = (unit) => (unit + '\n').repeat(Math.ceil(400000 / unit.length));
+  const control = Math.min(timeParse(sized('word ')), timeParse(sized('word ')));
   for (const hostile of ['['.repeat(32000), '[['.repeat(16000), '[a]('.repeat(8000), '`'.repeat(32000), 'a`'.repeat(16000), '(['.repeat(16000), '[x][' .repeat(8000)]) {
-    const started = Date.now();
-    parseNote((hostile + '\n').repeat(Math.ceil(400000 / hostile.length)));
-    assert.ok(Date.now() - started < 3000, `${hostile.slice(0, 6)}… took ${Date.now() - started} ms`);
+    const ms = timeParse(sized(hostile));
+    assert.ok(ms < Math.max(40 * control, 300), `${hostile.slice(0, 6)}… took ${Math.round(ms)} ms (a benign note of the same size: ${Math.round(control)} ms)`);
   }
 });
