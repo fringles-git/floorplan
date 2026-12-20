@@ -9,6 +9,7 @@
 | [What's in your project](project-files.md) | Every file Floorplan creates, which ones you can edit, and how it stays out of git |
 | [Privacy and security](privacy-and-security.md) | What runs where, what leaves your machine, and how secrets are handled |
 | [Is it safe to install?](is-it-safe.md) | Everything Floorplan does on your computer, how a test enforces it, and how to verify your installed copy |
+| [Diagrams](diagrams.md) | The `--diagram` command: which diagram types exist, which are built, and what the architecture diagram shows |
 | [Troubleshooting](troubleshooting.md) | Common problems and how to fix them |
 | [Running without an agent session](unattended.md) | Running Floorplan in CI, in scripts or from your own tooling: unattended mode, results as JSON, exit codes and the workflow file |
 | [Developing Floorplan](development.md) | Repo layout, testing a local copy, releasing a new version |

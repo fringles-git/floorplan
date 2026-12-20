@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.7 (2026-12-20)
+
+- **Architecture diagram:** `build.mjs <root> --diagram architecture` writes one offline page, `floorplan/diagram-architecture.html`, with the parts in dependency layers, their endpoints, dependency cycles, coupling hubs and layer-rule violations. It reads the validated graph only, refuses a graph that fails the contract check, and writes through the atomic writer, so a failed write keeps the previous diagram.
+- **Diagram registry:** an unknown or not-yet-built type prints the available types and their status. `docs/diagrams.md` lists the ten Archify diagram types and what is built.
+
 ## 0.11.6 (2026-12-20)
 
 - **Tests no longer depend on a fixed time limit:** every hostile-input timing test (knowledge, Kotlin, Swift, Liquid, PHP, YAML, Symfony, Vercel, glob, sketch, config and scan tests) compares its run with a benign input of the same size, measured in the same run, or with a 10x-larger input for the scaling tests. A fixed limit flaked on a slow Windows runner; a real slowdown is still caught.

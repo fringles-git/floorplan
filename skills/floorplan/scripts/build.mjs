@@ -23,6 +23,7 @@ import { analyzeArchitecture } from './lib/architecture.mjs';
 import { buildAutoTour } from './lib/tour.mjs';
 import { runPrWalkthrough } from './lib/pr-walkthrough.mjs';
 import { runExplainer } from './lib/explainer.mjs';
+import { runDiagram } from './lib/diagram.mjs';
 import { resolveLanguage, translator, writingInstruction, LABELS } from './lib/i18n.mjs';
 import { CONCEPT_IDS } from './lib/concepts.mjs';
 import { checkGraph } from './lib/graph-check.mjs';
@@ -53,6 +54,7 @@ const unattended = unattendedMode(args);
 // two modes that read the map instead of building it, each in its own file; each ends the process
 if (args['pr-walkthrough']) { await runPrWalkthrough(args); process.exit(); }
 if (args.explainer) { await runExplainer(args); process.exit(); }
+if (args.diagram !== undefined) { await runDiagram(args); process.exit(); }
 const agent = detectAgent(args);
 // --knowledge <dir> draws a folder of Markdown notes instead of code: its map goes in <dir>/floorplan unless a project folder is given
 const knowledgeDir = args.knowledge === undefined ? null : typeof args.knowledge === 'string' ? path.resolve(args.knowledge) : '';

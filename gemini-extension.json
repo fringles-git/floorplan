@@ -1,5 +1,5 @@
 {
   "name": "floorplan",
-  "version": "0.11.6",
+  "version": "0.11.7",
   "description": "See how your app actually fits together: an interactive, plain-English map of your codebase, with a health check, screens, guided flows and recent-work highlights — plus, in this fork, diff impact, architecture findings, a Domain view, persona views and tours, image exports, a PR walkthrough, an Explainer page and Markdown knowledge maps, in Claude Code, Codex, Cursor, Copilot, Gemini CLI and OpenCode."
 }
