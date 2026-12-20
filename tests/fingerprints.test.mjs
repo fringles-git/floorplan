@@ -203,3 +203,15 @@ test('an incremental scan gives the same map as a full one, screens and their fi
     assert.deepEqual(incremental.files.find((f) => f.path === 'web/src/App.tsx').screens[0].files, ['web/src/pages/Items.tsx']);
   } finally { cleanup(root); }
 });
+
+test('a scan written to a file named fingerprints.json is still written, with its fingerprints beside it', () => {
+  const root = project();
+  try {
+    const out = path.join(root, 'elsewhere', 'fingerprints.json');
+    run('scan.mjs', root, '--out', out);
+    const scan = readJson(out);
+    assert.ok(Array.isArray(scan.files), 'the scan itself is written');
+    assert.ok(scan.fingerprints, 'the scan carries its fingerprints');
+    assert.ok(fs.existsSync(path.join(root, 'elsewhere', 'fingerprints-store.json')));
+  } finally { cleanup(root); }
+});

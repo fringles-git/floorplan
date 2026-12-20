@@ -87,7 +87,8 @@ if (unattended && problems.length) {
 const files = [];
 const themes = themeRoots(fileList.map((f) => f.path));
 const analyser = analyserDigest(path.dirname(fileURLToPath(import.meta.url)));
-const fpFile = path.join(path.dirname(outFile), 'fingerprints.json');
+// its name is never the scan's own: with --out <dir>/fingerprints.json the two would collide
+const fpFile = path.join(path.dirname(outFile), path.basename(outFile) === 'fingerprints.json' ? 'fingerprints-store.json' : 'fingerprints.json');
 // the last scan's analysis, when it was made by this code; a first scan, a --full one, or an older map analyses every file
 const previous = args.full ? null : loadPrevious(fpFile, analyser);
 const fingerprints = new Map();
