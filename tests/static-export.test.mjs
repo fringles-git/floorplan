@@ -31,6 +31,17 @@ test('the Export menu offers Archify-aligned groups and the E shortcut without r
   assert.match(fs.readFileSync(viewerPath, 'utf8'), /ev\.key === 'e' \|\| ev\.key === 'E'/);
 });
 
+test('the interactive copy comes first and names its choices, and an empty health check is listed greyed out', () => {
+  const at = (s) => { const i = exportSource.indexOf(s); assert.ok(i > 0, s); return i; };
+  assert.ok(at('data-export="html-copy"') < at('data-export="copy-png"'));
+  assert.ok(at('<strong>Interactive copy</strong>') < at('Choose what to include: '));
+  assert.ok(at('const S =') < at('const htmlParts = [') && at('const htmlParts = [') < at('menu.innerHTML ='), 'the choices are known when the menu is drawn');
+  assert.match(exportSource, /part\.has \|\| part\.id === 'health'/);
+  assert.match(exportSource, /!part\.has \? ' disabled' : part\.on \? ' checked' : ''/);
+  assert.match(exportSource, /part\.has \? SC\.h\(part\.hint\) : 'Nothing found'/);
+  for (const rule of ['.xp-opts {', '.xp-opt {', '.xp-opt b {', '.xp-opt span {', '.xp-err {']) at(rule); // the dialog's look was once lost with a rewrite
+});
+
 test('SVG theme serialization embeds UTF-8-safe, selected and automatic theme variables', () => {
   const context = { window: {} };
   vm.runInNewContext(fs.readFileSync(corePath, 'utf8'), context);

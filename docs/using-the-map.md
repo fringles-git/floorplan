@@ -114,10 +114,10 @@ Saves a copy of the map to send to anyone, such as a teammate, a client, or some
 
 **Export** in the **More** menu (or **E**) also saves static images locally in your browser: PNG, JPEG and WebP at 2× resolution, or SVG in Auto, Light or Dark themes. **Copy PNG to clipboard** uses the browser clipboard when available and downloads the image otherwise. While a guided flow is active, **Route Share Card** frames its path; with **Diff overlay** on, **Reach Share Card** highlights the static dependency reach. Both cards are 1200×630 PNGs with the full diagram retained as context; they describe the map, not runtime impact. These exports use browser-native APIs and load no external assets.
 
-You choose what goes in:
+Pick **Interactive copy**, first in the Export menu, and choose what goes in:
 - **Flows and the tour**, and **notes pinned to files**, on by default;
 - **Recent work**, off by default;
-- **Health check** (or the **design review** on a blueprint), off by default. Health lists the endpoints anyone can use and where secrets sit in the code (never their values), so only include it for people you trust.
+- **Health check** (or the **design review** on a blueprint), off by default. Health lists the endpoints anyone can use and where secrets sit in the code (never their values), so only include it for people you trust. When there is nothing to report it's greyed out, with "Nothing found".
 
 Every copy shows how the app fits together (each part, file and endpoint, with names and descriptions), but not your source code. Export needs the map's server; on a map opened straight from its file, the button shows the command to run instead. You can also ask Claude or Codex to "export the floorplan".
 

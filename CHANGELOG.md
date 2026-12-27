@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.30 (2026-12-27)
+
+- **The choices for an exported copy are easier to find.** **Interactive copy** (it was "Single-HTML map") now comes first in the Export menu and says what you can include: flows, recent work, the health check.
+- An empty health check is now greyed out with "Nothing found" in that list. It used to be missing, which looked like a lost feature.
+- Fixed: the list of choices had lost its layout, so names and descriptions ran together.
+
 ## 0.11.29 (2026-12-27)
 
 - **The name and description moved into the breadcrumb.** They were written over the map, and again in the breadcrumb and the details panel. Now click the name of where you are (it has an arrow), or press **H**, and the description opens in a small panel. The map gets the room.
