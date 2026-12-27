@@ -130,7 +130,7 @@ export function resolveRoutes(files) {
     }
     if (!t) continue;
     if (!mountsTo.has(t.file)) mountsTo.set(t.file, []);
-    mountsTo.get(t.file).push({ from: f.path, on: mount.on, v: t.v, prefix: mount.prefix, line: mount.line, mw: mount.mw || [], as: mount.as || '' });
+    mountsTo.get(t.file).push({ from: f.path, on: mount.on ?? mount.into, v: t.v, prefix: mount.prefix, line: mount.line, mw: mount.mw || [], as: mount.as || '' });
   }
   // routers mounted inside another router of the same file: a mount of the whole file ('*') reaches them
   // through that router, not directly (api.route('/frentes', frentes) under app.route('/api', api))
@@ -138,7 +138,11 @@ export function resolveRoutes(files) {
   for (const [to, ms] of mountsTo) for (const m of ms) if (m.from === to && m.v !== '*') nested.add(`${to}|${m.v}`);
   const mountsOf = (file, v) => (mountsTo.get(file) || []).filter((m) => v == null || m.v === v || (m.v === '*' && !nested.has(`${file}|${v}`)));
   // the router a mount is registered on: the receiver in its own file (same file: compose), or any in a Python file
-  const parentOf = (m, file) => (m.from === file ? (m.on ? [file, m.on] : null) : [m.from, m.on ?? null]);
+  const parentOf = (m, file) => {
+    if (m.from === file) return m.on ? [file, m.on] : null;
+    // a Python router handed out by a function is mounted under that function's name, not its own: any mount of the file, then
+    return [m.from, m.on != null && !(byPath.get(m.from)?.lang === 'python' && !mountsOf(m.from, m.on).length) ? m.on : null];
+  };
   // Laravel route-name prefixes, composed the same way: ->name('admin.') on the group that loads admin.php
   const outerNames = (file, seen = new Set()) => {
     const m = (mountsTo.get(file) || [])[0];

@@ -887,6 +887,13 @@ function extractPy(src) {
     imports.push({ spec: m[2], names: [], line: at(m.index) });
     mounts.push({ spec: m[2], prefix: m[1].replace(/^\^|\$$/g, ''), line: at(m.index) });
   }
+  const dependsIn = (list) => [...(list || '').matchAll(/\b(?:Depends|Security)\(\s*([\w.]+)/g)].map((d) => d[1].split('.').pop());
+  // routers made here, in order, with what each puts on everything included into it: APIRouter(prefix='/admin', dependencies=[…])
+  const made = [];
+  for (const m of all(/^[ \t]*([A-Za-z_]\w*)\s*=\s*(?:\w+\.)?(?:Blueprint|APIRouter)\(/gm, code)) {
+    const args = callArgs(code, m.index + m[0].length)?.join(',') || '';
+    made.push({ name: m[1], at: m.index, prefix: /(?:url_)?prefix\s*=\s*["']([^"']*)["']/.exec(args)?.[1] || '', mw: dependsIn(/\bdependencies\s*=\s*\[([\s\S]*)\]/.exec(args)?.[1]) });
+  }
   for (const m of all(/\b(register_blueprint|include_router|mount)\(\s*([A-Za-z_][\w.]*)/g, code)) {
     // the call's arguments, up to its own closing bracket: dependencies=[Depends(x)] holds brackets of its own
     let depth = 1, j = m.index + m[0].length;
@@ -895,8 +902,11 @@ function extractPy(src) {
     // FastAPI checks applied to every route of the router where it's included:
     // app.include_router(admin.router, dependencies=[Depends(require_admin)])
     const deps = m[1] === 'include_router' ? /dependencies\s*=\s*\[([\s\S]*?)\]/.exec(args)?.[1] : null;
-    const mw = deps ? [...deps.matchAll(/\b(?:Depends|Security)\(\s*([\w.]+)/g)].map((d) => d[1].split('.').pop()) : [];
-    mounts.push({ var: m[2], prefix: /(?:url_)?prefix\s*=\s*["']([^"']*)["']/.exec(args)?.[1] || '', line: at(m.index), ...(mw.length ? { mw } : {}) });
+    // parent.include_router(child): the child sits under the parent's own prefix and behind its checks (#224)
+    const into = /([A-Za-z_]\w*)\s*\.\s*$/.exec(code.slice(Math.max(0, m.index - 80), m.index))?.[1];
+    const parent = into && made.filter((x) => x.name === into && x.at < m.index).pop();
+    const mw = [...(parent?.mw || []), ...dependsIn(deps)];
+    mounts.push({ var: m[2], prefix: (parent?.prefix || '') + (/(?:url_)?prefix\s*=\s*["']([^"']*)["']/.exec(args)?.[1] || ''), line: at(m.index), ...(parent ? { into } : {}), ...(mw.length ? { mw } : {}) });
   }
 
   const routeLine = /^[ \t]*@\w+\.(route|get|post|put|patch|delete)\(/;

@@ -14,6 +14,7 @@ import path from 'node:path';
 import { git, compileGlob, blockComments, blankBlockComments, forwardIndexOf, callArgs } from './common.mjs';
 import { csRoutes, csCors, csStripeEvents, csStripeVerified, csBuildContext, csFinding } from './health-csharp.mjs';
 import { functionCode, methodCode } from './vercel.mjs';
+import { writtenChecks } from './js-checks.mjs';
 import { jsShorthandHeads, stripCStyle, stripPhp, phpBare, phpBrackets, phpBudget, phpParts, phpSplit, phpStr, phpArrayBody, phpNamed, phpPairs } from './extract.mjs';
 
 export const lineIndex = (src) => {
@@ -1159,12 +1160,17 @@ function jsRoutes(src, f, out) {
   const below = new Map(routeLines.map((l, i) => [l, routeLines[i + 1]]));
   const functions = new Map();
   if (typed.size) for (const m of jsCode.matchAll(/(?<![\w$.])(?:function\s+([\w$]{1,60})\s*[(<]|(?:const|let|var)\s+([\w$]{1,60})\s*(?::[^=;]{1,200})?=\s*(?:async\b|function\b|\())/g)) functions.set(m[1] || m[2], m.index);
+  let written = null;
+  const checksHere = () => (written ??= writtenChecks(jsCode || stripCStyle(src)));
+  const startOf = [0, ...[...jsCode.matchAll(/\n/g)].map((m) => m.index + 1)];
   for (const m of src.matchAll(/(?<![\w$])(\w+)\.use\(/g)) {
     const before = src.slice(Math.max(0, m.index - 300), m.index);
     if (/(^|[^:])\/\//.test(before.slice(before.lastIndexOf('\n') + 1))) continue; // commented out
     const args = callArgs(src, m.index + m[0].length);
     if (!args?.length || /^\s*['"`]/.test(args[0])) continue; // a path first: mounted, not app-wide
-    const name = args.map(useArgName).find(Boolean);
+    // or one whose own code turns strangers away, whatever it's called: router.use((req, res, next) => { … 401 … next() })
+    const written = args.map((a) => checksHere().use(stripCStyle(a))).find((n) => n !== null);
+    const name = args.map(useArgName).find(Boolean) || (written == null ? null : written || `the check inside ${m[1]}.use()`);
     if (name) uses.push({ v: m[1], line: lineOf(m.index), name });
   }
   for (const u of uses) if (u.v === 'app' || u.v === 'server') out.push({ k: 'global-guard', framework: 'express', name: u.name, line: u.line });
@@ -1257,11 +1263,13 @@ function jsRoutes(src, f, out) {
     const scope = scopes?.of(r.var, (lineStart[r.line - 1] ?? 0) + Math.max(0, line.indexOf(`${r.var}.`)));
     if (scope) rec.scope = scope;
     rec.js = true;
+    const own = !mw && !prior && !hook && checksHere().route(startOf[r.line - 1] ?? 0, r.method, r.path);
     if (isExpress) rec.express = true;
     if (mw) Object.assign(rec, { guard: mw, via: 'middleware' });
     else if (prior) Object.assign(rec, { guard: prior.name, via: 'router' });
     else if (hook) Object.assign(rec, hook.name === 'addHook' ? { via: 'hook' } : { guard: hook.name, via: 'hook' });
     else if (INLINE_CHECK.test(body) || comparesEnvSecret(jsCode, body)) rec.via = 'inline';
+    else if (own) Object.assign(rec, own.name ? { guard: own.name } : {}, { via: own.via });
     else if (behind.length) rec.partial = true; // (a hook that checks some addresses: whether this one, it can't tell)
     if (SIGNATURE_CHECK.test(body)) rec.signed = true;
     if (PUBLIC_RESPONSE.test(body)) rec.publicResponse = true;
@@ -2366,7 +2374,8 @@ export function buildHealth({ graph, scan, arch, root }) {
   // like app-wide middleware since they cover every route behind them (app.use('/api', cors()) isn't one), and a
   // route served at two paths (mounted twice, or under /api and outside it) is open if either is.
   const isPy = (r) => scanByPath.get(r.file)?.lang === 'python';
-  const mountCheck = (r) => r.framework !== 'laravel' && r.mountMw?.find(isPy(r) ? isGuardDep : isUseGuard);
+  const pyCheck = (r) => (n) => isGuardDep(n) || !!depGuards.get(scanByPath.get(r.file)?.repo ?? '')?.checks(`fn:${n}`);
+  const mountCheck = (r) => r.framework !== 'laravel' && r.mountMw?.find(isPy(r) ? pyCheck(r) : isUseGuard);
   const mountGuard = new Map((scan.routes || []).filter(mountCheck).map((r) => [`${r.file}|${r.line}|${r.method}`, mountCheck(r)]));
   for (const r of scan.routes || []) if (!isPy(r) && !mountCheck(r)) mountGuard.delete(`${r.file}|${r.line}|${r.method}`);
   // Laravel: the route's own middleware and its groups' (through the app's aliases and groups), then the

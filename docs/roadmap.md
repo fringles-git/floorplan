@@ -26,12 +26,13 @@ Next time, only read what is newer than this.
 
 | # | Decision | Priority | Type | Item | Source | Evidence | Status |
 |---|---|---|---|---|---|---|---|
-| 1 | ADD | P1 | feat | ERD diagram, tables recorded by the scan | our roadmap | tested | our PR #38, waiting for CI |
-| 2 | CHANGE | P1 | feat | Endpoints in one column per method | our request | tested | built, 0.11.10 |
-| 3 | CHANGE | P1 | fix | Sign-in checks missed: a function that returns a guarded handler, or a check awaited inside the handler | real Express app | reproduced | next |
-| 4 | CHANGE | P1 | fix | Sign-in checks missed: inline `router.use` guard | #244, PR #255 | reproduced | next |
-| 5 | CHANGE | P1 | fix | Sign-in checks missed: FastAPI guard on the parent router | #224 | reproduced | next |
-| 6 | CHANGE | P1 | fix | Layout fails when a flow runs through an outside service | #236 | unchecked | reproduce first |
+| 1 | ADD | P1 | feat | ERD diagram, tables recorded by the scan | our roadmap | tested | our PR #38, waiting for CI (GitHub Actions is off for the repo) |
+| 2 | CHANGE | P1 | feat | Endpoints in one column per method | our request | tested | our PR #39, waiting for CI |
+| 3 | CHANGE | P1 | fix | Sign-in checks missed: a function that returns a guarded handler, or a check awaited inside the handler | real Express app | tested | built, 0.11.11 |
+| 4 | CHANGE | P1 | fix | Sign-in checks missed: inline `router.use` guard | #244, PR #255 | tested | built, 0.11.11 |
+| 5 | CHANGE | P1 | fix | Sign-in checks missed: FastAPI guard on the parent router | #224 | tested | built, 0.11.11 |
+| 23 | CHANGE | P1 | fix | An open endpoint can look protected: the route right above a `router.use(...)` check is read as if the check were in its handler | found while fixing #244 | reproduced | next |
+| 6 | CHANGE | P1 | fix | Layout fails when a flow runs through an outside service | #236 | unchecked | next, reproduce first |
 | 7 | CHANGE | P1 | fix | Repos inside a root repo are not found | #226, PR #235 | reproduced | todo |
 | 8 | CHANGE | P2 | fix | Wrong address: Go router groups lose their prefix | PR #134 | reproduced | todo |
 | 9 | CHANGE | P2 | fix | Wrong address: Laravel `->group([files])` loses its prefix | #237 | reproduced | todo |

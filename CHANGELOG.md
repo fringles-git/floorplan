@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.11 (2026-12-27)
+
+- **Fewer false "no sign-in" alarms in Express and similar:** Health now recognises a check by what its code does, not only by its name. That covers a middleware written straight into `router.use(...)` (upstream #244), a handler that first awaits a helper that throws for strangers, and a function that gives back a checked handler.
+- **FastAPI routers inside routers:** a router included into a guarded one is behind its check (upstream #224), and its address now includes the outer router's prefix.
+- **The condition has to be about the caller:** a credential that is only logged or named in an error message proves nothing, and a check some callers can get round doesn't count.
+- **Still flagged:** an optional sign-in, a check whose error is swallowed or not awaited, one that covers only some addresses or methods, and one that looks at the origin or a CSRF token.
+
 ## 0.11.10 (2026-12-27)
 
 - **Endpoints in columns:** open a file with four or more endpoints and they stand in one column per method (GET, POST, PUT, PATCH, DELETE, then any other), with a coloured heading and a count, sorted by address. A long column goes on beside itself. It used to be one tall strip, too small to read.
