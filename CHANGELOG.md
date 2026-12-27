@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.20 (2026-12-27)
+
+- **Health checks who may call Go endpoints:** Gin, Echo, Fiber, chi, gorilla/mux and `net/http`. A check counts for what its code does, not for its name, so `AuthMiddleware(false)` or an `OptionalAuth` that lets strangers through doesn't make an endpoint look protected. When Floorplan can't tell, it says so. Go projects will see findings for the first time.
+- **Go routers handed to another file keep their address:** `users.Register(v1.Group("/users"))` and chi's `r.Mount("/todos", todos.Routes())` now put their prefix on the routes inside.
+
 ## 0.11.19 (2026-12-27)
 
 - **Sign-in hooks that leave early are read the right way round:** `if (path.startsWith('/login')) return` before the check in SvelteKit's `hooks.server.ts` or a Nuxt middleware means every other address is checked. 0.11.15 read it the opposite way, which could show an open endpoint as protected.

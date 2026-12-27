@@ -36,20 +36,20 @@ Next time, only read what is newer than this.
 | 7 | CHANGE | P1 | fix | Repos inside a root repo are not found | #226, PR #235 | tested | merged, our PR #42 |
 | 24 | ADD | P2 | feat | A setting to leave a repo or folder out of the map | follows from #226 | read | already there: `ignore` in architecture.json |
 | 8 | CHANGE | P2 | fix | Wrong address: Go router groups lose their prefix | PR #134 | tested on gotify, chi | merged, our PR #43 |
-| 25 | CHANGE | P3 | fix | Go groups handed to a function in another file (`orders.Register(api)`), and chi's `Mount`, still lose their prefix | found while fixing #134 | reproduced | todo |
+| 25 | CHANGE | P3 | fix | Go groups handed to a function in another file (`orders.Register(api)`), and chi's `Mount`, still lose their prefix | found while fixing #134 | tested | built, 0.11.20 |
 | 9 | CHANGE | P2 | fix | Wrong address: Laravel `->group([files])` loses its prefix | #237 | tested | merged, our PR #43 |
 | 10 | ADD | P2 | feat | Endpoints: Express `.route().get().post()` | PR #136 | tested | merged, our PR #44 |
 | 11 | ADD | P2 | feat | Endpoints: Go 1.22 `"POST /path"` patterns | PR #134 | tested | merged, our PR #43 |
 | 12 | ADD | P2 | feat | Endpoints: SvelteKit and Nuxt | PR #138 | tested on svelte.dev | merged, our PR #44 |
 | 13 | CHANGE | P2 | fix | Endpoints: Spring mapping without a path of its own | PR #165 | tested on two Spring apps | merged, our PR #44 |
-| 26 | ADD | P3 | feat | Health doesn't check who may call Go and Spring endpoints | found while testing #134 and #165 | seen | todo |
+| 26 | ADD | P3 | feat | Health doesn't check who may call Go endpoints (built, 0.11.20) and Spring endpoints | found while testing #134 and #165 | seen | Spring: todo |
 | 14 | CHANGE | P2 | fix | Imports not linked: SvelteKit `$lib` | PR #230 | tested on two apps | merged, our PR #45 |
 | 15 | CHANGE | P2 | fix | Imports not linked: Rust workspace crates | #194 | tested on ripgrep, bat | merged, our PR #45 |
 | 27 | CHANGE | P3 | fix | Rust paths written without a `use` line (`job_file::open(…)`) make no link | #194 | read | todo |
 | 16 | CHANGE | P2 | fix | Refresh ignores `--max-file-kb` | PR #163 | tested | merged, our PR #45 |
 | 17 | CHANGE | P2 | fix | Health false alarms: secrets, Stripe webhooks, database rules, large files | #207, #213 to #215, #219, #231, #245 to #254 | tested | merged, our PR #46. Already handled: #207, #213, #215, #219, #253. Left as they are: a real password in a test script (#214, #252), a demo file (#245), and #250, which gives no code to reproduce |
 | 18 | ADD | P2 | feat | Search that splits `camelCase`, `snake_case` and paths, ranked | Understand Anything 2.10.6 | tested | merged, our PR #47 |
-| 28 | CHANGE | P1 | fix | Hooks that leave early were read backwards; a check in one method hid the open one beside it | found in review of #138 | tested | built, 0.11.19 |
+| 28 | CHANGE | P1 | fix | Hooks that leave early were read backwards; a check in one method hid the open one beside it | found in review of #138 | tested | merged, our PR #48 |
 | 19 | ADD | P3 | feat | GitHub Action: what a pull request changes in the architecture | Archify 3.4.0 | idea | ask first |
 | 20 | ADD | P3 | feat | "How does A reach B?" shortest path | Understand Anything #900 | idea | todo |
 | 21 | ADD | P3 | feat | Resizable details panel | Understand Anything #892 | idea | todo |

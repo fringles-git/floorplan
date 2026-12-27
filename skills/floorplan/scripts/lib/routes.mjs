@@ -1,5 +1,6 @@
 // Turn per-file route definitions + mounts into full paths, then match HTTP call literals to them.
 // This is what links a frontend repo to a backend repo when no import connects them.
+import { placeGoRoutes } from './go-checks.mjs';
 import { csRoutePath, csAccess, csAttrNames } from './extract.mjs';
 
 export const routeSegments = (p) => p.split('/').filter(Boolean).map((s) =>
@@ -10,7 +11,7 @@ const TEST_FILE = /(^|\/)(tests?|__tests__|spec|specs|e2e|fixtures?)\/|\.(test|s
 // them count as tests: a JavaScript or Python folder can be named that way for other reasons
 // (Checkout.ABTests/), and its endpoints must stay on the map and in Health.
 const DOTNET_TEST_FILE = /(^|\/)[\w-]+(?:\.[\w-]+)*\.\w*Tests?\/(?:[^/]+\/)*[^/]+\.cs$/;
-const isTestFile = (p) => TEST_FILE.test(p) || DOTNET_TEST_FILE.test(p);
+export const isTestFile = (p) => TEST_FILE.test(p) || DOTNET_TEST_FILE.test(p);
 
 /** offset → 1-based line number in src, from one pass over it. */
 const lineIndex = (src) => {
@@ -112,7 +113,7 @@ function mountTarget(f, mount, byPath) {
   return { file: f.path, v: head }; // defined in the same file
 }
 
-export function resolveRoutes(files) {
+export function resolveRoutes(files, read = () => '') {
   const byPath = new Map(files.map((f) => [f.path, f]));
   const servesOrMounts = (p) => { const t = byPath.get(p); return !!(t?.routes?.length || t?.mounts?.some((m) => m.var || m.spec)); };
   // mountsTo[file] = [{ from, on, v, prefix, line }]   (v === '*' applies to every route in the file)
@@ -235,9 +236,14 @@ export function resolveRoutes(files) {
 
   const routes = [];
   const mappers = mapperCallIndex(files);
+  const goPlaces = placeGoRoutes(files, read);
   for (const f of files) {
     // Test files define throwaway apps and stub servers; their routes aren't part of the system.
     if (!f.routes?.length || isTestFile(f.path)) continue;
+    if (f.go) {
+      for (const { route: r, prefix, check } of goPlaces.get(f.path) || []) routes.push({ file: f.path, method: r.method, path: joinPath(prefix, r.path), line: r.line, check });
+      continue;
+    }
     for (const r of f.routes) {
       if (r.framework === 'firebase') {
         if (r.method === 'ANY' && wrapsApp(f.path, r.path)) continue;

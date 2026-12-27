@@ -2476,6 +2476,17 @@ export function buildHealth({ graph, scan, arch, root }) {
   };
   // Serverless Framework: an authorizer (or API key) on the event in serverless.yml checks the caller before the
   // handler runs; without one, the handler may still check a token itself
+  // Go: lib/go-checks.mjs followed each router through the project and read what the checks in front of it do
+  for (const r of scan.routes || []) {
+    if (!r.check || !/\.go$/.test(r.file)) continue;
+    const { v, name, own, unknown } = r.check, rec = { k: 'route', line: r.line, method: r.method };
+    // a sign-in endpoint answers 401 to a wrong password: that checks no one
+    if (v === 'yes' && !(own && PUBLIC_PATH.test(r.path))) Object.assign(rec, own || !name ? { via: 'inline' } : { via: 'route', guard: name });
+    else if (v === 'maybe') rec.unsure = name || 'a check written where the endpoint is registered';
+    else if (v === 'lost') rec.lost = name;
+    if (v !== 'yes' && !rec.unsure) { const n = unknown?.find(suggestsCheck); if (n) rec.unsure = n; }
+    routeFinding.set(`${r.file}|${r.line}|${r.method}|${r.path}`, rec);
+  }
   for (const r of scan.routes || []) {
     if (r.framework !== 'serverless') continue;
     const rec = { k: 'route', line: r.line, method: r.method, fn: r.handler };
@@ -2626,7 +2637,7 @@ export function buildHealth({ graph, scan, arch, root }) {
     if (!webhook && publicByDesign(r, fnd, repo)) return;
     const entry = { i, r, fnd, write: !['GET', 'ANY'].includes(r.m), webhook };
     // behind a custom check that Floorplan can see but not judge: an app-wide one, or an attribute on the action
-    const unsure = !webhook && !fnd.misplaced && ((fnd.partial && 'the addHook check') || (unproven.get(repo) || []).find(covers)?.name
+    const unsure = !webhook && !fnd.misplaced && ((fnd.partial && 'the addHook check') || fnd.unsure || (fnd.lost && `the code that calls ${fnd.lost}`) || (unproven.get(repo) || []).find(covers)?.name
       || (csRoute && fnd.decos?.find((d) => turnsAway(repo, `${d}Attribute`, r.f) === false && (suggestsCheck(d) || maybeCheck(repo, `${d}Attribute`, r.f)))));
     if (unsure) { if (!pr.unsure.has(unsure)) pr.unsure.set(unsure, []); pr.unsure.get(unsure).push(entry); return; }
     if (fnd.misplaced) pr.misplaced.push(entry); else pr.open.push(entry);
@@ -2663,7 +2674,9 @@ export function buildHealth({ graph, scan, arch, root }) {
       issues.push({
         id: `custom-guard:${repo}:${name}`, kind: 'unprotected-endpoint', severity: 'low',
         title: `${plural(list.length, 'endpoint')} ${list.length === 1 ? 'relies' : 'rely'} on ${name} to check who is calling`,
-        detail: `The project puts ${name} in front of ${list.length === 1 ? 'this endpoint' : 'these endpoints'}. Its name suggests a sign-in check, but Floorplan couldn’t confirm from its code that it turns strangers away. If it does, there’s nothing to fix.`,
+        detail: list.every((e) => e.fnd.lost && !e.fnd.unsure)
+          ? `${list.length === 1 ? 'This endpoint is' : 'These endpoints are'} registered on a router that comes from somewhere else, and Floorplan couldn’t find where. A sign-in check may be added there. If it is, there’s nothing to fix.`
+          : `The project puts ${name} in front of ${list.length === 1 ? 'this endpoint' : 'these endpoints'}. Its name suggests a sign-in check, but Floorplan couldn’t confirm from its code that it turns strangers away. If it does, there’s nothing to fix.`,
         items: list.slice(0, 24).map((e) => 'r:' + e.i),
         notes: Object.fromEntries(list.slice(0, 24).map((e) => ['r:' + e.i, `Guarded by ${name}, not confirmed`])),
         locations: list.map((e) => ({ file: e.r.f, line: e.r.l })),
