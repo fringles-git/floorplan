@@ -141,3 +141,27 @@ test('a link that crosses a column of tables runs between its boxes, not behind 
   assert.equal(to, box[0] + box[2], 'the lane is as wide as the box');
   assert.ok(laneY < box[1] || laneY > box[1] + box[3], `the lane at ${laneY} is outside the box ${box}`);
 });
+
+test('many tables that point at one: no link runs behind a box, even when a layer needs several columns', () => {
+  const wide = Array.from({ length: 8 }, (_, i) => ({ n: `c${i}`, t: 'int', l: 1 }));
+  const many = Array.from({ length: 25 }, (_, i) => simple(`t${String(i).padStart(2, '0')}`, wide));
+  const html = renderErd(graphWith([simple('users'), ...many], many.map((t) => ({ from: t.id, to: 'users', cols: ['c3'], refs: ['id'], f: 's.sql', l: 1 }))));
+  const boxes = [...html.matchAll(/<rect class="box" x="(\S+)" y="(\S+)" width="(\S+)" height="(\S+)"/g)].map((m) => m.slice(1).map(Number));
+  assert.ok(new Set(boxes.map((b) => b[0])).size > 2, 'the tables fill several columns');
+  const paths = [...html.matchAll(/<path class="rel" d="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(paths.length, 25);
+  for (const d of paths) {
+    // sample each piece of the line and look for a box it is inside
+    let x = 0, y = 0;
+    for (const [, op, rest] of d.matchAll(/([MCH])([^MCH]+)/g)) {
+      const v = rest.trim().split(/\s+/).map(Number);
+      const p = op === 'C' ? [[x, y], [v[0], v[1]], [v[2], v[3]], [v[4], v[5]]] : [[x, y], [x, y], [v[0], v[1] ?? y], [v[0], v[1] ?? y]];
+      if (op !== 'M') for (let s = 0; s <= 40; s++) {
+        const t = s / 40, at = (k) => (1 - t) ** 3 * p[0][k] + 3 * (1 - t) ** 2 * t * p[1][k] + 3 * (1 - t) * t * t * p[2][k] + t ** 3 * p[3][k];
+        const hit = boxes.find((b) => at(0) > b[0] + 1 && at(0) < b[0] + b[2] - 1 && at(1) > b[1] + 1 && at(1) < b[1] + b[3] - 1);
+        assert.equal(hit, undefined, `${d} crosses the box at ${hit}`);
+      }
+      [x, y] = p[3];
+    }
+  }
+});

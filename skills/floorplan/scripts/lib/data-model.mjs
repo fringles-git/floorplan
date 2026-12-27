@@ -23,10 +23,13 @@ const lineIndex = (src) => {
 const blank = (s) => s.replace(/[^\n]/g, ' ');
 const unquote = (s) => s.trim().replace(/^["\x60[]|["\x60\]]$/g, '').slice(0, MAX_NAME);
 /** A table's name as the map shows it: the schemas every database starts with are left out. */
-const tableName = (raw) => {
-  const parts = (raw.match(re(ID, 'gi')) || []).map(unquote).slice(-2);
+const shortName = (all) => {
+  const parts = all.slice(-2);
   return parts.length > 1 && !/^(public|dbo)$/i.test(parts[0]) ? parts.join('.') : parts[parts.length - 1] || '';
 };
+const tableName = (raw) => shortName((raw.match(re(ID, 'gi')) || []).map(unquote));
+/** The same for a name written as text in code, which can hold any character: 'order-items'. */
+const literalName = (text) => shortName(text.split('.').map((s) => s.trim().slice(0, MAX_NAME)).filter(Boolean));
 const typeName = (s) => s.replace(/\([\s,]*\)/g, '').replace(/\s+/g, ' ').replace(/ ?([(),]) ?/g, '$1').trim().toLowerCase().slice(0, MAX_TYPE);
 const snake = (s) => s.replace(/([a-z\d])([A-Z])/g, '$1_$2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2').toLowerCase();
 
@@ -248,7 +251,7 @@ function drizzleModels(src) {
     if (end < 0) break; // a file cut short: nothing after this can be read either
     find.lastIndex = end;
     const schema = schemas.get(m[2]);
-    const model = { o: 'model', orm: 'Drizzle', m: m[1], t: tableName(schema ? `${schema}.${m[4]}` : m[4]) || m[4], l: at(m.index), cols: [], fks: [], uniques: [] };
+    const model = { o: 'model', orm: 'Drizzle', m: m[1], t: literalName(schema ? `${schema}.${m[4]}` : m[4]) || m[4], l: at(m.index), cols: [], fks: [], uniques: [] };
     for (const item of splitTop(s.slice(open + 1, end - 1), open + 1)) {
       const c = /^(['"]?)([\w$-]+)\1\s*:\s*(?:\w+\.)?(\w+)\s*(?=\()/.exec(item.s);
       if (!c) continue;
@@ -293,7 +296,7 @@ function typeormModels(src) {
     const option = (text, key) => new RegExp(`\\b${key}\\s*:\\s*(['"\\x60])([^'"\\x60\\n]{1,120})\\1`).exec(text)?.[2];
     const flag = (text, key, value = 'true') => new RegExp(`\\b${key}\\s*:\\s*${value}\\b`).test(text);
     const schema = option(opts, 'schema'), own = str(opts) || option(opts, 'name') || snake(cls[1]);
-    const model = { o: 'model', orm: 'TypeORM', m: cls[1], t: tableName(schema ? `${schema}.${own}` : own) || own, l: at(m.index), cols: [], fks: [], uniques: [] };
+    const model = { o: 'model', orm: 'TypeORM', m: cls[1], t: literalName(schema ? `${schema}.${own}` : own) || own, l: at(m.index), cols: [], fks: [], uniques: [] };
     const body = s.slice(open + 1, end - 1);
     const member = /@(\w+)\s*(\()?/g;
     let decorators = [];
@@ -355,7 +358,8 @@ function pythonClasses(s) {
 const kw = (args, key) => args.map((a) => new RegExp(`^${key}\\s*=\\s*([\\s\\S]+)$`).exec(a.s)?.[1].trim()).find(Boolean);
 
 function sqlalchemyColumn(args, n, hint, line, model) {
-  const own = str(args[0]?.s || '');
+  const own = str(args[0]?.s || '') || str(kw(args, 'name') || '');
+  if (!own && !n) return; // named by a variable: running the code is the only way to know
   const positional = args.filter((a) => !/^\w+\s*=/.test(a.s) && !/^['"]/.test(a.s));
   const fk = positional.map((a) => /^(?:\w+\.)?ForeignKey\s*\(\s*(?:(['"])([^'"\n]+)\1|(\w+)\.(\w+))/.exec(a.s)).find(Boolean);
   const type = positional.find((a) => !/^(?:\w+\.)?(?:ForeignKey|Sequence|Identity|Computed|CheckConstraint)\b/.test(a.s))?.s;
@@ -363,7 +367,7 @@ function sqlalchemyColumn(args, n, hint, line, model) {
   const optional = hint ? /\bOptional\b|\bNone\b/.test(hint) : true;
   const col = { n: own || n, t: typeName((type || (hint || '').replace(/\bOptional\[|\s*\|\s*None|\]/g, '')).replace(/^\w+\.(?=\w)/, '').replace(/\([\s\S]*$/, '')), ...(pk ? { pk: 1 } : {}), ...(kw(args, 'unique') === 'True' ? { u: 1 } : {}), ...(pk || nullable === 'False' || (!nullable && !optional) ? { nn: 1 } : {}), l: line };
   model.cols.push(col);
-  if (fk?.[2]) { const parts = fk[2].split('.'); model.fks.push({ c: [col.n], t: tableName(parts.slice(0, -1).join('.')) || parts[0], rc: parts.length > 1 ? [parts[parts.length - 1]] : [], l: line }); }
+  if (fk?.[2]) { const parts = fk[2].split('.'); model.fks.push({ c: [col.n], t: literalName(parts.slice(0, -1).join('.')) || parts[0], rc: parts.length > 1 ? [parts[parts.length - 1]] : [], l: line }); }
   else if (fk) model.fks.push({ c: [col.n], m: fk[3], rc: [fk[4]], l: line });
 }
 /** SQLAlchemy: a class with __tablename__ (or a Flask-SQLAlchemy db.Model), or Table('name', metadata, Column(…)) */
@@ -373,7 +377,7 @@ function sqlalchemyModels(s, at) {
     const named = /^[ \t]+__tablename__[^=\n]{0,80}=[ \t]*(['"])([^'"\n]+)\1/m.exec(c.body)?.[2];
     if (!named && !(/\bdb\.Model\b/.test(c.bases) && !/__abstract__\s*=\s*True/.test(c.body))) continue;
     const schema = /['"]schema['"]\s*:\s*['"]([^'"\n]+)['"]/.exec(c.body)?.[1], t = named || snake(c.name);
-    const model = { o: 'model', orm: 'SQLAlchemy', m: c.name, t: tableName(schema ? `${schema}.${t}` : t) || t, l: at(c.i), cols: [], fks: [], uniques: [] };
+    const model = { o: 'model', orm: 'SQLAlchemy', m: c.name, t: literalName(schema ? `${schema}.${t}` : t) || t, l: at(c.i), cols: [], fks: [], uniques: [] };
     const find = /^[ \t]+(\w+)[ \t]*(?::[ \t]*(?:\w+\.)?Mapped\[([^\n=]{1,200})\][ \t]*)?(?:=[ \t]*(?:\w+\.)?(?:Column|mapped_column)[ \t]*(\()|(?=\n|$))/gm;
     for (let m; (m = find.exec(c.body));) {
       const line = at(c.from + m.index + m[0].length - 1);
@@ -390,7 +394,7 @@ function sqlalchemyModels(s, at) {
     const open = s.indexOf('(', m.index), end = closing(s, open);
     if (end < 0) break;
     tables.lastIndex = end;
-    const model = { o: 'model', orm: 'SQLAlchemy', m: m[1] || m[3], t: tableName(m[3]) || m[3], l: at(m.index), cols: [], fks: [], uniques: [] };
+    const model = { o: 'model', orm: 'SQLAlchemy', m: m[1] || m[3], t: literalName(m[3]) || m[3], l: at(m.index), cols: [], fks: [], uniques: [] };
     for (const a of splitTop(s.slice(open + 1, end - 1), open + 1)) {
       const c = /^(?:\w+\.)?Column\s*\(/.exec(a.s);
       if (c) sqlalchemyColumn(splitTop(a.s.slice(c[0].length, -1)), '', null, at(a.i), model);
@@ -457,11 +461,12 @@ const same = (a, b) => key(a) === key(b);
 
 /** Puts a file's columns, keys and links on a table; a column or link already there stays as it is. */
 function extend(table, step, file) {
-  for (const c of step.cols) if (!table.cols.some((x) => same(x.n, c.n))) table.cols.push({ ...c });
+  for (const c of step.cols) if (c.n && !table.cols.some((x) => same(x.n, c.n))) table.cols.push({ ...c });
   const col = (n) => table.cols.find((x) => same(x.n, n) || (x.p && x.p === n));
   if (step.pk) { table.pk = step.pk; for (const n of step.pk) { const c = col(n); if (c) { c.pk = 1; c.nn = 1; } } }
   for (const u of step.uniques) table.uniques.push(u.map((n) => col(n)?.n || n));
   for (const fk of step.fks) {
+    if (!fk.t && !fk.m) continue;
     if (fk.add && !col(fk.add.n)) table.cols.push({ ...fk.add });
     else if (fk.add?.u) col(fk.add.n).u = 1;
     const c = fk.c.map((n) => col(n)?.n || n);

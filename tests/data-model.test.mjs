@@ -266,3 +266,16 @@ test('files the map ignores add no tables', () => {
     assert.deepEqual(readGraph(root).dataModel, { tables: [], relations: [] });
   } finally { cleanup(root); }
 });
+
+test('names the scan cannot read are left out, and never stop the map from building', () => {
+  const files = { ...FILES, 'supabase/models.py': `from sqlalchemy import Table, Column, Integer, ForeignKey
+odd = Table('odd-items', meta, Column(COL, Integer, ForeignKey('.')), Column(f"{x}_id", Integer), Column(name='real', type_=Integer), Column('other', ForeignKey('user-order-items.id')))
+` };
+  const root = makeProject(files, { arch: { project: { name: 'Notes' }, nodes: NODES } });
+  try {
+    scanAndBuild(root);
+    const m = readGraph(root).dataModel;
+    assert.deepEqual(cols(m, 'odd-items'), ['real', 'other']);
+    assert.ok(links(m).includes('odd-items.other -> user-order-items.id optional'), 'a name with dashes is kept whole');
+  } finally { cleanup(root); }
+});

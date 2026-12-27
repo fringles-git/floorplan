@@ -52,15 +52,25 @@ function layout(boxes, relations) {
   const linked = new Set(uses.flatMap((r) => [r.from, r.to]));
   const ids = [...boxes.keys()];
   const at = new Map(), lanes = new Map(), layerOf = new Map();
+  const depths = [];
+  for (const { id, depth } of orderParts(ids.filter((id) => linked.has(id)).map((id) => ({ id, kind: 'data' })), uses)) (depths[depth] ||= []).push({ id, height: boxes.get(id).height, gap: GY, left: [] });
+  // a tall layer becomes several columns first, so links get lanes through those too
   const layers = [];
-  for (const { id, depth } of orderParts(ids.filter((id) => linked.has(id)).map((id) => ({ id, kind: 'data' })), uses)) { (layers[depth] ||= []).push({ id, height: boxes.get(id).height, gap: GY, left: [] }); layerOf.set(id, depth); }
+  for (const layer of depths.filter(Boolean)) {
+    let tall = Infinity;
+    for (const it of layer.sort((a, b) => byText(a.id, b.id))) {
+      if (tall + it.height > COLUMN_HEIGHT) { layers.push([]); tall = 0; }
+      layers[layers.length - 1].push(it);
+      layerOf.set(it.id, layers.length - 1);
+      tall += it.height + it.gap;
+    }
+  }
   const itemOf = new Map(layers.flat().map((it) => [it.id, it]));
   for (const r of uses) {
     const flip = layerOf.get(r.from) > layerOf.get(r.to), [first, last] = flip ? [r.to, r.from] : [r.from, r.to];
     const lane = [];
     let before = itemOf.get(first);
     for (let k = layerOf.get(first) + 1; k < layerOf.get(last); k++) {
-      if (!layers[k]) continue;
       const it = { id: `${r.from}\0${r.cols.join('\0')}\0${r.to}`, height: 2, gap: 14, left: [before] };
       layers[k].push(it);
       lane.push(it);
@@ -70,13 +80,12 @@ function layout(boxes, relations) {
     if (lane.length) lanes.set(r, flip ? lane.reverse() : lane);
   }
   let x = PAD, bottom = PAD;
-  for (const layer of layers.filter(Boolean)) {
+  for (const layer of layers) {
     // beside what each one links to in the columns already placed, so lines cross less
     for (const it of layer) it.pull = it.left.length ? it.left.reduce((sum, o) => sum + o.y + o.height / 2, 0) / it.left.length : Infinity;
     layer.sort((a, b) => (a.pull === b.pull ? byText(a.id, b.id) : a.pull - b.pull));
     let y = PAD;
     for (const it of layer) {
-      if (y > PAD && y + it.height > COLUMN_HEIGHT) { x += TW + GX; y = PAD; }
       it.x = x;
       it.y = y;
       if (boxes.has(it.id)) at.set(it.id, { x, y });

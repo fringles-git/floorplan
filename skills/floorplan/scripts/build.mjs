@@ -739,7 +739,7 @@ if (outDomains.length) graph.domains = outDomains;
 // the fingerprints of the mapped files (lib/fingerprint.mjs): each with the node that owns its file
 if (scan.fingerprints) graph.fingerprints = fingerprintEntries(scan.fingerprints, included, owner);
 // the tables the mapped files declare, for the ERD (lib/diagram-erd.mjs)
-if (scan.dataModel) graph.dataModel = buildDataModel(included);
+if (scan.dataModel) try { graph.dataModel = buildDataModel(included); } catch (e) { warn(`reading the database tables failed: ${e.message}`); }
 // an English map carries none of this; any other carries its labels, so a shared copy speaks it too
 if (lang !== 'en') Object.assign(graph.meta, { language: lang, labels: LABELS[lang] });
 // no tour written for this map: one is worked out from how its parts depend on each other (never saved to architecture.json)
