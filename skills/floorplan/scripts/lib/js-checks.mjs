@@ -3,6 +3,7 @@
 // calling, and turn callers without it away. A check that lets people without a sign-in through (an optional one), or
 // that only covers some addresses, is not one: a false "protected" would hide an open endpoint.
 import { callArgs } from './common.mjs';
+import { routeChains } from './js-chains.mjs';
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -251,10 +252,30 @@ export function writtenChecks(code) {
   const routeArgs = (start, method, url) => {
     const open = new RegExp(`\\.\\s*${escapeRe(method.toLowerCase())}\\s*(?:<[^>(]{1,80}>)?\\s*\\(`).exec(code.slice(start, start + 400));
     const args = open && callArgs(code, start + open.index + open[0].length, 20000);
-    return args && args.length > 1 && args[0].trim().slice(1, -1) === url ? args : null;
+    if (args && args.length > 1 && args[0].trim().slice(1, -1) === url) return args;
+    const link = chain(start, method, url);
+    return link ? [url, ...link.before, ...link.args] : null;
+  };
+  let chains = null; // `${offset of its line}|${method}|${url}` -> a link of router.route('/orders').get(…).post(…)
+  const chain = (start, method, url) => {
+    if (!chains) {
+      chains = new Map();
+      let line = 0;
+      for (const link of routeChains(code)) {
+        for (let nl; (nl = code.indexOf('\n', line)) >= 0 && nl < link.start;) line = nl + 1;
+        const key = `${line}|${link.method}|${link.path}`;
+        if (!chains.has(key)) chains.set(key, link);
+      }
+    }
+    return chains.get(`${start}|${method}|${url}`) || null;
   };
 
   return {
+    /** What a chained route runs before its handler: router.route('/orders').all(auth).post(validate, create). Null for any other. */
+    chained(start, method, url) {
+      const link = chain(start, method, url);
+      return link && [...link.before, ...link.args.slice(0, -1)];
+    },
     /** What runs for a route: its own arguments, and the functions of this file handed over by name. Not the code below it. */
     code(start, method, url) {
       const args = routeArgs(start, method, url)?.slice(1);

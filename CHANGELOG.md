@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.15 (2026-12-27)
+
+- **SvelteKit and Nuxt endpoints are on the map:** `+server.ts` files, one endpoint per exported method, and files under `server/api/` and `server/routes/` (upstream #138). Health reads their sign-in checks too, including `hooks.server.ts` and `server/middleware/`, for the addresses those cover.
+- **Express's chained routes:** `router.route('/orders').get(list).post(requireAuth, create)` lists every method, each with its own sign-in check (upstream #136).
+- **Spring:** a mapping with no address of its own answers at its controller's (upstream #165). Mappings with several addresses, or with other settings first, are read; `/articles` + `feed` is `/articles/feed`, not `/articlesfeed`; and each controller of a file keeps its own address.
+
 ## 0.11.14 (2026-12-27)
 
 - **Go endpoints carry their group's address:** routes on a Gin, Echo, Fiber, chi or gorilla/mux group showed up without it (`/orders` instead of `/api/orders`). Nested groups, chi's `Route` closures and chained routes are followed, and a prefix stays with its own variable, since Go reuses names like `api` and `r` (upstream #134).

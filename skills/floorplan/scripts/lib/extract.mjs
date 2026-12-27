@@ -3,6 +3,9 @@
 import { forwardIndexOf, importStatements, callArgs } from './common.mjs';
 import { dataRoutes } from './route-tables.mjs';
 import { goRoutes, GO_ROUTE_LINE } from './go-routes.mjs';
+import { routeChains } from './js-chains.mjs';
+import { fileRoutes } from './file-routes.mjs';
+import { springRoutes } from './spring-routes.mjs';
 
 import path from 'node:path';
 const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // every regex character, backslash included
@@ -475,6 +478,7 @@ function extractJs(src, filePath) {
     routes.push({ method: head.method, path: head.path, var: head.receiver, line: at(head.start) });
     if (head.typed) typedRouteHeads.push(head);
   }
+  for (const link of routeChains(code)) if (ROUTER_NAME.test(link.receiver) || routerVars.has(link.receiver)) routes.push({ method: link.method, path: link.path, var: link.receiver, line: at(link.start) });
   // Mounts and middleware: app.use('/api', requireAuth, orders), app.route('/api', api), app.use('/billing',
   // createBillingRoutes()), app.use('/api/*', auth), app.use(requireAuth), app.use(router). Each records the
   // receiver (`on`), so routers nested in one file compose; resolveRoutes tells a router from middleware.
@@ -557,6 +561,7 @@ function extractJs(src, filePath) {
     const methods = all(/export\s+(?:async\s+)?(?:function|const)\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b/g, code).map((m) => m[1]);
     for (const method of methods.length ? methods : ['ANY']) routes.push({ method, path: p, var: null, line: 1, framework: 'next' });
   }
+  routes.push(...fileRoutes(filePath, code, at));
   // Endpoints listed as data: `[{ method: 'GET', path: /^\/api\/items$/, handle: listItems }]` and Bun.serve({ routes })
   // (route-tables.mjs). A route object Fastify's reading above already took isn't counted again.
   const dataAt = routes.length;
@@ -1103,12 +1108,7 @@ function extractJvm(src) {
       if (name && !decls.includes(name)) decls.push(name);
     }
   }
-  const routes = [];
-  const classPrefix = /@RequestMapping\(\s*(?:value\s*=\s*|path\s*=\s*)?"([^"]*)"[^)]{0,500}\)\s*(?:@\w+(?:\([^)]{0,500}\))?\s*){0,20}(?:public\s+)?class/.exec(code)?.[1] || '';
-  for (const m of all(/@(Get|Post|Put|Patch|Delete|Request)Mapping\(\s*(?:value\s*=\s*|path\s*=\s*)?"([^"]*)"/g, code)) {
-    if (m[1] === 'Request' && m[2] === classPrefix) continue;
-    routes.push({ method: m[1] === 'Request' ? 'ANY' : m[1].toUpperCase(), path: classPrefix + m[2], var: null, line: at(m.index) });
-  }
+  const routes = springRoutes(code, at);
   const { calls, hosts } = extractCalls(code, at, { skip: /@\w+Mapping/ });
   return { imports, symbols, routes, mounts: [], calls, hosts, pkg, ...(pkg ? { decls, mentions: jvmMentions(code) } : {}) };
 }

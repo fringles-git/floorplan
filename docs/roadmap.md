@@ -35,13 +35,14 @@ Next time, only read what is newer than this.
 | 6 | CHANGE | P1 | fix | Layout fails when a flow runs through an outside service | #236 | tested | already handled: 0 of 300 random layouts rejected, 188 with the original's rule |
 | 7 | CHANGE | P1 | fix | Repos inside a root repo are not found | #226, PR #235 | tested | merged, our PR #42 |
 | 24 | ADD | P2 | feat | A setting to leave a repo or folder out of the map | follows from #226 | idea | todo |
-| 8 | CHANGE | P2 | fix | Wrong address: Go router groups lose their prefix | PR #134 | tested on gotify, chi | built, 0.11.14 |
+| 8 | CHANGE | P2 | fix | Wrong address: Go router groups lose their prefix | PR #134 | tested on gotify, chi | merged, our PR #43 |
 | 25 | CHANGE | P3 | fix | Go groups handed to a function in another file (`orders.Register(api)`), and chi's `Mount`, still lose their prefix | found while fixing #134 | reproduced | todo |
-| 9 | CHANGE | P2 | fix | Wrong address: Laravel `->group([files])` loses its prefix | #237 | tested | built, 0.11.14 |
-| 10 | ADD | P2 | feat | Endpoints: Express `.route().get().post()` | PR #136 | reproduced | todo |
-| 11 | ADD | P2 | feat | Endpoints: Go 1.22 `"POST /path"` patterns | PR #134 | tested | built, 0.11.14 |
-| 12 | ADD | P2 | feat | Endpoints: SvelteKit and Nuxt | PR #138 | reproduced | todo |
-| 13 | CHANGE | P2 | fix | Endpoints: Spring mapping without a path of its own | PR #165 | reproduced | todo |
+| 9 | CHANGE | P2 | fix | Wrong address: Laravel `->group([files])` loses its prefix | #237 | tested | merged, our PR #43 |
+| 10 | ADD | P2 | feat | Endpoints: Express `.route().get().post()` | PR #136 | tested | built, 0.11.15 |
+| 11 | ADD | P2 | feat | Endpoints: Go 1.22 `"POST /path"` patterns | PR #134 | tested | merged, our PR #43 |
+| 12 | ADD | P2 | feat | Endpoints: SvelteKit and Nuxt | PR #138 | tested on svelte.dev | built, 0.11.15 |
+| 13 | CHANGE | P2 | fix | Endpoints: Spring mapping without a path of its own | PR #165 | tested on two Spring apps | built, 0.11.15 |
+| 26 | ADD | P3 | feat | Health doesn't check who may call Go and Spring endpoints | found while testing #134 and #165 | seen | todo |
 | 14 | CHANGE | P2 | fix | Imports not linked: SvelteKit `$lib` | PR #230 | reproduced | todo |
 | 15 | CHANGE | P2 | fix | Imports not linked: Rust workspace crates | #194 | reproduced | todo |
 | 16 | CHANGE | P2 | fix | Refresh ignores `--max-file-kb` | PR #163 | read | todo |

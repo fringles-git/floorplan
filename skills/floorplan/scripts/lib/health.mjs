@@ -15,6 +15,7 @@ import { git, compileGlob, blockComments, blankBlockComments, forwardIndexOf, ca
 import { csRoutes, csCors, csStripeEvents, csStripeVerified, csBuildContext, csFinding } from './health-csharp.mjs';
 import { functionCode, methodCode } from './vercel.mjs';
 import { writtenChecks } from './js-checks.mjs';
+import { hookOf, hookGuard, hookCovers } from './file-routes.mjs';
 import { jsShorthandHeads, stripCStyle, stripPhp, phpBare, phpBrackets, phpBudget, phpParts, phpSplit, phpStr, phpArrayBody, phpNamed, phpPairs } from './extract.mjs';
 
 export const lineIndex = (src) => {
@@ -469,6 +470,8 @@ function nextHandler(src, method) {
   const end = rest.search(/^[ \t]*export\s/m);
   return end < 0 ? rest : rest.slice(0, end);
 }
+// The same for SvelteKit and Nuxt: error(401), createError({ statusCode: 401 }), if (!locals.user), requireUserSession(event)
+const KIT_GUARD = /\berror\(\s*40[13]\b|\bstatusCode\s*:\s*40[13]\b|\brequireUserSession\b|\bgetUserSession\b|\bserverSupabaseUser\b|!\s*(?:\w{1,40}\.)?locals\.\w{0,40}(?:user|session|auth)|\blocals\.(?:auth|getSession|safeGetSession|validate)\s*\(/i;
 const NEXT_MIDDLEWARE_GUARD = /getToken|withAuth|clerkMiddleware|authMiddleware|auth\(|supabase|getSession|jwtVerify|jwt\.verify|cookies\.get\([^)]*(session|token|auth)|redirect\([^)]*login/i;
 
 function blockAfter(lines, defIdx) {
@@ -1090,7 +1093,7 @@ function jsRoutes(src, f, out) {
   // route tables (keyed, listed, Bun.serve's) are checked by the dispatcher or inside the handler, where this can't
   // see; leaving them out also keeps them from cutting short the code read for the routes around them
   const routes = (f.routes || []).filter((r) => r.framework !== 'table');
-  if (!routes.length && !/\.use\(/.test(src) && !/(^|\/)middleware\.(t|j)s$/.test(f.path) && !/\bAPP_GUARD\b|\.useGlobalGuards\s*\(|\bCanActivate\b|\bapplyDecorators\s*\(|\.(?:addHook|register)\s*\(/.test(src) && !(/(^|\/)index\.[cm]?[jt]s$/.test(f.path) && /\bexport\b[^;]{0,2000}\bfrom\b|\bexport\s*\{/.test(src))) return;
+  if (!routes.length && !/\.use\(/.test(src) && !/(^|\/)middleware\.(t|j)s$/.test(f.path) && !hookOf(f.path) && !/\bAPP_GUARD\b|\.useGlobalGuards\s*\(|\bCanActivate\b|\bapplyDecorators\s*\(|\.(?:addHook|register)\s*\(/.test(src) && !(/(^|\/)index\.[cm]?[jt]s$/.test(f.path) && /\bexport\b[^;]{0,2000}\bfrom\b|\bexport\s*\{/.test(src))) return;
   const lines = src.split('\n');
   // NestJS: `{ provide: APP_GUARD, useClass: AuthGuard }` in a module, or `app.useGlobalGuards(new JwtAuthGuard())`
   // in main.ts, guards every Nest route of the app, except the ones a @Public()-style decorator opens. It turns
@@ -1128,6 +1131,9 @@ function jsRoutes(src, f, out) {
     const matcher = /matcher\s*:\s*([^\n]+)/.exec(src)?.[1] || '';
     if (!matcher || /api|\(\?!/.test(matcher)) out.push({ k: 'global-guard', framework: 'next', line: 1 });
   }
+  // SvelteKit's src/hooks.server.ts and Nuxt's server/middleware/*.ts run before every endpoint of their app
+  const kit = hookOf(f.path);
+  if (kit) { const g = hookGuard(kit, f.path, stripCStyle(src)); if (g) out.push({ k: 'global-guard', framework: kit, line: 1, ...g }); }
   // app.use(auth) / router.use(requireAuth) without a path guards everything registered after it.
   // That turns off the open-endpoint check for every route behind it, so the evidence must be the
   // middleware itself (#72): words inside strings (a header named 'X-Refreshed-Token') and options
@@ -1222,6 +1228,16 @@ function jsRoutes(src, f, out) {
       out.push(rec);
       return;
     }
+    if (r.framework === 'sveltekit' || r.framework === 'nuxt') {
+      if (NEXT_GUARD.test(src) || KIT_GUARD.test(src) || INLINE_CHECK.test(src) || comparesEnvSecret(jsCode, jsCode)) rec.via = 'inline';
+      if (SIGNATURE_CHECK.test(src)) rec.signed = true;
+      // a Nuxt file with no method in its name answers them all; one that never looks at what was sent only reads
+      if (r.method === 'GET' || (r.framework === 'nuxt' && r.method === 'ANY' && !/\bread\w{0,20}(?:Body|FormData)\b/.test(jsCode))) rec.nextGet = true;
+      if (/^[ \t]*export\s+const\s+prerender\s*=\s*true\b/m.test(jsCode)) rec.publicResponse = true; // made at build time, the same for everyone
+      rec.kit = r.framework;
+      out.push(rec);
+      return;
+    }
     if (r.framework === 'next') {
       if (SELF_CHECKING_ROUTES.test(src)) rec.via = 'library';
       else if (NEXT_GUARD.test(src) || INLINE_CHECK.test(src) || comparesEnvSecret(jsCode, jsCode)) rec.via = 'inline';
@@ -1252,6 +1268,8 @@ function jsRoutes(src, f, out) {
       .flatMap((option) => option.replace(JS_STRING, '""').match(/[A-Za-z_$][\w$.]*/g) || [])
       .map((name) => name.split('.').pop())
       .find(isJsGuardName);
+    const chained = checksHere().chained(startOf[r.line - 1] ?? 0, r.method, r.path);
+    if (chained) args = chained.filter((a) => !/=>|\bfunction\b/.test(a)).join(', ');
     const mw = objectMw || (args.replace(JS_STRING, '""').match(/[A-Za-z_$][\w$.]*/g) || [])
       .map((name) => name.split('.').pop()).find(isJsGuardName);
     // the next route below this one (routes are listed by kind, not in file order)
@@ -2517,7 +2535,7 @@ export function buildHealth({ graph, scan, arch, root }) {
   };
   /** A reading endpoint that's open on purpose: its address, the project's own listing, its response, or having nothing private to give. */
   const publicByDesign = (r, fnd, repo) => {
-    if (r.m !== 'GET') return false;
+    if (r.m !== 'GET' && !(fnd.kit === 'nuxt' && fnd.nextGet)) return false;
     if (PUBLIC_FILE_PATH.test(r.p) || isListed(repo, r.p) || fnd.publicResponse) return true;
     return !!fnd.nextGet && (marksPublic(r.f) || readsNothingPrivate(r.f, /\[/.test(r.p)));
   };
@@ -2542,7 +2560,8 @@ export function buildHealth({ graph, scan, arch, root }) {
       || (g.framework === 'fastify' && fnd.js && !fnd.express && behindFastify(g).get(r.f)?.some((fns) => isBehind(fns, fnd.scope)))
       || (g.framework === 'express' && !csRoute && !fnd.vercel) || (g.framework === 'next' && !csRoute && fnd.fn === r.m)
       || (g.framework === 'aspnet' && csRoute && !(g.controllersOnly && fnd.minimal) && cs.projectOf(g.file) === cs.projectOf(r.f))
-      || (g.framework === 'nest' && fnd.nest && !fnd.nestPublic);
+      || (g.framework === 'nest' && fnd.nest && !fnd.nestPublic)
+      || (fnd.kit === g.framework && hookCovers(g, r));
     const global = (globalGuards.get(repo) || []).find(covers);
     // an unrecognised decorator that turns out to be an auth wrapper defined elsewhere in the project
     // (a C# attribute is often defined in another project of the solution, so there the same repo is enough)
