@@ -7,6 +7,7 @@ const P = path.posix;
 
 const NODE_BUILTINS = new Set(['assert', 'async_hooks', 'buffer', 'child_process', 'cluster', 'console', 'constants', 'crypto', 'dgram', 'dns', 'domain', 'events', 'fs', 'http', 'http2', 'https', 'inspector', 'module', 'net', 'os', 'path', 'perf_hooks', 'process', 'punycode', 'querystring', 'readline', 'repl', 'stream', 'string_decoder', 'timers', 'tls', 'tty', 'url', 'util', 'v8', 'vm', 'wasi', 'worker_threads', 'zlib', 'test']);
 const PY_STDLIB = new Set('__future__ abc argparse array ast asyncio atexit base64 bisect builtins bz2 calendar cgi cmath codecs collections colorsys concurrent configparser contextlib contextvars copy csv ctypes curses dataclasses datetime decimal difflib dis email encodings enum errno faulthandler fcntl filecmp fileinput fnmatch fractions ftplib functools gc getopt getpass gettext glob graphlib gzip hashlib heapq hmac html http imaplib importlib inspect io ipaddress itertools json keyword linecache locale logging lzma mailbox math mimetypes mmap multiprocessing netrc numbers operator optparse os pathlib pdb pickle pkgutil platform plistlib poplib posixpath pprint profile pstats pty queue quopri random re readline reprlib resource rlcompleter runpy sched secrets select selectors shelve shlex shutil signal site smtplib socket socketserver sqlite3 ssl stat statistics string stringprep struct subprocess sys sysconfig syslog tarfile tempfile termios textwrap threading time timeit tkinter token tokenize tomllib trace traceback tracemalloc tty turtle types typing typing_extensions unicodedata unittest urllib uuid venv warnings wave weakref webbrowser winreg wsgiref xml xmlrpc zipfile zipimport zlib zoneinfo'.split(' '));
+const rustName = (s) => s.replace(/-/g, '_');
 const RUST_STD = new Set(['std', 'core', 'alloc', 'crate', 'self', 'super']);
 // Modules that come with Swift or Apple's SDKs: imported everywhere, never part of the codebase.
 const SWIFT_SYSTEM = new Set(('Swift Foundation FoundationEssentials FoundationNetworking Dispatch Darwin Glibc Musl WinSDK ObjectiveC os OSLog Observation Synchronization ' +
@@ -189,6 +190,15 @@ export function createResolver(root, files) {
     return null;
   };
 
+  /** The nearest folder above whose package.json has @sveltejs/kit. */
+  const svelteKitApp = (dir) => {
+    for (;; dir = P.dirname(dir)) {
+      const pj = packageJsons.get(dir);
+      if (pj && ['dependencies', 'devDependencies', 'peerDependencies'].some((k) => pj[k]?.['@sveltejs/kit'])) return dir;
+      if (dir === '.' || dir === '' || dir === '/') return null;
+    }
+  };
+
   const resolveJs = (from, spec) => {
     if (spec.startsWith('.')) {
       const hit = tryJsFile(P.join(P.dirname(from), spec));
@@ -213,6 +223,12 @@ export function createResolver(root, files) {
         }
       }
       if (cfg.hasBaseUrl) { const hit = tryJsFile(P.join(cfg.baseDir, spec)); if (hit) return { file: hit }; }
+    }
+    // SvelteKit's own $lib, when the tsconfig that spells it out is the generated .svelte-kit/ one, which isn't in the repo
+    if (spec === '$lib' || spec.startsWith('$lib/')) {
+      const app = svelteKitApp(P.dirname(from));
+      const hit = app && tryJsFile(P.join(app, 'src/lib', spec.slice(5) || 'index'));
+      return hit ? { file: hit } : { unresolved: true };
     }
     const wf = wayfinder(from, mapped.length ? mapped : /^[@~#]\/(actions|routes|wayfinder)(\/|$)/.test(spec) ? [spec.slice(2)] : []);
     if (wf) return wf;
@@ -328,6 +344,48 @@ export function createResolver(root, files) {
 
   // ---- Rust ----
   const crateRoots = dirsWith('Cargo.toml').map((d) => (d === '.' ? 'src' : `${d}/src`)).sort((a, b) => b.length - a.length);
+  // The crates in the scanned code: the name code uses for each, the file its library starts at, and the
+  // dependencies its Cargo.toml takes under another name (`jobs = { package = "job-file", … }`)
+  const crates = dirsWith('Cargo.toml').map((dir) => {
+    let toml = '';
+    try { const file = path.join(root, dir, 'Cargo.toml'); if (fs.statSync(file).size <= MAX_CONFIG_BYTES) toml = fs.readFileSync(file, 'utf8'); } catch {}
+    const sections = {}, renamed = new Map();
+    let section = '';
+    for (const line of toml.split('\n')) {
+      const head = /^\s*\[+\s*([^\]]{1,200}?)\s*\]+/.exec(line);
+      if (head) { section = head[1]; continue; }
+      const kv = /^\s*(name|path|package)\s*=\s*["']([^"'\n]{1,300})["']/.exec(line);
+      if (kv) (sections[section] ??= {})[kv[1]] ??= kv[2];
+      const dep = /dependencies$/.test(section) && /^\s*"?([\w-]{1,100})"?\s*=\s*\{[^\n]{0,1000}?\bpackage\s*=\s*["']([\w-]{1,100})["']/.exec(line);
+      if (dep) renamed.set(rustName(dep[1]), rustName(dep[2]));
+    }
+    for (const [s, v] of Object.entries(sections)) { const dep = /dependencies\.([\w-]+)$/.exec(s); if (dep && v.package) renamed.set(rustName(dep[1]), rustName(v.package)); }
+    const lib = P.normalize(P.join(dir, sections.lib?.path || 'src/lib.rs'));
+    return { dir, name: rustName(sections.lib?.name || sections.package?.name || ''), pkg: rustName(sections.package?.name || ''), lib, renamed };
+  });
+  const cratesNamed = new Map();
+  for (const c of crates) for (const n of new Set([c.name, c.pkg])) if (n && fileSet.has(c.lib)) cratesNamed.set(n, [...(cratesNamed.get(n) || []), c]);
+  const crateCache = new Map();
+  /** The file a path into another crate of the code leads to: its module's, or the library's own. */
+  const crateFile = (from, segs) => {
+    const own = crates.filter((c) => c.dir === '.' || from.startsWith(c.dir + '/')).sort((a, b) => b.dir.length - a.dir.length)[0];
+    const name = own?.renamed.get(segs[0]) || segs[0];
+    const list = cratesNamed.get(name);
+    if (!list) return null;
+    // two crates of one name (in two repos): the one nearest to the file using it
+    const near = (c) => { const a = c.dir.split('/'), b = from.split('/'); let n = 0; while (n < a.length && a[n] === b[n]) n++; return n; };
+    const key = `${P.dirname(from)}|${name}`;
+    if (!crateCache.has(key)) crateCache.set(key, list.length === 1 ? list[0] : [...list].sort((a, b) => near(b) - near(a))[0]);
+    const c = crateCache.get(key);
+    return rustModule(P.dirname(c.lib), segs.slice(1, 21)) || c.lib;
+  };
+  const rustModule = (base, segs) => {
+    for (let k = segs.length; k >= 1; k--) {
+      const b = P.join(base, segs.slice(0, k).join('/'));
+      for (const c of [b + '.rs', b + '/mod.rs']) if (fileSet.has(c)) return c;
+    }
+    return null;
+  };
   const resolveRust = (from, imp) => {
     const dir = P.dirname(from);
     const stem = P.basename(from, '.rs');
@@ -336,18 +394,17 @@ export function createResolver(root, files) {
       for (const c of [`${base}/${imp.spec}.rs`, `${base}/${imp.spec}/mod.rs`]) if (fileSet.has(c)) return { file: c };
       return { unresolved: true };
     }
-    const segs = imp.spec.split('::');
+    const segs = imp.spec.split('::').filter(Boolean);
+    if (!segs.length) return { unresolved: true };
     if (segs[0] === 'crate') {
       const cr = crateRoots.find((r) => from.startsWith(r + '/'));
       if (!cr) return { unresolved: true };
-      const rest = segs.slice(1, 21);
-      for (let k = rest.length; k >= 1; k--) {
-        const b = `${cr}/${rest.slice(0, k).join('/')}`;
-        for (const c of [b + '.rs', b + '/mod.rs']) if (fileSet.has(c)) return { file: c };
-      }
-      return { unresolved: true };
+      const hit = rustModule(cr, segs.slice(1, 21));
+      return hit ? { file: hit } : { unresolved: true };
     }
     if (RUST_STD.has(segs[0])) return { builtin: true };
+    const other = crateFile(from, segs);
+    if (other) return other === from ? { builtin: true } : { file: other };
     return { external: segs[0], eco: 'cargo' };
   };
 

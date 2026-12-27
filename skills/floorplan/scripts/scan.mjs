@@ -251,6 +251,7 @@ const scan = {
   version: 1,
   generatedAt: new Date().toISOString(),
   root: toPosix(root),
+  ...(Number(args['max-file-kb']) ? { maxFileKb: Number(args['max-file-kb']) } : {}), // so a refresh reads the same files
   rootName: path.basename(root),
   repos,
   skipped: found.skipped,
