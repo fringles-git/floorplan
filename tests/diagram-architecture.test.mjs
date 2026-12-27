@@ -153,8 +153,8 @@ test('an unknown type lists the available types, and a type not built yet is ref
     assert.match(unknown, /unknown diagram "pie"/);
     assert.match(unknown, /architecture \(done\)/);
     assert.match(unknown, /sequence \(done\)/);
-    assert.match(unknown, /erd \(next\)/);
-    const planned = failureOf(() => run('build.mjs', root, '--diagram', 'erd'));
+    assert.match(unknown, /erd \(done\)/);
+    const planned = failureOf(() => run('build.mjs', root, '--diagram', 'workflow'));
     assert.match(planned, /not built yet/);
     assert.equal(fs.existsSync(path.join(root, 'floorplan', 'diagram-pie.html')), false);
   } finally { cleanup(root); }

@@ -145,12 +145,12 @@ test('a failed write keeps the previous diagram', () => {
   } finally { cleanup(root); }
 });
 
-test('asking for ERD still says it is not built yet', () => {
+test('a type that is not built yet says so and writes nothing', () => {
   const root = makeProject(FILES, { arch: ARCH });
   try {
     scanAndBuild(root);
-    const planned = failureOf(() => run('build.mjs', root, '--diagram', 'erd'));
-    assert.match(planned, /the erd diagram is not built yet/);
-    assert.equal(fs.existsSync(path.join(root, 'floorplan', 'diagram-erd.html')), false);
+    const planned = failureOf(() => run('build.mjs', root, '--diagram', 'workflow'));
+    assert.match(planned, /the workflow diagram is not built yet/);
+    assert.equal(fs.existsSync(path.join(root, 'floorplan', 'diagram-workflow.html')), false);
   } finally { cleanup(root); }
 });

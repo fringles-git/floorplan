@@ -8,11 +8,12 @@ import { checkGraph } from './graph-check.mjs';
 import { writeFilesAtomic } from './atomic-write.mjs';
 import { renderArchitecture } from './diagram-architecture.mjs';
 import { renderSequence } from './diagram-sequence.mjs';
+import { renderErd } from './diagram-erd.mjs';
 
 export const DIAGRAMS = {
   architecture: { title: 'Architecture', status: 'done', build: renderArchitecture },
   sequence: { title: 'Sequence', status: 'done', build: renderSequence },
-  erd: { title: 'ERD', status: 'next', build: null },
+  erd: { title: 'ERD', status: 'done', build: renderErd },
   workflow: { title: 'Workflow', status: 'planned', build: null },
   'data-flow': { title: 'Data Flow', status: 'planned', build: null },
   lifecycle: { title: 'Lifecycle', status: 'planned', build: null },
@@ -53,6 +54,9 @@ export async function runDiagram(args) {
   const problems = checkGraph(graph);
   if (problems.length) {
     await fail(`graph.json failed its contract check, so no ${type} diagram was drawn (the last good map is left as it was): ${problems.slice(0, 5).join('; ')}${problems.length > 5 ? `; and ${problems.length - 5} more` : ''}`);
+  }
+  if (type === 'erd' && !graph.dataModel && !graph.meta.blueprint && !graph.meta.knowledge) {
+    await fail('this map was made before Floorplan recorded tables: run scan.mjs and build.mjs again, then draw the ERD');
   }
   const file = diagramFile(outDir, type);
   try { writeDiagram(file, entry.build(graph)); } catch (e) {

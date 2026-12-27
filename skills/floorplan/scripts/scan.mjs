@@ -19,6 +19,7 @@ import { findConcepts } from './lib/concepts.mjs';
 import { sketch } from './lib/sketch.mjs';
 import { findIssues } from './lib/health.mjs';
 import { findScreens } from './lib/screens.mjs';
+import { findTables } from './lib/data-model.mjs';
 import { createResolver, applyGlobalUsings } from './lib/resolve.mjs';
 import { resolveRoutes, matchCalls, matchWayfinder, inertiaLinks } from './lib/routes.mjs';
 import { nuxtAutoImports } from './lib/nuxt.mjs';
@@ -125,10 +126,11 @@ for (const { path: p, repo } of fileList) {
         if (concepts.length) f.concepts = concepts;
         f.sig = hash(JSON.stringify([(f.symbols || []).map((s) => s.name).sort(), [...(f.routes || []), ...(f.symfony?.classes || []).flatMap((c) => c.routes)].map((r) => `${r.method || r.methods} ${r.path}`).sort(), f.doc || '']));
       }
-      // extension hooks: per-file health findings (lib/health.mjs) and app screens (lib/screens.mjs)
+      // extension hooks: per-file health findings (lib/health.mjs), app screens (lib/screens.mjs) and database tables (lib/data-model.mjs)
       if (src.length) {
         try { const iss = findIssues(src, f); if (iss?.length) f.issues = iss; } catch (e) { f.healthError = String(e.message || e); }
         try { const scr = findScreens(src, f); if (scr?.length) f.screens = scr; } catch (e) { f.screensError = String(e.message || e); }
+        if (category === 'code') try { const tables = findTables(src, f); if (tables.length) f.tables = tables; } catch (e) { f.tablesError = String(e.message || e); }
       }
         // taken before the cross-file passes change the entry, so a later scan can re-use it as it was read
         fingerprints.set(p, { ...fp, category, lang, analysis: analysisOf(f) });
@@ -262,6 +264,7 @@ const scan = {
     ...(f.screens ? { screens: f.screens } : {}),
     ...(f.triggers ? { triggers: f.triggers } : {}),
     ...(f.concepts ? { concepts: f.concepts } : {}),
+    ...(f.tables ? { tables: f.tables } : {}),
   })),
   edges: [...edgeMap.values()].map(({ from, to, names, count, dynamic, line, lines }) => ({
     from, to, ...(names.length ? { names } : {}),
@@ -275,6 +278,7 @@ const scan = {
   routes,
   http,
   hosts,
+  dataModel: true, // this scan looked for tables, so a map without any has none (an older scan never looked)
 };
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
 scan.fingerprints = { analyser, files: Object.fromEntries([...fingerprints].map(([f, v]) => [f, { sha: v.sha, size: v.size }])) };

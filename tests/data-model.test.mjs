@@ -1,0 +1,267 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { lib, makeProject, run, scanAndBuild, readGraph, readJson, cleanup, benignText, controlMs, timedMs, assertWithinBudget } from './helpers.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const { findTables, buildDataModel } = await lib('data-model.mjs');
+const LANGS = { sql: 'sql', ts: 'typescript', js: 'javascript', py: 'python' };
+
+/** The model of a few files, as the scan and the build make it. */
+function modelOf(files, repoOf = () => '.') {
+  return buildDataModel(Object.entries(files).map(([p, src]) => ({ path: p, repo: repoOf(p), tables: findTables(src, { path: p, lang: LANGS[p.split('.').pop()], category: 'code' }) })));
+}
+const table = (m, id) => m.tables.find((t) => t.id === id);
+const cols = (m, id) => table(m, id).cols.map((c) => c.n);
+const col = (m, id, n) => table(m, id).cols.find((c) => c.n === n);
+const links = (m) => m.relations.map((r) => `${r.from}.${r.cols.join('+')} -> ${r.to}${r.refs.length ? `.${r.refs.join('+')}` : ''}${r.one ? ' one' : ''}${r.optional ? ' optional' : ''}`);
+
+test('SQL: columns, types, keys and lines, with nothing taken from defaults, checks or comments', () => {
+  const m = modelOf({ 'db/schema.sql': `-- create table ghost (id int);
+create table if not exists public.users (
+  id uuid primary key default gen_random_uuid(),
+  email text not null unique,
+  token text default 'sk_live_not_for_the_map', -- secret, "quoted"
+  key text not null,
+  balance numeric(10, 2) check (balance is not null and balance > 0),
+  created_at timestamp with time zone not null default now(),
+  constraint email_ok check (email <> 'a, b')
+);
+CREATE TABLE "Orders" (
+  "id" bigserial,
+  "userId" uuid not null references public.users (id) on delete cascade,
+  coupon int,
+  PRIMARY KEY ("id")
+);
+` });
+  assert.deepEqual(cols(m, 'users'), ['id', 'email', 'token', 'key', 'balance', 'created_at']);
+  assert.equal(table(m, 'users').l, 2);
+  assert.deepEqual(col(m, 'users', 'email'), { n: 'email', t: 'text', u: 1, nn: 1, l: 4 });
+  assert.equal(col(m, 'users', 'balance').t, 'numeric(10,2)');
+  assert.equal(col(m, 'users', 'balance').nn, undefined, 'a NOT NULL inside a CHECK says nothing about the column');
+  assert.equal(col(m, 'users', 'created_at').t, 'timestamp with time zone');
+  assert.equal(table(m, 'orders').name, 'Orders');
+  assert.equal(col(m, 'orders', 'id').pk, 1);
+  assert.deepEqual(links(m), ['orders.userId -> users.id']);
+  assert.doesNotMatch(JSON.stringify(m), /sk_live|ghost|gen_random/);
+});
+
+test('SQL: migrations are replayed in file order', () => {
+  const m = modelOf({
+    'supabase/migrations/001_init.sql': `create table teams (id int primary key, title text);
+create table members (id int primary key, team int, nick text, old text);
+create table scrap (id int primary key, team_id int references teams(id));
+create table profiles (id uuid primary key references auth.users(id), bio text);`,
+    'supabase/migrations/002_change.sql': `alter table members add column if not exists owner_id int not null references teams (id), drop column old;
+alter table members rename column team to team_id;
+alter table only members add constraint members_team_fk foreign key (team_id) references teams(id);
+alter table members alter column nick type varchar(80), alter column nick set not null;
+alter table teams rename to groups;
+drop table if exists scrap cascade;
+create unique index on members (nick);
+create unique index on members (team_id) where nick is not null;`,
+    'supabase/migrations/003_fk.sql': 'alter table members drop constraint members_owner_id_fkey;',
+  });
+  assert.deepEqual(m.tables.map((t) => t.id), ['auth.users', 'groups', 'members', 'profiles']);
+  assert.deepEqual(cols(m, 'members'), ['id', 'team_id', 'nick', 'owner_id']);
+  assert.deepEqual({ ...col(m, 'members', 'nick'), l: 0 }, { n: 'nick', t: 'varchar(80)', u: 1, nn: 1, l: 0 });
+  assert.deepEqual(links(m), ['members.team_id -> groups.id optional', 'profiles.id -> auth.users.id one']);
+  assert.equal(table(m, 'auth.users').external, true, "Supabase's own table is an outside one");
+  assert.equal(m.relations[0].f, 'supabase/migrations/002_change.sql', 'a link added later points at the file that adds it');
+});
+
+test('SQL: down migrations, function bodies, loaded rows and temporary tables are left out; DO blocks count', () => {
+  const m = modelOf({
+    'migrations/1.up.sql': 'create table a (id int primary key);',
+    'migrations/1.down.sql': 'drop table a;',
+    'migrations/2.sql': '-- +goose Up\ncreate table b (id int primary key, a_id int);\n-- +goose Down\ndrop table b;\n',
+    'migrations/3.sql': `create function f() returns void as $body$ begin create table hidden (id int); end $body$ language plpgsql;
+create temp table t (id int);
+create table p1 partition of a for values in (1);
+COPY public.a (id) FROM stdin;
+don't; create table loaded (id int);
+\\.
+DO $$ BEGIN
+ ALTER TABLE "b" ADD CONSTRAINT "b_a" FOREIGN KEY ("a_id") REFERENCES "public"."a"("id") ON DELETE no action;
+EXCEPTION WHEN duplicate_object THEN null; END $$;
+create table c (id int primary key);`,
+    'tests/fixtures/x.sql': 'create table fixture (id int);',
+  });
+  assert.deepEqual(m.tables.map((t) => t.id), ['a', 'b', 'c']);
+  assert.deepEqual(links(m), ['b.a_id -> a.id optional']);
+});
+
+test('SQL: MySQL and SQL Server spellings', () => {
+  const m = modelOf({ 'schema.sql': `CREATE TABLE \`users\` (
+  \`id\` int(11) NOT NULL AUTO_INCREMENT,
+  \`role\` enum('it\\'s','b,c') NOT NULL COMMENT 'who; what',
+  \`boss\` int(11) DEFAULT NULL,
+  PRIMARY KEY (\`id\`), KEY \`idx\` (\`boss\`), UNIQUE KEY \`u\` (\`role\`),
+  CONSTRAINT \`fk\` FOREIGN KEY (\`boss\`) REFERENCES \`users\` (\`id\`)
+) ENGINE=InnoDB;
+ALTER TABLE \`users\` CHANGE \`boss\` \`manager\` bigint NOT NULL;
+CREATE TABLE [dbo].[Notes] ([Id] int IDENTITY(1,1) PRIMARY KEY, [Body] nvarchar(max) NULL)
+GO
+CREATE TABLE [dbo].[Tags] ([Id] int PRIMARY KEY)
+GO` });
+  assert.deepEqual(cols(m, 'users'), ['id', 'role', 'manager']);
+  assert.equal(col(m, 'users', 'role').t, 'enum');
+  assert.equal(col(m, 'users', 'role').u, 1);
+  assert.deepEqual(links(m), ['users.manager -> users.id']);
+  assert.deepEqual(cols(m, 'notes'), ['Id', 'Body']);
+  assert.ok(table(m, 'tags'));
+});
+
+test('cardinality: a link whose columns are unique, or the whole key, is one to one', () => {
+  const m = modelOf({ 's.sql': `create table a (x int, y int, primary key (x, y));
+create table one (x int not null, y int not null, primary key (x, y), foreign key (x, y) references a (x, y));
+create table half (x int not null, y int not null, z int, primary key (x, y, z), foreign key (x, y) references a);
+create table u (id int primary key, x int, y int, unique (x, y), foreign key (y, x) references a (y, x));` });
+  assert.deepEqual(links(m), ['half.x+y -> a.x+y', 'one.x+y -> a.x+y one', 'u.y+x -> a.y+x one optional']);
+});
+
+test('Drizzle: tables, column names, references across files and composite keys; SQL for the same table is one box', () => {
+  const m = modelOf({
+    'src/db/users.ts': `import { pgTable, serial, text } from 'drizzle-orm/pg-core';
+export const users = pgTable('users', { id: serial('id').primaryKey(), fullName: text('full_name').notNull().unique(), nick: text() });`,
+    'src/db/posts.ts': `import { pgTable, integer, primaryKey, pgSchema } from 'drizzle-orm/pg-core';
+import { users } from './users';
+const app = pgSchema('app');
+export const posts = app.table('posts', {
+  id: integer('id').primaryKey(), // the id
+  authorId: integer('author_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  parent: integer('parent_id').references((): AnyPgColumn => posts.id),
+});
+export const likes = pgTable('likes', { u: integer('user_id').notNull().references(() => users.id), p: integer('post_id').notNull() }, (t) => ({ pk: primaryKey({ columns: [t.u, t.p] }) }));`,
+    'drizzle/0000.sql': 'CREATE TABLE "users" ("id" serial PRIMARY KEY NOT NULL, "full_name" text NOT NULL);',
+  });
+  assert.deepEqual(m.tables.map((t) => `${t.id} ${t.from}`), ['app.posts Drizzle', 'likes Drizzle', 'users SQL']);
+  assert.deepEqual(table(m, 'likes').cols.map((c) => [c.n, c.pk]), [['user_id', 1], ['post_id', 1]]);
+  assert.deepEqual(links(m), ['app.posts.author_id -> users.id', 'app.posts.parent_id -> app.posts.id optional', 'likes.user_id -> users.id']);
+});
+
+test('TypeORM: entities, join columns and one-to-one', () => {
+  const m = modelOf({ 'src/entities.ts': `import { Entity, Column } from 'typeorm';
+@Entity('people')
+export class User {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ type: 'varchar', unique: true }) email: string;
+  @Column({ nullable: true }) age?: number;
+  @OneToMany(() => Order, (o) => o.user) orders: Order[];
+}
+@Entity()
+export class OrderLine {
+  @PrimaryGeneratedColumn()
+  id: number;
+  @ManyToOne(() => User, (u) => u.orders, { nullable: false })
+  @JoinColumn({ name: 'user_id' })
+  user: User;
+  @OneToOne(() => User) @JoinColumn() gift: User;
+}` });
+  assert.deepEqual(cols(m, 'people'), ['id', 'email', 'age']);
+  assert.equal(col(m, 'people', 'age').nn, undefined);
+  assert.deepEqual(links(m), ['order_line.giftId -> people.id one optional', 'order_line.user_id -> people.id']);
+});
+
+test('SQLAlchemy: declarative classes, Mapped columns, Flask models and Table()', () => {
+  const m = modelOf({ 'app/models.py': `from sqlalchemy import Column, Integer, String, ForeignKey, Table
+class Base(DeclarativeBase):
+    pass
+
+class User(Base):
+    """Someone's account."""
+    __tablename__ = "users"
+    id = Column(Integer, primary_key=True)  # the key
+    email = Column(String(255), unique=True, nullable=False)
+    nick: Mapped[Optional[str]] = mapped_column(String(30))
+    age: Mapped[int]
+    posts: Mapped[list["Post"]] = relationship(back_populates="user")
+
+class BlogPost(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+
+tags = Table('tags', Base.metadata, Column('post_id', ForeignKey('blog_post.id'), primary_key=True), Column('name', String))
+` });
+  assert.deepEqual(cols(m, 'users'), ['id', 'email', 'nick', 'age']);
+  assert.deepEqual([col(m, 'users', 'email').t, col(m, 'users', 'nick').nn, col(m, 'users', 'age').nn], ['string', undefined, 1]);
+  assert.deepEqual(links(m), ['blog_post.user_id -> users.id', 'tags.post_id -> blog_post.id one']);
+});
+
+test('Django: app table names, the implied id, self links and the user model', () => {
+  const m = modelOf({
+    'shop/models.py': `from django.conf import settings
+from django.db import models
+
+class Stamped(models.Model):
+    created = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        abstract = True
+
+class Category(models.Model):
+    name = models.CharField(max_length=80, unique=True)
+    parent = models.ForeignKey('self', null=True, on_delete=models.CASCADE)
+
+class Order(Stamped):
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    category = models.OneToOneField(Category, on_delete=models.CASCADE)
+    class Meta:
+        db_table = "orders"
+`,
+    'shop/migrations/0001_initial.py': 'from django.db import models\nclass Migration(models.Model):\n    x = models.IntegerField()\n',
+  });
+  assert.deepEqual(m.tables.map((t) => t.id), ['auth_user', 'orders', 'shop_category']);
+  assert.deepEqual(cols(m, 'orders'), ['id', 'owner_id', 'category_id']);
+  assert.deepEqual(links(m), ['orders.category_id -> shop_category.id one', 'orders.owner_id -> auth_user', 'shop_category.parent_id -> shop_category.id optional']);
+});
+
+test('two repos with a table of the same name keep one each', () => {
+  const m = modelOf({ 'a/s.sql': 'create table users (id int primary key);', 'b/s.sql': 'create table users (id int primary key, a int references users(id));' }, (p) => p[0]);
+  assert.deepEqual(m.tables.map((t) => t.id), ['a:users', 'b:users']);
+  assert.deepEqual(links(m), ['b:users.a -> b:users.id optional']);
+});
+
+test('hostile inputs are read in time', () => {
+  const size = 400_000, file = (lang) => ({ path: `x.${lang}`, lang: LANGS[lang], category: 'code' });
+  const full = (head, unit) => head + unit.repeat(Math.ceil(size / unit.length));
+  const control = controlMs(() => findTables(benignText(size), file('sql')));
+  for (const [label, lang, src] of [
+    ['unclosed tables', 'sql', full('', 'create table a (b int, ')],
+    ['open brackets', 'sql', full('create table a ', '(')],
+    ['open quotes', 'sql', full('', `create table "a ('`)],
+    ['dollar tags', 'sql', full('', '$a$ $b$ ; ')],
+    ['spaces after create', 'sql', full('create', ' ')],
+    ['many alters', 'sql', full('create table a (id int);', 'alter table a add b int;')],
+    ['unclosed drizzle tables', 'ts', full("import 'drizzle-orm/pg-core';", "const a = pgTable('a', { ")],
+    ['unclosed entities', 'ts', full("import 'typeorm';", "@Entity() class A { @Column( ")],
+    ['nested classes', 'py', full('import sqlalchemy\n', '  class A(B):\n')],
+    ['deep classes', 'py', 'import sqlalchemy\n' + Array.from({ length: 850 }, (_, i) => `${' '.repeat(i)}class A(B):\n`).join('')],
+    ['unclosed columns', 'py', full('import sqlalchemy\nclass A(B):\n    __tablename__ = "a"\n', '    a = Column(\n')],
+  ]) assertWithinBudget(label, timedMs(() => findTables(src, file(lang))), control, 40, 1500);
+});
+
+const NODES = [{ id: 'db', label: 'Database', kind: 'data', paths: ['supabase/**'] }, { id: 'web', label: 'Web', kind: 'ui', paths: ['web/**'] }];
+const FILES = { 'web/a.js': 'export const a = 1;\n', 'supabase/migrations/1.sql': 'create table notes (id int primary key, owner uuid references auth.users(id));\n', 'supabase/migrations/2.sql': 'alter table notes add column body text;\n' };
+
+test('scan and build put the model in graph.json and keep it out of the map page', () => {
+  const root = makeProject(FILES, { arch: { project: { name: 'Notes' }, nodes: NODES } });
+  try {
+    scanAndBuild(root);
+    const { dataModel } = readGraph(root);
+    assert.deepEqual(dataModel.tables.map((t) => t.id), ['auth.users', 'notes']);
+    assert.deepEqual(cols(dataModel, 'notes'), ['id', 'owner', 'body']);
+    assert.doesNotMatch(fs.readFileSync(path.join(root, 'floorplan', 'index.html'), 'utf8'), /"dataModel":/);
+    run('scan.mjs', root); // re-uses every file's analysis
+    assert.ok(readJson(path.join(root, 'floorplan', '.cache', 'scan.json')).reuse.reused >= 3);
+    run('build.mjs', root, '--no-claude-md');
+    assert.deepEqual(readGraph(root).dataModel, dataModel);
+  } finally { cleanup(root); }
+});
+
+test('files the map ignores add no tables', () => {
+  const root = makeProject(FILES, { arch: { project: { name: 'Notes' }, nodes: NODES, ignore: ['supabase/**'] } });
+  try {
+    scanAndBuild(root);
+    assert.deepEqual(readGraph(root).dataModel, { tables: [], relations: [] });
+  } finally { cleanup(root); }
+});
