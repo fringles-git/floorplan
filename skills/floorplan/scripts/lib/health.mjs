@@ -36,8 +36,8 @@ function entropy(s) {
 }
 
 // Files where keys are usually fake: tests, fixtures, examples, docs.
-const TEST_FILE = /(^|\/)(tests?|__tests__|__mocks__|__fixtures__|spec|specs|e2e|cypress|fixtures?|test[-_]?data|mocks?)\/|\.(test|spec|stories)\.[a-z]+$|(^|\/)test_[^/]*\.py$|_test\.(py|go)$|(^|\/)conftest\.py$/i;
-const EXAMPLE_FILE = /(^|\/)(examples?|samples?|docs?|demo)\/|\.(example|sample|template|dist|tmpl)(\.|$)|(^|\/)[^/]*example[^/]*$/i;
+export const TEST_FILE = /(^|\/)(tests?|__tests__|__mocks__|__fixtures__|spec|specs|e2e|cypress|fixtures?|test[-_]?data|mocks?)\/|\.(test|spec|stories)\.[a-z]+$|(^|\/)test_[^/]*\.py$|_test\.(py|go)$|(^|\/)conftest\.py$/i;
+export const EXAMPLE_FILE = /(^|\/)(examples?|samples?|docs?|demo)\/|\.(example|sample|template|dist|tmpl)(\.|$)|(^|\/)[^/]*example[^/]*$/i;
 // The same "your key here" and "change this" words in Portuguese, Spanish, French and German, whole words only
 // (between separators), so a random key that happens to hold the letters "sua" or "ici" is still a key.
 const PLACEHOLDER_WORDS = 'generate'

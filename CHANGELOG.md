@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.9 (2026-12-27)
+
+- **ERD:** `build.mjs <root> --diagram erd` writes `floorplan/diagram-erd.html`: a box per database table with its columns, types and keys, a line per foreign key with its cardinality, and lists of relations and tables with the file and line that declare each. A project with no tables gets "No data model found".
+- **The scan records tables:** SQL files (migrations are replayed in file order, Supabase's included) and Drizzle, TypeORM, SQLAlchemy and Django models. The result is a new `dataModel` in `graph.json`, checked with the rest of the graph. It holds names, types, keys and lines, never default values. The map looks the same, and the copies made to share (`--artifact` and Export) leave the tables out. A map made by an older version needs a new scan and build before its ERD can be drawn.
+
 ## 0.11.8 (2026-12-20)
 
 - **Sequence diagram:** `build.mjs <root> --diagram sequence` writes `floorplan/diagram-sequence.html`: one section per flow, its steps as numbered arrows between one lifeline per part, each lifeline linked to the map and each step showing its file and line or node id. It covers the map's flows and each domain's flows, and it says so when there are none.

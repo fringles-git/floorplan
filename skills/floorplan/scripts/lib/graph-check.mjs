@@ -132,5 +132,35 @@ export function checkGraph(graph) {
       });
     }
   }
+  // the data model: every table once, declared in a mapped file (or an outside one), and every relation between two of them
+  const model = graph.dataModel;
+  if (model !== undefined && model !== null) {
+    if (!Array.isArray(model.tables) || !Array.isArray(model.relations)) bad('dataModel needs a tables list and a relations list');
+    else {
+      const tables = new Map();
+      const placed = (x, where) => {
+        if (!files.has(x.f)) bad(`${where}.f "${x.f}" is not a mapped file`);
+        if (!Number.isInteger(x.l) || x.l < 1) bad(`${where}.l must be a line number`);
+      };
+      model.tables.forEach((t, i) => {
+        const where = `dataModel.tables[${i}]`;
+        if (typeof t?.id !== 'string' || !t.id) return bad(`${where}.id is required`);
+        if (tables.has(t.id)) bad(`${where}.id "${t.id}" is listed twice`);
+        if (typeof t.name !== 'string' || !t.name) bad(`${where} ("${t.id}").name is required`);
+        if (!t.external) placed(t, where);
+        const cols = Array.isArray(t.cols) ? t.cols : [];
+        if (!Array.isArray(t.cols) || cols.some((c) => typeof c?.n !== 'string' || !c.n || typeof c.t !== 'string')) bad(`${where} ("${t.id}").cols must be a list of named columns`);
+        tables.set(t.id, new Set(cols.map((c) => c?.n)));
+      });
+      model.relations.forEach((r, i) => {
+        const where = `dataModel.relations[${i}]`;
+        if (!tables.has(r?.from)) return bad(`${where}.from "${r?.from}" is not a table`);
+        if (!tables.has(r.to)) bad(`${where}.to "${r.to}" is not a table`);
+        if (!Array.isArray(r.cols) || !r.cols.length || r.cols.some((c) => !tables.get(r.from).has(c))) bad(`${where}.cols must be columns of "${r.from}"`);
+        if (!Array.isArray(r.refs)) bad(`${where}.refs must be a list`);
+        placed(r, where);
+      });
+    }
+  }
   return problems;
 }
