@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.19 (2026-12-27)
+
+- **Sign-in hooks that leave early are read the right way round:** `if (path.startsWith('/login')) return` before the check in SvelteKit's `hooks.server.ts` or a Nuxt middleware means every other address is checked. 0.11.15 read it the opposite way, which could show an open endpoint as protected.
+- **Each method of a route file is judged on its own:** in Next.js and SvelteKit, a check in `POST` no longer hides an open `DELETE` beside it. Some projects will see new, real findings.
+
 ## 0.11.18 (2026-12-27)
 
 - **Search finds names by the words in them:** `user by id`, `userbyid` and `user_by_id` all find `getUserById`. Accents don't matter, `orders` finds `Order`, and a match in the name comes before one in the file name, the path or the description. Screen readers now hear which result is selected.

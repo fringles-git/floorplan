@@ -15,7 +15,7 @@ import { git, compileGlob, blockComments, blankBlockComments, forwardIndexOf, ca
 import { csRoutes, csCors, csStripeEvents, csStripeVerified, csBuildContext, csFinding } from './health-csharp.mjs';
 import { functionCode, methodCode } from './vercel.mjs';
 import { writtenChecks } from './js-checks.mjs';
-import { hookOf, hookGuard, hookCovers } from './file-routes.mjs';
+import { hookOf, hookGuard, hookCovers, handlerOnly } from './file-routes.mjs';
 import { jsShorthandHeads, stripCStyle, stripPhp, phpBare, phpBrackets, phpBudget, phpParts, phpSplit, phpStr, phpArrayBody, phpNamed, phpPairs } from './extract.mjs';
 
 export const lineIndex = (src) => {
@@ -1237,7 +1237,8 @@ function jsRoutes(src, f, out) {
       return;
     }
     if (r.framework === 'sveltekit' || r.framework === 'nuxt') {
-      if (NEXT_GUARD.test(src) || KIT_GUARD.test(src) || INLINE_CHECK.test(src) || comparesEnvSecret(jsCode, jsCode)) rec.via = 'inline';
+      const src = handlerOnly(jsCode, r.method); // (shadows the whole file's: each method is judged on its own)
+      if (NEXT_GUARD.test(src) || KIT_GUARD.test(src) || INLINE_CHECK.test(src) || comparesEnvSecret(jsCode, src)) rec.via = 'inline';
       if (SIGNATURE_CHECK.test(src)) rec.signed = true;
       // a Nuxt file with no method in its name answers them all; one that never looks at what was sent only reads
       if (r.method === 'GET' || (r.framework === 'nuxt' && r.method === 'ANY' && !/\bread\w{0,20}(?:Body|FormData)\b/.test(jsCode))) rec.nextGet = true;
@@ -1248,8 +1249,9 @@ function jsRoutes(src, f, out) {
     }
     if (r.framework === 'next') {
       if (SELF_CHECKING_ROUTES.test(src)) rec.via = 'library';
-      else if (NEXT_GUARD.test(src) || INLINE_CHECK.test(src) || comparesEnvSecret(jsCode, jsCode)) rec.via = 'inline';
-      if (SIGNATURE_CHECK.test(src)) rec.signed = true;
+      const own = handlerOnly(jsCode, r.method);
+      if (rec.via) { /* its library checks */ } else if (NEXT_GUARD.test(own) || INLINE_CHECK.test(own) || comparesEnvSecret(jsCode, own)) rec.via = 'inline';
+      if (SIGNATURE_CHECK.test(own)) rec.signed = true;
       const handler = nextHandler(src, r.method);
       if (METHOD_NOT_ALLOWED.test(handler) && !READS_PRIVATE.test(handler)) rec.notAllowed = true;
       if (r.method === 'GET') rec.nextGet = true;

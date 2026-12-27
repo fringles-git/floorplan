@@ -1,5 +1,7 @@
 // Endpoints whose address is where their file sits: SvelteKit's src/routes/api/items/+server.ts, and Nuxt's (Nitro's)
 // server/api/items/[id].get.ts and server/routes/feed.ts. Next.js's are read in extract.mjs.
+import { callArgs } from './common.mjs';
+
 const KIT = /(?:^|\/)routes\/((?:.*\/)?)\+server\.(?:t|j)s$/;
 const NUXT = /(?:^|\/)server\/(api|routes)\/(.+)\.[cm]?(?:t|j)s$/;
 // server/api/ is a common folder name in any project, so a Nuxt file has to hand over a handler as well
@@ -33,6 +35,29 @@ export function fileRoutes(file, code, at) {
 /** The framework that runs this file before its endpoints, or null. */
 export const hookOf = (file) => (/(^|\/)hooks\.server\.[jt]s$/.test(file) ? 'sveltekit' : /(^|\/)server\/middleware\/[^/]+\.[cm]?[jt]s$/.test(file) ? 'nuxt' : null);
 
+/**
+ * A route file's code without its other methods' handlers, so a check in POST says nothing about DELETE beside it.
+ * Helpers stay. A handler whose end can't be found stays too.
+ */
+export function handlerOnly(code, method) {
+  let out = code;
+  for (const m of [...code.matchAll(/^[ \t]*export\s+(?:async\s+)?(function|const|let)\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b/gm)].reverse()) {
+    if (m[2] === method) continue;
+    const from = m.index + m[0].length;
+    let i = -1;
+    if (m[1] === 'function') { const p = /^[^(]{0,200}\(/.exec(code.slice(from, from + 210)); i = p ? callArgs(code, from + p[0].length, 4000)?.end ?? -1 : -1; }
+    else {
+      const eq = /^[^=]{0,300}=\s{0,20}(?:async\s{1,5})?([\w$.]{0,100}(?:<[^>()]{0,100}>)?)\(/.exec(code.slice(from, from + 500));
+      i = eq ? callArgs(code, from + eq[0].length, 40000)?.end ?? -1 : -1;
+      if (eq?.[1] && i >= 0) { out = out.slice(0, m.index) + out.slice(i + 1); continue; } // withAuth(async () => { … })
+    }
+    const open = i < 0 ? null : /^[^{;]{0,300}\{/.exec(code.slice(i, i + 310));
+    const end = open && callArgs(code, i + open[0].length, 40000, '}')?.end;
+    if (end) out = out.slice(0, m.index) + out.slice(end + 1);
+  }
+  return out;
+}
+
 const READS_CALLER = /\blocals\.\w{0,40}(?:user|session|auth)|\bcookies\.get\(|\bgetCookie\(|\bauthorization\b|\bget(?:Token|Session|User|UserSession)\b|\brequireUserSession\b|\bserverSupabaseUser\b|\bjwt\.?verify\b|\bevent\.context\.\w{0,40}(?:user|session|auth)/i;
 const TURNS_AWAY = /\berror\(\s*40[13]\b|\bstatus(?:Code)?\s*:\s*40[13]\b|\brequireUserSession\b|\b(?:sendRedirect|redirect)\([^;\n]{0,200}(?:log-?in|sign-?in|auth)/i;
 
@@ -43,9 +68,23 @@ const TURNS_AWAY = /\berror\(\s*40[13]\b|\bstatus(?:Code)?\s*:\s*40[13]\b|\brequ
 export function hookGuard(kit, file, code) {
   if (!READS_CALLER.test(code) || !TURNS_AWAY.test(code)) return null;
   const only = [], except = [];
-  for (const m of code.matchAll(/(!?)\s{0,5}[\w.?]{0,100}\??\.(?:startsWith|includes)\(\s{0,20}["'`](\/[^"'`\n]{0,200})["'`]/g)) (m[1] ? except : only).push(m[2]);
-  // an address compared some other way (a pattern, a list, ===): which endpoints it covers, this can't tell
-  if (!only.length && !except.length && /\b(?:pathname|route\.id|event\.path|getRequestURL)\b/.test(code)) return null;
+  const PATH_TEST = /(!?)\s{0,5}[\w.?]{0,100}\??\.(?:startsWith|includes)\(\s{0,20}["'`](\/[^"'`\n]{0,200})["'`]/g;
+  let read = 0;
+  for (const m of [...code.matchAll(/\bif\s{0,5}\(/g)].slice(0, 200)) {
+    const args = callArgs(code, m.index + m[0].length, 2000);
+    const tests = args ? [...code.slice(m.index + m[0].length, args.end).matchAll(PATH_TEST)] : [];
+    if (!tests.length) continue;
+    read += tests.length;
+    const rest = args.end + 1, brace = /^\s*\{/.exec(code.slice(rest, rest + 200));
+    const block = brace && callArgs(code, rest + brace[0].length, 20000, '}');
+    const body = block ? code.slice(rest, block.end) : code.slice(rest, rest + 500).split(/[;\n]/).find((x) => x.trim()) || '';
+    // if (path.startsWith('/admin') && !user) error(401) checks /admin; if (path.startsWith('/login')) return … lets it by
+    const checks = TURNS_AWAY.test(body), leaves = !checks && /\breturn\b/.test(body);
+    if (!checks && !leaves) return null;
+    for (const t of tests) ((t[1] === '!') === checks ? except : only).push(t[2]);
+  }
+  // an address compared some other way (a pattern, a list, ===, a test kept in a variable): which endpoints it covers, this can't tell
+  if (read < [...code.matchAll(PATH_TEST)].length || (!read && /\b(?:pathname|route\.id|event\.path|getRequestURL)\b/.test(code))) return null;
   return { app: file.slice(0, file.search(kit === 'nuxt' ? /server\/middleware\// : /(?:src\/)?hooks\.server\./)), only, except };
 }
 
