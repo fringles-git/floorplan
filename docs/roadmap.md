@@ -33,12 +33,13 @@ Next time, only read what is newer than this.
 | 5 | CHANGE | P1 | fix | Sign-in checks missed: FastAPI guard on the parent router | #224 | tested | merged, our PR #40 |
 | 23 | CHANGE | P1 | fix | An open endpoint can look protected: the route right above a `router.use(...)` check is read as if the check were in its handler | found while fixing #244 | tested | merged, our PR #41 |
 | 6 | CHANGE | P1 | fix | Layout fails when a flow runs through an outside service | #236 | tested | already handled: 0 of 300 random layouts rejected, 188 with the original's rule |
-| 7 | CHANGE | P1 | fix | Repos inside a root repo are not found | #226, PR #235 | tested | built, 0.11.13 |
+| 7 | CHANGE | P1 | fix | Repos inside a root repo are not found | #226, PR #235 | tested | merged, our PR #42 |
 | 24 | ADD | P2 | feat | A setting to leave a repo or folder out of the map | follows from #226 | idea | todo |
-| 8 | CHANGE | P2 | fix | Wrong address: Go router groups lose their prefix | PR #134 | reproduced | todo |
-| 9 | CHANGE | P2 | fix | Wrong address: Laravel `->group([files])` loses its prefix | #237 | reproduced | todo |
+| 8 | CHANGE | P2 | fix | Wrong address: Go router groups lose their prefix | PR #134 | tested on gotify, chi | built, 0.11.14 |
+| 25 | CHANGE | P3 | fix | Go groups handed to a function in another file (`orders.Register(api)`), and chi's `Mount`, still lose their prefix | found while fixing #134 | reproduced | todo |
+| 9 | CHANGE | P2 | fix | Wrong address: Laravel `->group([files])` loses its prefix | #237 | tested | built, 0.11.14 |
 | 10 | ADD | P2 | feat | Endpoints: Express `.route().get().post()` | PR #136 | reproduced | todo |
-| 11 | ADD | P2 | feat | Endpoints: Go 1.22 `"POST /path"` patterns | PR #134 | reproduced | todo |
+| 11 | ADD | P2 | feat | Endpoints: Go 1.22 `"POST /path"` patterns | PR #134 | tested | built, 0.11.14 |
 | 12 | ADD | P2 | feat | Endpoints: SvelteKit and Nuxt | PR #138 | reproduced | todo |
 | 13 | CHANGE | P2 | fix | Endpoints: Spring mapping without a path of its own | PR #165 | reproduced | todo |
 | 14 | CHANGE | P2 | fix | Imports not linked: SvelteKit `$lib` | PR #230 | reproduced | todo |

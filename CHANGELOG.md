@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.14 (2026-12-27)
+
+- **Go endpoints carry their group's address:** routes on a Gin, Echo, Fiber, chi or gorilla/mux group showed up without it (`/orders` instead of `/api/orders`). Nested groups, chi's `Route` closures and chained routes are followed, and a prefix stays with its own variable, since Go reuses names like `api` and `r` (upstream #134).
+- **Go 1.22 patterns:** `mux.HandleFunc("GET /orders/{id}", …)` is now read, with its method.
+- **Laravel route files loaded as a list:** `->group([base_path('routes/api.php'), …])` and `$this->loadRoutesFrom(…)` now load each file, under the group's prefix and middleware (upstream #237).
+- Go requests such as `http.Post("/orders", …)` are no longer listed as endpoints.
+
 ## 0.11.13 (2026-12-27)
 
 - **Repos inside a repo are found:** when the folder you map is itself a git repo, the scan stopped there and missed the repos in folders it doesn't track, such as clones it ignores (upstream #226). They're now mapped with it. Submodules, linked worktrees, `node_modules`, `vendor` and dot folders are still left out.
