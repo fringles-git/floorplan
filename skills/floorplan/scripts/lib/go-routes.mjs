@@ -195,7 +195,12 @@ export function goFile(code, at) {
         put(inner.mw, items(rest.slice(first ? 1 : 0).filter(([a]) => !/^\s*func\b/.test(bare.slice(a, a + 40))), v));
         v = inner;
       } else if (call === 'Use') {
-        put(v.mw, items(rest.filter(([a]) => bare[a] !== '"'), v));
+        // Fiber: app.Use("/admin", auth) and app.Use([]string{"/a", "/b"}, auth) cover those addresses only
+        const at0 = rest[0] && code.slice(rest[0][0], Math.min(rest[0][1], rest[0][0] + 2000)).trim();
+        const under = first ? [first.text] : /^\[\]\s*string\s*\{/.test(at0 || '') ? [...at0.matchAll(/"([^"\n]{0,300})"/g)].map((x) => x[1]) : null;
+        const given = items(under ? rest.slice(1) : rest, v);
+        const maybePath = !under && given.length > 1 && !given[0].inline && !given[0].args && given[0].n; // a name that may be an address
+        put(v.mw, given.map((x, k) => ({ ...x, ...(under ? { under: under.map((p) => join(v.prefix, p) || '/') } : {}), ...(maybePath && k ? { after: maybePath } : {}) })));
       } else if (call === 'With') v = router(v.root, v.prefix, [...v.mw, ...items(rest, v)], v);
       else if (call === 'Subrouter') v = router(v.root, v.prefix, [...v.mw], v);
       else if (call === 'Mount') {
@@ -289,6 +294,10 @@ function goFuncs(code, bare, close) {
   return out;
 }
 
+// a request being looked at: its headers, cookies or session, or itself handed to something that may
+const READS_CALLER = /\b(?:Header|GetHeader|Cookies?|BasicAuth|Authorization|Locals|Context\(\)\.Value|FormValue|Query|TLS)\b|\.Get\(|(?<!\b(?:Error|JSON|Render|Respond|Redirect|Write\w{0,20}|String|Status|SendString|ServeHTTP|next|Next|Printf?|Println|Info|Warn|Debug)\s{0,2})\((?:[^()\n]{0,80},\s{0,5})?(?:r|req|request|c|ctx)\s{0,5}[,)]/;
+// refusing a forged form or another site's page says nothing about who is calling
+const FORGERY = /[cx]srf|origin|referr?er/i;
 const REFUSES = /(?<![=!]=\s{0,3}(?:http\.|fiber\.)?|case\s{1,5}(?:http\.|fiber\.)?|\w)(?:Status)?(?:(Unauthorized|401|ErrUnauthorized|Unauthenticated)|(Forbidden|403|ErrForbidden))(?!\w)|\b(?:Redirect|RedirectTo)\([^\n]{0,200}(?:log-?in|sign-?in)/gi;
 const ABOUT_CALLER = /\b\w*(?:user|token|session|role|admin|claims|auth|permission|principal|account)\w*/i;
 const GOES_ON = /\.Next\(\s*\)|\bnext\s*\(|\bnext\.\w+\(|\b(?:h|handler)\.ServeHTTP\(/;
@@ -321,6 +330,7 @@ function summary(code, bare, close, from, to, params) {
     const gate = chain.map(([, , h]) => /^(!?)\s*(\w+)$/.exec(h)).find((g) => g && params.includes(g[2]));
     const soft = !!m[2];
     if (soft && !ABOUT_CALLER.test(real)) continue;
+    if (chain.some(([, , h]) => FORGERY.test(h))) continue;
     no.push({ ...(gate ? { gate: [params.indexOf(gate[2]), !gate[1]] } : {}), ...(soft ? { soft } : {}) });
     if (!chain.length) always = true;
   }
@@ -331,10 +341,13 @@ function summary(code, bare, close, from, to, params) {
     else if (chain.some(([, , h]) => MISSING.test(h))) pass = true;
   }
   for (const m of [...text.matchAll(/(?<![\w.])((?:[A-Za-z_]\w{0,80}\.){0,5}[A-Za-z_]\w{0,80})\(/g)].slice(0, 200)) {
-    if (KEYWORD.test(m[1])) continue;
+    if (KEYWORD.test(m[1]) || /(?:^|\.)(?:ServeHTTP|[nN]ext)$/.test(m[1])) continue; // letting the request go on isn't a check
     const i = from + m.index, head = inHead(i), chain = around(i);
     const body = head && bare.slice(head[0], head[1]);
-    calls.push({ n: m[1], how: head ? (/\breturn\b/.test(body) && !GOES_ON.test(body) && !chain.length ? 'must' : 'may') : chain.length ? 'may' : 'must', ...(/\bSkip/.test(bare.slice(i, Math.min(close(i + m[0].length - 1), i + 2000))) ? { skip: true } : {}) });
+    const gate = chain.map(([, , h]) => /^(!?)\s*(\w+)$/.exec(h)).find((g) => g && params.includes(g[2]));
+    // what it's handed that a check could turn on: true, false, or one of this function's own parameters
+    const given = params.length || /\b(?:true|false)\b/.test(bare.slice(i, i + 300)) ? argsOf(bare, close, i + m[0].length - 1).slice(0, 8).map(([x, y]) => { const t = bare.slice(x, Math.min(y, x + 90)).trim(); return /^(?:true|false)$/.test(t) ? t : params.includes(t) ? params.indexOf(t) : null; }) : [];
+    calls.push({ n: m[1], ...(gate ? { gate: [params.indexOf(gate[2]), !gate[1]] } : {}), ...(given.some((x) => x !== null) ? { given } : {}), how: head ? (/\breturn\b/.test(body) && !GOES_ON.test(body) && !chain.length ? 'must' : 'may') : chain.length ? 'may' : 'must', ...(/\b(?:Skip|Next\s*:|Filter\s*:)/.test(bare.slice(i, Math.min(close(i + m[0].length - 1), i + 2000))) ? { skip: true } : {}) });
   }
-  return { no, calls, always, pass, skipper };
+  return { no, calls, always, pass, skipper, ...(READS_CALLER.test(real) || ABOUT_CALLER.test(text.replace(/\b\w*(?:Unauthorized|Unauthenticated)\w*/g, '')) ? { reads: true } : {}) };
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.26 (2026-12-27)
+
+- **Health could call open Go and Spring endpoints "protected" (0.11.20 to 0.11.25).** Fixed:
+  - Go: `app.Use("/admin", auth)` was taken to cover every address; now it covers that one.
+  - Go: any package under `gofiber/contrib`, such as monitoring or websockets, counted as a sign-in check. Now only the ones that check a caller do.
+  - Go: a refusal that never looks at the request, or that is about forged forms (CSRF) or another site's page, isn't a sign-in check. `Required(false)` is off even when a helper does the refusing.
+  - Spring: rules kept in another method or class, and rules in another module, are "can't tell" instead of protected. Spring Boot's default lock doesn't count when `SecurityAutoConfiguration` is excluded.
+
 ## 0.11.25 (2026-12-27)
 
 - **How does this reach…?** Right-click anything on the map, search for something else, and the shortest chain between the two plays step by step, wherever they are in the project. If it only goes the other way, that's what you see, and the map says so. (**R** still traces between two cards on the same screen.)

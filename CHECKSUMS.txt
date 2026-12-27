@@ -1,15 +1,15 @@
-# Floorplan 0.11.25: SHA-256 of every file the plugin runs from.
+# Floorplan 0.11.26: SHA-256 of every file the plugin runs from.
 # Check an installed copy: clone this release, then run node tools/checksums.mjs --check <installed folder>.
 08c59689d1a526e7aeb4351146a9af6f534ddaab9d23c9015e4847d99f14c39e  .agents/plugins/marketplace.json
 fdce61be9c420fd16b8cbbff629baa37e8d1096094b3e90bc5ecc0fe1ffc3a78  .claude-plugin/icon.png
 d0680bb0dd8152999d02acf82b3942171336021df48484af26dc2e4efaa92b1f  .claude-plugin/marketplace.json
-2181a491f34b85ca76ac70da3ef7f680a28fe98738738cd3481c4ef7140e05cd  .claude-plugin/plugin.json
+7ac4c1a522a129b57d3b53d7afd3057008ff34818c5a86027c5c16ed31392c4e  .claude-plugin/plugin.json
 7bdb74d57875b25ca9dcd367f79f92b9089f5f4b873bffec898cc6c3f0a84a68  .codex-plugin/icon.png
-04ba0a4cbfd7e14d6f77b4a7d7a540662d80b880b50acf4b672cfe8d4709c415  .codex-plugin/plugin.json
-6fedd3b7a17abd303654f8e93427ca38a7ee6bac4db1fae12d400f96d18e79db  .copilot-plugin/plugin.json
-037a14e1dcc27e406cd14a0376af0973bfab4c0839d5b12c4af09d3410c3eb1d  .cursor-plugin/plugin.json
+efd4ca016fd96cb05438d01938c5b789fcf06b6b1e85b62744ef3d5da24ab869  .codex-plugin/plugin.json
+00e32c47e89712b021568165a0d11ef7f4e95cb5bf029ddab940803fa8720700  .copilot-plugin/plugin.json
+8146665fd4d8743c8599b3b42c446141905f4a0109de17fc276d22662225cd8e  .cursor-plugin/plugin.json
 3f1c451d339d828032437132bef06b0272788bfadf613a6e67ece7fd8832f12c  .opencode/INSTALL.md
-2a21995467ebaba3e83721d0b3f98dc3506ca052cae148309f0c41498a87f7e0  gemini-extension.json
+872c6328665c949f79eda8562c5b4e28ba06cbaa95bf3c81799da5d29717bd9f  gemini-extension.json
 e1cdfc2a2f1ae41796c8eae54eed099f95d09d25f2ec521742d3ab7a8aba1337  package.json
 915ef7d4fa1bd306121b93c8b8a07bf63b576b5425afae6fee9f7adebbaeaf37  skills/floorplan/SKILL.md
 4dde86cace299094c246604badb73b605a10f47e01a72cc6746680788a7e20f9  skills/floorplan/agents/openai.yaml
@@ -67,8 +67,8 @@ f15057dd110442468db642fe97aa795106e967c0a388e51d7252ea7a9cc829fe  skills/floorpl
 e8f8d07321a86948a373628c33939bcb087f7e6b0ee2c11e9e9662acfd8b0bb3  skills/floorplan/scripts/lib/extract.mjs
 d89c6962d952fbf645124522d612d2862ed9b30dbd8c1ddd4267fe5afdf2a655  skills/floorplan/scripts/lib/file-routes.mjs
 468848a29231bf8e9f208b5cb7f93f3efa570b52dfb933f5b30e7b1bc80ec7e1  skills/floorplan/scripts/lib/fingerprint.mjs
-9e776b3a2a9f7371af3791220581ab6928839aa1588703163b10b56b0a5da979  skills/floorplan/scripts/lib/go-checks.mjs
-fa5b39ee05ed9e21b958e2d8d31a44dd8750e9399fa2fdfde57ee7f9e07fe04b  skills/floorplan/scripts/lib/go-routes.mjs
+7675ac9f1206f125f3a5eac94c439504881d0159d3c820830e589313a0eaccc7  skills/floorplan/scripts/lib/go-checks.mjs
+90116a01764c728a8e8b3876dd9644fa528fe9d0be39620da274c01650eb2c48  skills/floorplan/scripts/lib/go-routes.mjs
 62c1f1c821fa1bb1ef4f6efb255c0e4a6eb70f7b56cdaa533448ece8ebf3b000  skills/floorplan/scripts/lib/graph-check.mjs
 8d88bc873e87e3c2a0209effe48e95dab3dce4ce6bf5d52744befc9acbcdedc9  skills/floorplan/scripts/lib/health-csharp.mjs
 7cc125608c86f9e1ca59ace9c60067770c17fafb4446f36ee64286ddcecb8ea9  skills/floorplan/scripts/lib/health.mjs
@@ -85,7 +85,7 @@ d5cfd4352d2a3a77bbfbc6eaf3319faa98b8185d7f53d561f6811336f9a66c3f  skills/floorpl
 9e971ae17950ba513292a2187fe50e3b483e61b10cb6b909323b46dc91123f6a  skills/floorplan/scripts/lib/screens.mjs
 35b0ad02033f2bc2d5276ffa27d4fe32dad521b48fdf7714097ff2efacfe27f6  skills/floorplan/scripts/lib/serverless.mjs
 04b1faeb62d5b0425b6f82518f0fb75cdce889f2d9f04a447aee23e817636792  skills/floorplan/scripts/lib/sketch.mjs
-125ab588cdad1aaf53126fc8a36c923d09226bdcc33e5de0c866453eaf9ce04c  skills/floorplan/scripts/lib/spring-checks.mjs
+73e248e176bf6de3af8236926fa0b29771546a1019f27fe2fd3b93b0fb4c6c84  skills/floorplan/scripts/lib/spring-checks.mjs
 8f8b099017360fad0ba78eb07b43bfd7b9c2f50a2172505c01dcfdcfde05718e  skills/floorplan/scripts/lib/spring-routes.mjs
 e3f166ed4ef74948dd05f39327a4c5fdeb763712706cac26870d17eb0e835017  skills/floorplan/scripts/lib/supabase-functions.mjs
 b71aa21f0d1f950c0e20c0d6095453bc11cc2dee27d95d84832c500b328b36bf  skills/floorplan/scripts/lib/symfony.mjs

@@ -84,3 +84,21 @@ test('Spring files built to be slow to read are read quickly', () => {
     assert.ok(ms < 2500, `${Math.round(ms)} ms on ${src.slice(20, 60)}`);
   }
 });
+
+test('Spring rules kept somewhere this can’t see are "can’t tell"', () => {
+  const doubt = 'maybe the rules in its security configuration', all = three(doubt, doubt, doubt);
+  assert.deepEqual(withRules('http.authorizeHttpRequests(this::rules);'), all);
+  assert.deepEqual(withRules('http.authorizeHttpRequests(customizer).formLogin(withDefaults());'), all);
+  assert.deepEqual(withRules('rules.apply(http);'), all, 'another class sets it up');
+});
+
+test('Spring Boot’s default lock counts only when nothing switches it off', () => {
+  const doubt = 'maybe the rules in its security configuration';
+  const on = (more) => access({ 'pom.xml': POM, 'Api.java': API, ...more })['POST /api/items'];
+  assert.equal(on({}), 'yes');
+  assert.equal(on({ 'App.java': '@SpringBootApplication(exclude = { SecurityAutoConfiguration.class })\npublic class App {}\n' }), 'no');
+  assert.equal(on({ 'src/main/resources/application.properties': 'spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration\n' }), 'no');
+  assert.equal(on({ 'src/main/resources/application.yml': 'spring:\n  autoconfigure:\n    exclude:\n      - org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration\n' }), 'no');
+  // rules in another module of the project, under a name this one's build file doesn't show
+  assert.equal(on({ 'common-sec/pom.xml': '<project/>', 'common-sec/Conf.java': conf('http.authorizeHttpRequests(a -> a.anyRequest().permitAll());') }), doubt);
+});
