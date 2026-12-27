@@ -43,10 +43,10 @@ Next time, only read what is newer than this.
 | 12 | ADD | P2 | feat | Endpoints: SvelteKit and Nuxt | PR #138 | tested on svelte.dev | merged, our PR #44 |
 | 13 | CHANGE | P2 | fix | Endpoints: Spring mapping without a path of its own | PR #165 | tested on two Spring apps | merged, our PR #44 |
 | 26 | ADD | P3 | feat | Health didn't check who may call Go endpoints (our PR #49) and Spring endpoints | found while testing #134 and #165 | tested | merged, our PRs #49 and #50 |
-| 29 | CHANGE | P1 | fix | Scanning a C# project a second time crashed | found while testing #194 | tested | built, 0.11.22 |
+| 29 | CHANGE | P1 | fix | Scanning a C# project a second time crashed | found while testing #194 | tested | merged, our PR #51 |
 | 14 | CHANGE | P2 | fix | Imports not linked: SvelteKit `$lib` | PR #230 | tested on two apps | merged, our PR #45 |
 | 15 | CHANGE | P2 | fix | Imports not linked: Rust workspace crates | #194 | tested on ripgrep, bat | merged, our PR #45 |
-| 27 | CHANGE | P3 | fix | Rust paths written without a `use` line (`job_file::open(…)`) make no link | #194 | read | todo |
+| 27 | CHANGE | P3 | fix | Rust paths written without a `use` line (`job_file::open(…)`) make no link | #194 | tested | built, 0.11.23 |
 | 16 | CHANGE | P2 | fix | Refresh ignores `--max-file-kb` | PR #163 | tested | merged, our PR #45 |
 | 17 | CHANGE | P2 | fix | Health false alarms: secrets, Stripe webhooks, database rules, large files | #207, #213 to #215, #219, #231, #245 to #254 | tested | merged, our PR #46. Already handled: #207, #213, #215, #219, #253. Left as they are: a real password in a test script (#214, #252), a demo file (#245), and #250, which gives no code to reproduce |
 | 18 | ADD | P2 | feat | Search that splits `camelCase`, `snake_case` and paths, ranked | Understand Anything 2.10.6 | tested | merged, our PR #47 |
