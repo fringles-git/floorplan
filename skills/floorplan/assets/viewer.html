@@ -1932,6 +1932,7 @@ function renderPanel() {
   panel.querySelectorAll('[data-open]').forEach((a) => a.addEventListener('click', (ev) => { ev.preventDefault(); open(a.dataset.open); }));
   panel.querySelectorAll('[data-flow]').forEach((a) => a.addEventListener('click', (ev) => { ev.preventDefault(); startFlow(a.dataset.flow); }));
   panel.querySelectorAll('[data-sel]').forEach((a) => a.addEventListener('click', (ev) => { ev.preventDefault(); select(a.dataset.sel); centerOn(a.dataset.sel); }));
+  panel.querySelector('[data-reach]')?.addEventListener('click', (ev) => openPalette({ from: ev.currentTarget.dataset.reach }));
   panel.querySelector('[data-goroot]')?.addEventListener('click', () => go('root'));
   panel.querySelectorAll('[data-copy]').forEach((a) => a.addEventListener('click', () => { copy(a.dataset.copy, { select: a.previousElementSibling }).then((ok) => { if (ok) a.textContent = '✓'; }); }));
   emit('panel', { selected: sel, container: state.container });
@@ -2002,6 +2003,7 @@ function itemPanel(item, viaConnector) {
   const actions = [];
   if (drillable(item) && state.container !== item) actions.push(`<button class="btn soft" data-open="${hk(item)}">${iconI('drill')}Open</button>`);
   if (viaConnector || (parentOf.get(item) !== state.container && state.container !== item)) actions.push(`<button class="btn soft" data-go="${hk(item)}">Show on map</button>`);
+  if (i.type !== 'symbol' || G.links.some((l) => l.a === item || l.b === item)) actions.push(`<button class="btn soft" data-reach="${hk(item)}">${iconI('route')}How does this reach…?</button>`);
   if (i.type === 'node' || i.type === 'dir') {
     const n = i.n, s = statsOf(item);
     if (n?.details) html += n.details.split(/\n\n+/).map((p) => `<p class="pd" style="margin-top:8px">${h(p)}</p>`).join('');

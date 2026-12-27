@@ -49,6 +49,11 @@ test('the way across a very long chain is found quickly', () => {
   assert.ok(got.found && ms < 3000, `${Math.round(ms)} ms`);
 });
 
+test('the details panel offers it too, for keyboards and phones', () => {
+  assert.match(viewer, /data-reach="\$\{hk\(item\)\}"/);
+  assert.match(viewer, /\[data-reach\]'\)\?\.addEventListener\('click', \(ev\) => openPalette\(\{ from: ev\.currentTarget\.dataset\.reach \}\)\)/);
+});
+
 test('the panel divider can be moved from the keyboard and says its width', () => {
   assert.match(viewer, /<div id="panel-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-label="[^"]+" aria-controls="panel"/);
   assert.match(viewer, /#panel-resize:focus-visible::after/);

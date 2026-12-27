@@ -351,6 +351,19 @@ test('Prisma: a table its migrations also make is one box, and a scan reads the 
   try { scanAndBuild(root); assert.deepEqual(readGraph(root).dataModel.tables.map((t) => t.id).sort(), ['_posttotag', 'alone', 'post', 'tag']); } finally { cleanup(root); }
 });
 
+test('Prisma: a schema split over several files reads like one file', () => {
+  const user = 'model User {\n  id    Int  @id @map("user_id")\n  role  Role @default(USER)\n  email String\n  posts Post[]\n  liked Post[] @relation("Likes")\n  address Missing\n}\n';
+  const post = 'model Post {\n  id     Int @id\n  userId Int\n  author User @relation(fields: [userId], references: [id])\n  likers User[] @relation("Likes")\n  tags   Tag[]\n}\n';
+  const rest = 'enum Role {\n  USER\n  ADMIN\n}\nmodel Tag {\n  id BigInt @id\n  posts Post[]\n}\n';
+  const shape = (m) => ({ tables: m.tables.map((t) => [t.name, t.cols.map((c) => `${c.n} ${c.t}${c.pk ? ' pk' : ''}${c.fk ? ' fk' : ''}`)]), links: links(m) });
+  const split = modelOf({ 'prisma/schema/user.prisma': user, 'prisma/schema/post.prisma': post, 'prisma/schema/more/rest.prisma': rest });
+  assert.deepEqual(shape(split), shape(modelOf({ 'schema.prisma': user + post + rest })));
+  assert.deepEqual(split.tables.map((t) => t.id), ['_likes', '_posttotag', 'post', 'tag', 'user']);
+  assert.deepEqual(table(split, 'user').cols.map((c) => c.n), ['user_id', 'role', 'email']);
+  // another app's schema next door is not part of this one
+  assert.deepEqual(table(modelOf({ 'a/user.prisma': user, 'b/rest.prisma': rest }), 'user').cols.map((c) => c.n), ['user_id', 'email']);
+});
+
 test('Prisma schemas built to be slow to read are read quickly', () => {
   for (const u of ['model A {', 'model A {\n a B[]\n}\n', '"', '/*', 'enum A { }', '}', 'a B @relation(fields: [', '@@unique([']) for (const pre of ['', 'model Z {\n']) {
     const src = pre + u.repeat(400000 / u.length), ms = timedMs(() => findTables(src, { path: 'a.prisma' }));
