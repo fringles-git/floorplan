@@ -1522,7 +1522,8 @@ function extractCSharp(src) {
   });
   const symbols = types.filter((t) => !t.nested).map((t) => ({ name: t.name, kind: t.kind, line: at(t.at) }));
   // type names this file mentions, so a `using` links only the files that declare one of them
-  const typeRefs = new Set(code.replace(STR_LITERAL, ' ').match(/\b[A-Z]\w*\b/g) || []);
+  // a list, not a Set: what's read here is kept as JSON for the next scan
+  const typeRefs = [...new Set(code.replace(STR_LITERAL, ' ').match(/\b[A-Z]\w*\b/g) || [])];
   const idx = csIndex(code.replace(STR_LITERAL, blank));
   const minimal = csMinimalRoutes(code, at, idx);
   const controllers = csControllerRoutes(code, at, types, idx);

@@ -569,11 +569,14 @@ export function createResolver(root, files) {
   }
   const csRoots = new Set([...csTypes.keys()].map((ns) => ns.split('.')[0]));
   const CS_BUILTIN = /^(System|Microsoft\.(AspNetCore|Extensions|CSharp|VisualBasic|Win32|NET))(\.|$)/;
+  const csRefs = new Map(); // file -> the type names it uses, as a Set
   const resolveCs = (file, imp) => {
     const byName = csTypes.get(imp.spec);
     if (byName) {
       const targets = new Map(); // file -> the first type it supplies
-      for (const [name, paths] of byName) if (file.typeRefs?.has(name)) for (const p of paths) if (p !== file.path && !targets.has(p)) targets.set(p, name);
+      if (!csRefs.has(file)) csRefs.set(file, new Set(file.typeRefs));
+      const refs = csRefs.get(file);
+      for (const [name, paths] of byName) if (refs.has(name)) for (const p of paths) if (p !== file.path && !targets.has(p)) targets.set(p, name);
       return targets.size ? { files: [...targets.keys()], names: [...targets.values()] } : { unused: true };
     }
     // `using static Orders.Domain.OrderRules;` names a type
