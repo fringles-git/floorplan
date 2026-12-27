@@ -282,3 +282,78 @@ odd = Table('odd-items', meta, Column(COL, Integer, ForeignKey('.')), Column(f"{
     assert.ok(links(m).includes('odd-items.other -> user-order-items.id optional'), 'a name with dashes is kept whole');
   } finally { cleanup(root); }
 });
+
+test('Prisma: columns, mapped names, relations, join tables, and nothing taken from a default', () => {
+  const schema = `// model Old { id Int @id }
+datasource db { provider = "postgresql" }
+enum Role { USER ADMIN }
+model User {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique @db.VarChar(255)
+  full      String?  @map("full_name") @default("s3cret // model X {")
+  role      Role     @default(USER)
+  tags      String[]
+  orders    Order[]
+  profile   Profile?
+  follows   User[]   @relation("Follows")
+  followers User[]   @relation("Follows")
+  @@map("users")
+}
+model Profile {
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId Int  @id
+}
+model Order {
+  shop  Int
+  no    Int
+  buyer User @relation(fields: [buyerId], references: [id])
+  buyerId Int @map("buyer_id")
+  items Item[]
+  labels Label[]
+  @@id([shop, no])
+  @@unique([shop, buyerId])
+}
+model Item {
+  id     Int     @id
+  shop   Int
+  no     Int
+  order  Order   @relation(fields: [shop, no], references: [shop, no])
+  labels Label[]
+}
+model Label { 
+  id    BigInt @id
+  items Item[]
+  orders Order[]
+}
+`;
+  const m = modelOf({ 'prisma/schema.prisma': schema });
+  assert.deepEqual(m.tables.map((t) => t.id).sort(), ['_follows', '_itemtolabel', 'item', 'label', 'order', 'profile', 'users']);
+  assert.deepEqual(cols(m, 'users'), ['id', 'email', 'full_name', 'role', 'tags']);
+  assert.equal(col(m, 'users', 'email').t, 'varchar(255)');
+  assert.equal(col(m, 'users', 'tags').t, 'string[]');
+  assert.ok(col(m, 'users', 'id').pk && col(m, 'users', 'email').u && !col(m, 'users', 'full_name').nn);
+  assert.ok(col(m, 'order', 'shop').pk && col(m, 'order', 'no').pk && col(m, 'order', 'buyer_id').fk);
+  assert.equal(table(m, 'users').l, 4);
+  assert.equal(col(m, 'users', 'email').l, 6);
+  assert.equal(col(m, '_itemtolabel', 'B').t, 'bigint');
+  assert.ok(!JSON.stringify(m).includes('s3cret'));
+  const got = links(m);
+  for (const l of ['order.buyer_id -> users.id', 'item.shop+no -> order.shop+no', '_itemtolabel.A -> item.id', '_itemtolabel.B -> label.id', '_follows.A -> users.id']) assert.ok(got.some((x) => x.startsWith(l)), `${l} in ${got}`);
+  assert.ok(got.some((x) => /^profile\.userId -> users\.id one/.test(x)), String(got));
+});
+
+test('Prisma: a table its migrations also make is one box, and a scan reads the schema', () => {
+  const root = makeProject({
+    'prisma/schema.prisma': 'model Tag {\n  id Int @id\n  posts Post[]\n}\nmodel Post {\n  id Int @id\n  tags Tag[]\n}\n',
+    'prisma/migrations/1/migration.sql': 'CREATE TABLE "Tag" ("id" INTEGER PRIMARY KEY);\nCREATE TABLE "Post" ("id" INTEGER PRIMARY KEY);\nCREATE TABLE "_PostToTag" ("A" INTEGER NOT NULL REFERENCES "Post"("id"), "B" INTEGER NOT NULL REFERENCES "Tag"("id"));\n',
+    'other/schema.prisma': 'model Alone {\n  id Int @id\n}\n',
+  }, { arch: { project: { name: 'P', summary: 'x' }, nodes: [{ id: 'a', label: 'A', kind: 'service', summary: 'x', paths: ['**'] }] } });
+  try { scanAndBuild(root); assert.deepEqual(readGraph(root).dataModel.tables.map((t) => t.id).sort(), ['_posttotag', 'alone', 'post', 'tag']); } finally { cleanup(root); }
+});
+
+test('Prisma schemas built to be slow to read are read quickly', () => {
+  for (const u of ['model A {', 'model A {\n a B[]\n}\n', '"', '/*', 'enum A { }', '}', 'a B @relation(fields: [', '@@unique([']) for (const pre of ['', 'model Z {\n']) {
+    const src = pre + u.repeat(400000 / u.length), ms = timedMs(() => findTables(src, { path: 'a.prisma' }));
+    assert.ok(ms < 1500, `${Math.round(ms)} ms on ${u}`);
+  }
+});

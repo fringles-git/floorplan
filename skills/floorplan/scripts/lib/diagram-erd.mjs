@@ -194,7 +194,7 @@ ${relationItems.length ? `<ul class="list">${capped(relationItems)}</ul>` : '<p 
 </section>`
     : `<section class="panel" id="diagram">
 <h2>No data model found</h2>
-<p class="desc">${graph.meta?.blueprint ? 'This map is a plan, so there is no schema to read yet.' : 'No file on this map declares a database table that Floorplan can read. It reads SQL files (schemas and migrations, Supabase included) and Drizzle, TypeORM, SQLAlchemy and Django models.'}</p>
+<p class="desc">${graph.meta?.blueprint ? 'This map is a plan, so there is no schema to read yet.' : 'No file on this map declares a database table that Floorplan can read. It reads SQL files (schemas and migrations, Supabase included) and Prisma, Drizzle, TypeORM, SQLAlchemy and Django models.'}</p>
 </section>`;
   const html = `<!doctype html>
 <html lang="en" data-style="signal" data-theme="light">

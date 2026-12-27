@@ -1,6 +1,6 @@
 // The data model: the tables a project declares and how they point at each other, for the ERD (lib/diagram-erd.mjs).
 // `findTables` reads one file on its own (so a refresh can re-use it): SQL gives the steps its statements take, and
-// Drizzle, TypeORM, SQLAlchemy and Django give the tables their models declare. `buildDataModel` replays the SQL steps in
+// Prisma, Drizzle, TypeORM, SQLAlchemy and Django give the tables their models declare. `buildDataModel` replays the SQL steps in
 // file order, as migrations run, then adds the models. Names, types, keys and lines only: a DEFAULT value or a comment
 // can hold a secret, so neither is ever kept.
 import { TEST_FILE, EXAMPLE_FILE } from './health.mjs';
@@ -437,6 +437,69 @@ function djangoModels(s, at, file) {
 }
 
 /** What one file says about the project's tables, in the order it says it. `f` has path, lang and category. */
+/**
+ * Prisma: `model Order { … }` in schema.prisma. A field typed with another model is a relation, not a column; two lists
+ * facing each other are the join table Prisma makes (_OrderToTag, with columns A and B).
+ */
+const PRISMA_TYPE = /^(?:String|Boolean|Int|BigInt|Float|Decimal|DateTime|Json|Bytes|Unsupported)$/;
+function prismaModels(src) {
+  // comments and the inside of strings can hold brackets, and a default can hold a secret: only names are read from them
+  const s = src.replace(/"(?:[^"\\\n]|\\.)*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (x) => (x[0] === '"' ? x : blank(x)));
+  const at = lineIndex(s), out = [], blocks = [];
+  for (const m of s.matchAll(/^[ \t]*(model|view|enum)[ \t]+(\w+)[ \t]*\{([^}]*(?:\}(?!\s*(?:\n|$))[^}]*){0,20})\}/gm)) blocks.push({ kind: m[1], name: m[2], body: m[3], i: m.index, from: m.index + m[0].indexOf('{') + 1 });
+  const enums = new Set(blocks.filter((b) => b.kind === 'enum').map((b) => b.name));
+  const mapped = (text) => /\bmap\(\s*(?:name\s*:\s*)?"([^"\n]{1,120})"/.exec(text)?.[1];
+  const list = (text, key) => (new RegExp(`\\b${key}\\s*:\\s*\\[([^\\]]{0,500})\\]`).exec(text)?.[1].match(/\w+(?=\s*(?:\([^)]*\))?\s*(?:,|$))/g)) || [];
+  const read = [];
+  for (const b of blocks) {
+    if (b.kind !== 'model') continue;
+    const fields = [], whole = [];
+    let i = b.from;
+    for (const line of b.body.split('\n')) {
+      const m = /^\s*(?:(@@\w+)(.*)|(\w+)\s+(\w+)(\[\])?(\?)?(.*))$/.exec(line.slice(0, 2000).trimEnd());
+      if (m) (m[1] ? whole : fields).push(m[1] ? { n: m[1], text: m[2] } : { n: m[3], type: m[4], many: !!m[5], maybe: !!m[6], text: m[7], l: at(i + line.search(/\S/)) });
+      i += line.length + 1;
+    }
+    const named = whole.find((w) => w.n === '@@map'), schema = /"([^"\n]{1,120})"/.exec(whole.find((w) => w.n === '@@schema')?.text || '')?.[1];
+    const own = (named && /"([^"\n]{1,120})"/.exec(named.text)?.[1]) || b.name;
+    read.push({ ...b, fields, whole, table: literalName(schema ? `${schema}.${own}` : own) || own, l: at(b.i + (/\S/.exec(s.slice(b.i, b.i + 200))?.index || 0)) });
+  }
+  const byModel = new Map(read.map((r) => [r.name, r]));
+  const colOf = (r, n) => { const f = r?.fields.find((x) => x.n === n); return (f && mapped(f.text)) || n; };
+  for (const r of read) {
+    const keys = r.whole.filter((w) => w.n === '@@id').flatMap((w) => (/\[([^\]]{0,500})\]/.exec(w.text)?.[1].match(/\w+/g)) || []);
+    const model = { o: 'model', orm: 'Prisma', m: r.name, t: r.table, l: r.l, cols: [], fks: [], uniques: r.whole.filter((w) => w.n === '@@unique').map((w) => ((/\[([^\]]{0,500})\]/.exec(w.text)?.[1].replace(/\([^)]*\)/g, '').match(/\w+/g)) || []).map((n) => colOf(r, n))).filter((u) => u.length) };
+    for (const f of r.fields) {
+      const relation = /@relation\s*\(/.test(f.text) && list(f.text, 'fields');
+      if (relation?.length) {
+        const to = byModel.get(f.type);
+        model.fks.push({ c: relation.map((n) => colOf(r, n)), m: f.type, rc: list(f.text, 'references').map((n) => colOf(to, n)), l: f.l });
+      } else if (PRISMA_TYPE.test(f.type) || enums.has(f.type)) {
+        const db = /@db\.(\w+)(\(\s*[\d\s,]*\))?/.exec(f.text);
+        const pk = /@id\b/.test(f.text) || keys.includes(f.n);
+        model.cols.push({ n: mapped(f.text) || f.n, t: typeName(db ? db[1] + (db[2] || '') : f.type) + (f.many ? '[]' : ''), ...(pk ? { pk: 1 } : {}), ...(/@unique\b/.test(f.text) ? { u: 1 } : {}), ...(!f.maybe || pk ? { nn: 1 } : {}), l: f.l });
+      }
+    }
+    out.push(model);
+  }
+  // the join tables: each pair of lists once, named after the two models in order, or after the relation
+  const idType = (r) => out.find((x) => x.m === r.name)?.cols.filter((c) => c.pk) || [];
+  const joins = new Set();
+  for (const r of read) for (const f of r.fields) {
+    const to = f.many && byModel.get(f.type);
+    if (!to) continue;
+    const name = /@relation\s*\(\s*(?:name\s*:\s*)?"([^"\n]{1,120})"/.exec(f.text)?.[1];
+    const back = to.fields.find((x) => x !== f && x.many && x.type === r.name && (/@relation\s*\(\s*(?:name\s*:\s*)?"([^"\n]{1,120})"/.exec(x.text)?.[1]) === name);
+    const [a, b] = [r, to].sort((x, y) => (x.name < y.name ? -1 : 1)), t = `_${name || `${a.name}To${b.name}`}`;
+    if (!back || joins.has(t) || joins.size > 500) continue;
+    joins.add(t);
+    const [ka, kb] = [idType(a), idType(b)];
+    if (ka.length !== 1 || kb.length !== 1) continue;
+    out.push({ o: 'model', orm: 'Prisma', m: t, t, l: f.l, cols: [{ n: 'A', t: ka[0].t, nn: 1, l: f.l }, { n: 'B', t: kb[0].t, nn: 1, l: f.l }], fks: [{ c: ['A'], m: a.name, rc: [ka[0].n], l: f.l }, { c: ['B'], m: b.name, rc: [kb[0].n], l: f.l }], uniques: [['A', 'B']] });
+  }
+  return out;
+}
+
 export function findTables(src, f) {
   if (TEST_FILE.test(f.path) || EXAMPLE_FILE.test(f.path)) return [];
   if (f.lang === 'sql') return /(?:^|[._/-])(?:down|undo|rollback)\.sql$/i.test(f.path) ? [] : sqlSteps(src);
@@ -444,6 +507,7 @@ export function findTables(src, f) {
     if (/['"]drizzle-orm\//.test(src)) return drizzleModels(src);
     return /['"]typeorm['"]/.test(src) && src.includes('@Entity') ? typeormModels(src) : [];
   }
+  if (/\.prisma$/.test(f.path)) return prismaModels(src);
   if (f.lang === 'python') {
     const alchemy = /\bsqlalchemy\b|\bdb\.Model\b|__tablename__/i.test(src), django = /\bdjango\.(?:contrib\.gis\.)?db\b/.test(src) && !/(^|\/)migrations\//.test(f.path);
     if (!alchemy && !django) return [];

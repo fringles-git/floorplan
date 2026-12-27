@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.24 (2026-12-27)
+
+- **Prisma models in the table diagram:** `schema.prisma` is now read, with mapped names, composite keys, one-to-one links and the join tables Prisma creates for lists on both sides. A table its SQL migrations also create is still one box.
+
 ## 0.11.23 (2026-12-27)
 
 - **More Rust links:** a path used without a `use` line now makes a link: `job_file::open(…)`, `super::shell_quote(…)`, `crate::db::Pool`, or another crate of the workspace. So does `use super::…`, and `use crate::Name` when the name is in `lib.rs` or `main.rs`. ripgrep goes from 171 links to 207, bat from 150 to 171.
