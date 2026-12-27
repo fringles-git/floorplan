@@ -31,9 +31,10 @@ Next time, only read what is newer than this.
 | 3 | CHANGE | P1 | fix | Sign-in checks missed: a function that returns a guarded handler, or a check awaited inside the handler | real Express app | tested | merged, our PR #40 |
 | 4 | CHANGE | P1 | fix | Sign-in checks missed: inline `router.use` guard | #244, PR #255 | tested | merged, our PR #40 |
 | 5 | CHANGE | P1 | fix | Sign-in checks missed: FastAPI guard on the parent router | #224 | tested | merged, our PR #40 |
-| 23 | CHANGE | P1 | fix | An open endpoint can look protected: the route right above a `router.use(...)` check is read as if the check were in its handler | found while fixing #244 | tested | built, 0.11.12 |
-| 6 | CHANGE | P1 | fix | Layout fails when a flow runs through an outside service | #236 | unchecked | next, reproduce first |
-| 7 | CHANGE | P1 | fix | Repos inside a root repo are not found | #226, PR #235 | reproduced | todo |
+| 23 | CHANGE | P1 | fix | An open endpoint can look protected: the route right above a `router.use(...)` check is read as if the check were in its handler | found while fixing #244 | tested | merged, our PR #41 |
+| 6 | CHANGE | P1 | fix | Layout fails when a flow runs through an outside service | #236 | tested | already handled: 0 of 300 random layouts rejected, 188 with the original's rule |
+| 7 | CHANGE | P1 | fix | Repos inside a root repo are not found | #226, PR #235 | tested | built, 0.11.13 |
+| 24 | ADD | P2 | feat | A setting to leave a repo or folder out of the map | follows from #226 | idea | todo |
 | 8 | CHANGE | P2 | fix | Wrong address: Go router groups lose their prefix | PR #134 | reproduced | todo |
 | 9 | CHANGE | P2 | fix | Wrong address: Laravel `->group([files])` loses its prefix | #237 | reproduced | todo |
 | 10 | ADD | P2 | feat | Endpoints: Express `.route().get().post()` | PR #136 | reproduced | todo |
@@ -50,7 +51,7 @@ Next time, only read what is newer than this.
 | 21 | ADD | P3 | feat | Resizable details panel | Understand Anything #892 | idea | todo |
 | 22 | ADD | P3 | feat | Prisma models in the ERD | our roadmap | idea | todo |
 
-**CI:** GitHub Actions has been disabled for the repo since about 2026-12-25. PRs #38 to #40 were merged on local Windows tests alone, with the owner's OK. When it's back, run the suite on `main` first.
+**CI:** GitHub Actions has been disabled for the repo since about 2026-12-25. Since #38, PRs are merged on local Windows tests alone, with the owner's OK until it's back. When it's back, run the suite on `main` first.
 
 ## Deferred
 
