@@ -2,6 +2,7 @@
 // Deliberately approximate: good enough to draw the map, cheap enough to run on any repo.
 import { forwardIndexOf, importStatements, callArgs } from './common.mjs';
 import { dataRoutes } from './route-tables.mjs';
+import { goRoutes, GO_ROUTE_LINE } from './go-routes.mjs';
 
 import path from 'node:path';
 const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // every regex character, backslash included
@@ -962,14 +963,8 @@ function extractGo(src) {
   const symbols = [];
   for (const m of all(/^func\s+(?:\([^)\n]{0,300}\)\s*)?([A-Z]\w*)/gm, code)) symbols.push({ name: m[1], kind: 'function', line: at(m.index) });
   for (const m of all(/^type\s+([A-Z]\w*)\s+(struct|interface)?/gm, code)) symbols.push({ name: m[1], kind: m[2] || 'type', line: at(m.index) });
-  const routes = [];
-  for (const m of all(/\.(HandleFunc|Handle|GET|POST|PUT|PATCH|DELETE|Get|Post|Put|Patch|Delete)\(\s*"(\/[^"]*)"/g, code)) {
-    const method = /^handle/i.test(m[1]) ? 'ANY' : m[1].toUpperCase();
-    const p = m[2].replace(/^(GET|POST|PUT|PATCH|DELETE)\s+/, '');
-    routes.push({ method, path: p, var: null, line: at(m.index) });
-  }
-  const { calls, hosts } = extractCalls(code, at, { skip: /\.(HandleFunc|Handle|GET|POST)\(/ });
-  return { imports, symbols, routes, mounts: [], calls, hosts };
+  const { calls, hosts } = extractCalls(code, at, { skip: GO_ROUTE_LINE });
+  return { imports, symbols, routes: goRoutes(code, at), mounts: [], calls, hosts };
 }
 
 // ---------- Swift ----------
@@ -1770,6 +1765,12 @@ function phpRequires(code, bare, close) {
     const spec = phpPath(code.slice(from, to));
     if (spec) out.push({ at: m.index, spec });
   }
+  // a Laravel service provider's own: $this->loadRoutesFrom(__DIR__.'/routes.php')
+  for (const m of bare.matchAll(/->\s*loadRoutesFrom\s*\(/g)) {
+    const open = m.index + m[0].length, end = close(open - 1) - 1;
+    const spec = end - open <= PHP_PATH_MAX && phpPath(code.slice(open, end).trim());
+    if (spec) out.push({ at: m.index, spec });
+  }
   return out;
 }
 
@@ -1921,7 +1922,10 @@ function laravelRoutes(code, bare, close, spend, at, cls, requires) {
         const target = args[k], tStart = args.starts[k];
         const body = target ? closureBody(tStart, tStart + target.length) : null;
         if (body) groups.push({ start: body[0], end: body[1], attrs });
-        else { const spec = target && target.length <= PHP_PATH_MAX && phpPath(target); if (spec) includes.push({ spec, at: ch.at, line: ch.line, attrs }); }
+        else for (const file of target ? (phpIsArray(target) ? phpSplit(arrayBody(target) || '') : [target]) : []) { // one route file, or a list of them
+          const spec = file.length <= PHP_PATH_MAX && phpPath(file);
+          if (spec) includes.push({ spec, at: ch.at, line: ch.line, attrs });
+        }
         break;
       }
       if (ROUTE_METHODS[c.name] || /^(match|view|inertia|resources?|apiResources?|singleton|apiSingleton|redirect|permanentRedirect|fallback)$/.test(c.name)) break;
