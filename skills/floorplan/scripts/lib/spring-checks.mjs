@@ -13,7 +13,7 @@ const REFUSES = /(?<![=!]=\s{0,3}(?:HttpStatus\.|HttpServletResponse\.)?)\b(?:SC
 /** Findings of one Java or Kotlin file: its endpoints' annotations, its filter chains, its filters. */
 export function springFindings(src, at, routes) {
   const out = [];
-  if (!/Mapping\b|HttpSecurity|MethodSecurity|WebSecurity|\bFilter\b|HandlerInterceptor|OncePerRequestFilter|WebFilter|@Aspect|@interface|annotation\s+class/.test(src)) return out;
+  if (!/SecurityAutoConfiguration|Mapping\b|HttpSecurity|MethodSecurity|WebSecurity|\bFilter\b|HandlerInterceptor|OncePerRequestFilter|WebFilter|@Aspect|@interface|annotation\s+class/.test(src)) return out;
   const code = stripCStyle(src), bare = bareOf(code);
   for (const m of bare.matchAll(/@Enable(?:Global|Reactive)?MethodSecurity\b\s*/g)) {
     const args = bare[m.index + m[0].length] === '(' ? (callArgs(code, m.index + m[0].length + 1, 1000) || []).join(',') : '';
@@ -91,6 +91,7 @@ function addresses(code, args) {
 
 function chains(code, bare, out) {
   let after = 0;
+  const before = out.length;
   for (const m of [...bare.matchAll(/\b(?:Server)?HttpSecurity\s+\w+|\b\w+\s*:\s*(?:Server)?HttpSecurity\b|\bWebSecurity\s+\w+/g)].slice(0, 30)) {
     if (m.index < after) continue;
     const { end, body } = signature(bare, bare.indexOf(')', m.index) + 1);
@@ -126,8 +127,14 @@ function chains(code, bare, out) {
       for (const w of [...waiting, where]) chain.rules.push({ ...w, access });
       waiting = [];
     }
+    // rules set somewhere else: authorizeHttpRequests(this::rules), or the whole thing handed to another class
+    const http = /(\w+)\s*(?::\s*(?:Server)?HttpSecurity)?$/.exec(m[0])?.[1];
+    if (!chain.rules.length && !chain.ignoring && (/\bauthorize(?:HttpRequests|Requests|Exchange)\b/.test(text) || new RegExp(`\\w\\(\\s*${/:/.test(m[0]) ? m[0].split(':')[0].trim() : http}\\s*[,)]`).test(text))) chain.unread = true;
     if (chain.rules.length || chain.scope || /\bauthorize(?:HttpRequests|Requests|Exchange)\b|SecurityFilterChain|SecurityWebFilterChain/.test(code)) out.push(chain);
   }
+  // a chain made in a way this doesn't read is still a chain
+  if (out.length === before && /\bSecurity(?:Web)?FilterChain\s+\w+\s*\(|\)\s*:\s*Security(?:Web)?FilterChain\b/.test(bare)) out.push({ k: 'spring-chain', order: 1e9, scope: null, rules: [], unread: true });
+  if (/\bexclude\w*\s*=[^;]{0,1000}\bSecurityAutoConfiguration\b/.test(bare)) out.push({ k: 'spring-no-default' });
 }
 
 /** Does a rule's address cover a route's? yes, no, or maybe (/users/me against /users/{id}). */
@@ -165,6 +172,7 @@ export function springAccess(files, findings, read, suggests) {
       if (!/^spring-/.test(x.k)) continue;
       mod ??= of(moduleOf(f.path));
       if (x.k === 'spring-chain') mod.chains.push(x);
+      else if (x.k === 'spring-no-default') mod.noDefault = true;
       else if (x.k === 'spring-filter') mod.filters.push(x.name);
       else if (x.k === 'spring-method-security') mod.method = { pre: x.pre || mod.method?.pre, secured: x.secured || mod.method?.secured, jsr: x.jsr || mod.method?.jsr };
       else if (x.k === 'spring-meta') meta.set(x.name, x.anns);
@@ -188,7 +196,7 @@ export function springAccess(files, findings, read, suggests) {
   const byChain = (chains, method, path) => {
     for (const c of chains) {
       if (c.scope && !c.scope.some((s) => s.unknown || s.any || s.paths.some((p) => covers(p, path) !== false))) continue;
-      if (c.scope?.some((s) => s.unknown)) return { v: 'maybe' };
+      if (c.unread || c.scope?.some((s) => s.unknown)) return { v: 'maybe' };
       let doubt = false;
       for (const r of c.rules) {
         if (r.none || (r.method && method !== 'ANY' && r.method !== method)) continue;
@@ -217,7 +225,11 @@ export function springAccess(files, findings, read, suggests) {
     if (x.inline) return { v: 'yes', own: true };
     let c = byChain(chains, r.method, r.path);
     // Spring Boot locks every address when its security starter is there and nothing is set up
-    if (!c && /spring-boot-starter-security|spring-boot-starter-oauth2-resource-server/.test(build)) c = { v: 'yes' };
+    if (!c && /spring-boot-starter-security|spring-boot-starter-oauth2-resource-server/.test(build)) {
+      mod.noDefault ??= ['properties', 'yml', 'yaml'].some((x) => /\bSecurityAutoConfiguration\b/.test(read(`${dir ? dir + '/' : ''}src/main/resources/application.${x}`) || ''));
+      // rules elsewhere in the project may be the ones that count
+      if (!mod.noDefault) c = { v: [...byModule.values()].some((m) => m.chains.length) ? 'maybe' : 'yes' };
+    }
     if (c?.v === 'yes') return c;
     if (said) return said;
     if (c?.v === 'public') return c;
