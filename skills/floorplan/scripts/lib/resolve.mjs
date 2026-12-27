@@ -386,6 +386,9 @@ export function createResolver(root, files) {
     }
     return null;
   };
+  // the folder a file's own modules are in, and the file at the top of a crate (or null when it has two)
+  const rustOwn = (from, dir, stem) => (['mod', 'lib', 'main'].includes(stem) ? dir : `${dir}/${stem}`);
+  const rustTop = (src) => { const tops = [`${src}/lib.rs`, `${src}/main.rs`].filter((c) => fileSet.has(c)); return tops.length === 1 ? tops[0] : null; };
   const resolveRust = (from, imp) => {
     const dir = P.dirname(from);
     const stem = P.basename(from, '.rs');
@@ -399,10 +402,27 @@ export function createResolver(root, files) {
     if (segs[0] === 'crate') {
       const cr = crateRoots.find((r) => from.startsWith(r + '/'));
       if (!cr) return { unresolved: true };
-      const hit = rustModule(cr, segs.slice(1, 21));
-      return hit ? { file: hit } : { unresolved: true };
+      const hit = rustModule(cr, segs.slice(1, 21)) || rustTop(cr);
+      return hit === from ? { builtin: true } : hit ? { file: hit } : imp.kind === 'path' ? { builtin: true } : { unresolved: true };
+    }
+    // self:: and super:: count up from this file's own module; each module written in place around them takes one step
+    if (segs[0] === 'self' || segs[0] === 'super') {
+      let k = 0, steps = 0;
+      while (segs[k] === 'self' || segs[k] === 'super') { if (segs[k] === 'super') steps++; k++; }
+      steps -= imp.up || 0;
+      let base = rustOwn(from, dir, stem);
+      if (steps < 0 || (steps && ['lib', 'main'].includes(stem))) return { builtin: true };
+      for (let i = 0; i < steps; i++) base = P.dirname(base);
+      const hit = rustModule(base, segs.slice(k, k + 20)) || (steps ? rustTop(base) || [`${base}.rs`, `${base}/mod.rs`].find((c) => fileSet.has(c)) : null);
+      return hit && hit !== from ? { file: hit } : { builtin: true };
     }
     if (RUST_STD.has(segs[0])) return { builtin: true };
+    if (imp.kind === 'path') {
+      const own = rustOwn(from, dir, stem);
+      const child = [`${own}/${segs[0]}.rs`, `${own}/${segs[0]}/mod.rs`].some((c) => fileSet.has(c)) ? rustModule(own, segs.slice(0, 20)) : null;
+      const hit = child || crateFile(from, segs);
+      return hit && hit !== from ? { file: hit } : { builtin: true };
+    }
     const other = crateFile(from, segs);
     if (other) return other === from ? { builtin: true } : { file: other };
     return { external: segs[0], eco: 'cargo' };

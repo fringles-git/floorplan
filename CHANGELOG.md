@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.23 (2026-12-27)
+
+- **More Rust links:** a path used without a `use` line now makes a link: `job_file::open(…)`, `super::shell_quote(…)`, `crate::db::Pool`, or another crate of the workspace. So does `use super::…`, and `use crate::Name` when the name is in `lib.rs` or `main.rs`. ripgrep goes from 171 links to 207, bat from 150 to 171.
+
 ## 0.11.22 (2026-12-27)
 
 - **Refreshing the map of a C# project no longer crashes.** The first scan worked; the next one stopped with `file.typeRefs?.has is not a function` as soon as a C# file was unchanged since the last.

@@ -1040,10 +1040,26 @@ function extractRust(src) {
   const code = stripCStyle(src);
   const at = lineIndex(code);
   const imports = [];
+  const bare = code.replace(/"(?:[^"\\]|\\.)*"/g, (s) => s.replace(/[^\n]/g, ' ')).replace(/^[ \t]*(?:pub(?:\([^)\n]{0,60}\))?\s+)?use\s[^;]{0,4000};/gm, (s) => s.replace(/[^\n]/g, ' '));
+  // modules written in place (`mod tests { … }`): `super` in one is this file
+  const ends = phpBrackets(bare), inline = [];
+  for (const m of all(/^[ \t]*(?:pub(?:\([^)\n]{0,60}\))?\s+)?mod\s+\w+\s*\{/gm, bare)) if (inline.length < 200) inline.push([m.index, ends(m.index + m[0].length - 1)]);
+  const inside = (i) => inline.filter(([a, b]) => a < i && i < b).length;
   for (const m of all(/^[ \t]*(?:pub(?:\([^)\n]{0,60}\))?\s+)?mod\s+(\w+)\s*;/gm, code)) imports.push({ spec: m[1], kind: 'mod', names: [], line: at(m.index) });
   for (const m of all(/^[ \t]*(?:pub(?:\([^)\n]{0,60}\))?\s+)?use\s+([\w:]+)(\{[^;]{0,4000}\})?/gm, code)) {
     // use crate::{orders::Order, db::{self, Pool}}; is one import per module it names
-    for (const spec of m[2] ? rustGroup(m[1], m[2]) : [m[1]]) imports.push({ spec, kind: 'use', names: [], line: at(m.index) });
+    for (const spec of m[2] ? rustGroup(m[1], m[2]) : [m[1]]) imports.push({ spec, kind: 'use', names: [], line: at(m.index), ...(/^(?:super|self)\b/.test(spec) ? { up: inside(m.index) } : {}) });
+  }
+  // a path written where it's used, with no `use` line: job_file::open(…), super::shell_quote(…), crate::db::Pool
+  const brought = new Set(imports.filter((i) => i.kind === 'use').map((i) => i.spec.split('::').filter(Boolean).pop()));
+  const seen = new Set(imports.map((i) => i.spec));
+  for (const m of all(/(?<![\w:.$'])([a-z_]\w{0,80})((?:::[A-Za-z_]\w{0,80}){1,10})(?!\w)(?!\s{0,5}!)/g, bare)) {
+    if (seen.size > 5000) break;
+    if ((brought.has(m[1]) && !/^(?:super|self|crate)$/.test(m[1])) || /^(?:std|core|alloc)$/.test(m[1])) continue;
+    const up = /^(?:super|self)$/.test(m[1]) ? inside(m.index) : 0, spec = m[1] + m[2], key = up ? `${spec}|${up}` : spec;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    imports.push({ spec, kind: 'path', names: [], line: at(m.index), ...(up ? { up } : {}) });
   }
   const symbols = [];
   for (const m of all(/^[ \t]*pub\s+(?:async\s+)?(fn|struct|enum|trait|type|const|static)\s+(\w+)/gm, code)) symbols.push({ name: m[2], kind: m[1] === 'fn' ? 'function' : m[1], line: at(m.index) });

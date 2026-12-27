@@ -68,3 +68,26 @@ test('what a file is read into survives being kept as JSON, for every language',
   const lost = (v, at) => (v instanceof Set || v instanceof Map ? [at] : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => lost(x, `${at}.${k}`)) : []);
   for (const [lang, [file, src]] of Object.entries(files)) assert.deepEqual(lost(extract(src, lang, file), lang), []);
 });
+
+test('Rust paths used without a `use` line make links', () => {
+  const linksOf = (files) => {
+    const root = makeProject(files, { arch: { project: { name: 'P', summary: 'x' }, nodes: [{ id: 'a', label: 'A', kind: 'service', summary: 'x', paths: ['**'] }] } });
+    try { scanAndBuild(root); return readGraph(root).links.filter((l) => l.a.startsWith('f:') && l.b.startsWith('f:')).map((l) => `${l.a.slice(2)} > ${l.b.slice(2)}`).sort(); } finally { cleanup(root); }
+  };
+  const got = linksOf({
+    'Cargo.toml': '[workspace]\nmembers = ["app", "store"]\n',
+    'store/Cargo.toml': '[package]\nname = "my-store"\n', 'store/src/lib.rs': 'pub mod disk;\n', 'store/src/disk.rs': 'pub fn open() {}\n',
+    'app/Cargo.toml': '[package]\nname = "app"\n',
+    'app/src/main.rs': 'mod jobs;\nmod util;\nfn main() { my_store::disk::open(); jobs::queue::run(); println!("util::nothing()"); std::fs::read("x"); }\npub fn quote() {}\n',
+    'app/src/util.rs': 'pub fn trim() {}\npub fn own() { serde::json(); fs::read(); }\n#[cfg(test)]\nmod tests {\n  use super::*;\n  fn t() { super::trim(); super::super::jobs::x(); }\n}\n',
+    'app/src/jobs/mod.rs': 'pub mod queue;\npub mod list;\n',
+    'app/src/jobs/queue.rs': 'pub fn run() { super::list::all(); crate::util::trim(); crate::quote(); }\n',
+    'app/src/jobs/list.rs': 'use super::queue;\npub fn all() { super::x(); queue::run(); }\n',
+  });
+  assert.deepEqual(got, [
+    'app/src/jobs/list.rs > app/src/jobs/mod.rs', 'app/src/jobs/list.rs > app/src/jobs/queue.rs', 'app/src/jobs/mod.rs > app/src/jobs/list.rs', 'app/src/jobs/mod.rs > app/src/jobs/queue.rs',
+    'app/src/jobs/queue.rs > app/src/jobs/list.rs', 'app/src/jobs/queue.rs > app/src/main.rs', 'app/src/jobs/queue.rs > app/src/util.rs',
+    'app/src/main.rs > app/src/jobs/mod.rs', 'app/src/main.rs > app/src/jobs/queue.rs', 'app/src/main.rs > app/src/util.rs', 'app/src/main.rs > store/src/disk.rs',
+    'app/src/util.rs > app/src/jobs/mod.rs', 'store/src/lib.rs > store/src/disk.rs',
+  ]);
+});
