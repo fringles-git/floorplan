@@ -247,15 +247,27 @@ export function writtenChecks(code) {
     return fn && judgeFn(fn) ? '' : null;
   };
 
+  /** The arguments of the route call on the line at `start`, or null when it's written some other way. */
+  const routeArgs = (start, method, url) => {
+    const open = new RegExp(`\\.\\s*${escapeRe(method.toLowerCase())}\\s*(?:<[^>(]{1,80}>)?\\s*\\(`).exec(code.slice(start, start + 400));
+    const args = open && callArgs(code, start + open.index + open[0].length, 20000);
+    return args && args.length > 1 && args[0].trim().slice(1, -1) === url ? args : null;
+  };
+
   return {
+    /** What runs for a route: its own arguments, and the functions of this file handed over by name. Not the code below it. */
+    code(start, method, url) {
+      const args = routeArgs(start, method, url)?.slice(1);
+      if (!args) return null;
+      const named = args.flatMap((a) => (functionAt(a, 0) ? [] : [...blank(a).matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)(?!\s*[\w$(.:])/g)].slice(0, 20).map((m) => local(m[1])?.body || '')));
+      return [...args, ...named].join('\n');
+    },
     /** The check handed to app.use(…): its name, '' for one written in place, or null when it isn't one. */
     use: (arg) => judge(arg, middleware),
     /** The check on a route whose method call starts on the line at `start`: { name } ('' when in place), or null. */
     route(start, method, url) {
-      const line = code.slice(start, start + 400);
-      const open = new RegExp(`\\.\\s*${escapeRe(method.toLowerCase())}\\s*(?:<[^>(]{1,80}>)?\\s*\\(`).exec(line);
-      const args = open && callArgs(code, start + open.index + open[0].length, 20000);
-      if (!args || args.length < 2 || args[0].trim().slice(1, -1) !== url) return null;
+      const args = routeArgs(start, method, url);
+      if (!args) return null;
       for (const arg of args.slice(1, -1)) { const name = judge(arg, middleware); if (name !== null) return { name, via: 'middleware' }; }
       const name = judge(args[args.length - 1], handler);
       return name === null ? null : name && !local(name)?.params.includes('res') ? { name, via: 'middleware' } : { name: '', via: 'inline' };
