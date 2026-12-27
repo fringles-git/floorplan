@@ -59,6 +59,17 @@ test('a middleware protects only what comes after it', () => {
   assert.deepEqual(express(`${ROUTE}\nrouter.post('/other', (req, res) => res.end())\n${use}\nrouter.post('/late', (req, res) => res.end())`).includes('POST /jobs/run'), true);
 });
 
+test('code written below a route says nothing about the route', () => {
+  const post = `router.post('/jobs/run', (req, res) => { res.end() })`;
+  assert.deepEqual(express(`${post}\nrouter.use((req, res, next) => { if (!req.headers.authorization) return res.status(401).end(); next() })`), OPEN);
+  assert.deepEqual(express(`${post}\nfunction verifyToken(req) { return req.headers.authorization }`), OPEN);
+  // its own handler still counts, in place, by name, or by name inside a wrapper
+  const check = `if (!req.headers.authorization) return res.status(401).end(); res.end()`;
+  assert.deepEqual(express(`router.post('/jobs/run', (req, res) => { ${check} })`), []);
+  assert.deepEqual(express(`router.post('/jobs/run', save)\nfunction save(req, res) { ${check} }`), []);
+  assert.deepEqual(express(`router.post('/jobs/run', wrap(save))\nfunction save(req, res) { ${check} }`), []);
+});
+
 const VERIFY = `async function verify(req: Request): Promise<string> {\n  const token = /^Bearer (.+)$/i.exec(req.get('authorization') ?? '')?.[1]\n  if (!token) throw new ApiError('UNAUTHORIZED', 'Sign in first.')\n  try {\n    return (await decode(token)).sub\n  } catch {\n    throw new ApiError('UNAUTHORIZED', 'Sign in again.')\n  }\n}`;
 const handles = (body, helper = VERIFY) => express(`${helper}\napp.delete('/account', async (req, res) => {\n${body}\n})`);
 const ACCOUNT = ['DELETE /account'];

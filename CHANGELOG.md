@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.12 (2026-12-27)
+
+- **Open endpoints no longer hidden by the code below them:** Health read up to 60 lines after a JavaScript route as if they were its handler, so a sign-in check or a helper written underneath made an open endpoint look protected. It now reads the route's own call, and the functions of the file passed to it by name. Some projects will see new, real findings.
+
 ## 0.11.11 (2026-12-27)
 
 - **Fewer false "no sign-in" alarms in Express and similar:** Health now recognises a check by what its code does, not only by its name. That covers a middleware written straight into `router.use(...)` (upstream #244), a handler that first awaits a helper that throws for strangers, and a function that gives back a checked handler.

@@ -1256,7 +1256,7 @@ function jsRoutes(src, f, out) {
       .map((name) => name.split('.').pop()).find(isJsGuardName);
     // the next route below this one (routes are listed by kind, not in file order)
     const next = Math.min(below.get(r.line) ?? Infinity, r.line + 60);
-    const body = typedArgs?.handler ?? lines.slice(r.line - 1, Math.min(next - 1, r.line + 60)).join('\n');
+    const body = typedArgs?.handler ?? checksHere().code(startOf[r.line - 1] ?? 0, r.method, r.path) ?? lines.slice(r.line - 1, Math.min(next - 1, r.line + 60)).join('\n');
     const prior = uses.find((u) => u.v === r.var && u.line < r.line);
     const behind = hooks.filter((h) => h.covers(r.var, r.line)), hook = behind.find((h) => !h.partial);
     const line = jsCode.slice(lineStart[r.line - 1] ?? 0, lineStart[r.line] ?? jsCode.length);
