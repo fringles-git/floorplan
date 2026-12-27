@@ -1,0 +1,72 @@
+# Roadmap
+
+What we decided, what's done and what's next, compared with the original, [haydenschmitty/floorplan](https://github.com/haydenschmitty/floorplan). Update this file in every pull request, and start here instead of redoing the comparison.
+
+## Last checked
+
+Next time, only read what is newer than this.
+
+| Source | Checked up to | Date |
+|---|---|---|
+| Floorplan (the original, our baseline) | 0.11.0, commit `94f81b4`, issues and PRs up to #257 | 2026-12-27 |
+| Archify (ideas only) | v3.4.0 | 2026-12-27 |
+| Understand Anything (ideas only) | v2.10.6 | 2026-12-27 |
+
+**Standing:** 0 commits behind the original. No file of its 0.11.0 is gone. 484 of its 488 tests pass on our 0.11.9; the other 4 expect a page or list without something we added (Copy PNG, the Architecture section's editor link, layer rules and domains, diff impact).
+
+## How to use it
+
+- **Decision:** KEEP, CHANGE, REMOVE, ADD or DEFER. **Priority:** P1 first.
+- **Type:** `feat`, `fix`, `chore`, `refactor`, `docs`, `test`, `style`, `perf`. Branches and commits use the same words.
+- **Evidence:** *reproduced* (`node tools/probe-gaps.mjs` shows it, or it was seen on a real project), *read* (seen in the code), *unchecked* (only the report was read).
+- **One row, one pull request:** tests, changelog, checksums, patch version, then merge when CI is green.
+- `#n` is an issue or pull request of the original unless it says otherwise.
+
+## Next
+
+| # | Decision | Priority | Type | Item | Source | Evidence | Status |
+|---|---|---|---|---|---|---|---|
+| 1 | ADD | P1 | feat | ERD diagram, tables recorded by the scan | our roadmap | tested | our PR #38, waiting for CI |
+| 2 | CHANGE | P1 | feat | Endpoints in one column per method | our request | tested | built, 0.11.10 |
+| 3 | CHANGE | P1 | fix | Sign-in checks missed: a function that returns a guarded handler, or a check awaited inside the handler | real Express app | reproduced | next |
+| 4 | CHANGE | P1 | fix | Sign-in checks missed: inline `router.use` guard | #244, PR #255 | reproduced | next |
+| 5 | CHANGE | P1 | fix | Sign-in checks missed: FastAPI guard on the parent router | #224 | reproduced | next |
+| 6 | CHANGE | P1 | fix | Layout fails when a flow runs through an outside service | #236 | unchecked | reproduce first |
+| 7 | CHANGE | P1 | fix | Repos inside a root repo are not found | #226, PR #235 | reproduced | todo |
+| 8 | CHANGE | P2 | fix | Wrong address: Go router groups lose their prefix | PR #134 | reproduced | todo |
+| 9 | CHANGE | P2 | fix | Wrong address: Laravel `->group([files])` loses its prefix | #237 | reproduced | todo |
+| 10 | ADD | P2 | feat | Endpoints: Express `.route().get().post()` | PR #136 | reproduced | todo |
+| 11 | ADD | P2 | feat | Endpoints: Go 1.22 `"POST /path"` patterns | PR #134 | reproduced | todo |
+| 12 | ADD | P2 | feat | Endpoints: SvelteKit and Nuxt | PR #138 | reproduced | todo |
+| 13 | CHANGE | P2 | fix | Endpoints: Spring mapping without a path of its own | PR #165 | reproduced | todo |
+| 14 | CHANGE | P2 | fix | Imports not linked: SvelteKit `$lib` | PR #230 | reproduced | todo |
+| 15 | CHANGE | P2 | fix | Imports not linked: Rust workspace crates | #194 | reproduced | todo |
+| 16 | CHANGE | P2 | fix | Refresh ignores `--max-file-kb` | PR #163 | read | todo |
+| 17 | CHANGE | P2 | fix | Health false alarms: secrets, Stripe webhooks, database rules, large files | #207, #213 to #215, #219, #231, #245 to #254 | unchecked | reproduce first |
+| 18 | ADD | P2 | feat | Search that splits `camelCase`, `snake_case` and paths, ranked | Understand Anything 2.10.6 | idea | todo |
+| 19 | ADD | P3 | feat | GitHub Action: what a pull request changes in the architecture | Archify 3.4.0 | idea | ask first |
+| 20 | ADD | P3 | feat | "How does A reach B?" shortest path | Understand Anything #900 | idea | todo |
+| 21 | ADD | P3 | feat | Resizable details panel | Understand Anything #892 | idea | todo |
+| 22 | ADD | P3 | feat | Prisma models in the ERD | our roadmap | idea | todo |
+
+## Deferred
+
+| Decision | Type | Item | Source | Why |
+|---|---|---|---|---|
+| DEFER | feat | One page of every endpoint in the project, in the same columns | our idea | See how the columns do in a file first |
+| DEFER | feat | Excalidraw and PowerPoint export, editing on the map | Archify 3.4.0 | Large; exports cover sharing for now |
+| DEFER | feat | More agents (OpenCode, Antigravity, Pi, Kiro, omp, Kilo) | #145, #150, #151, #159, #173, #209 | Nobody has asked for them here |
+| DEFER | feat | Portuguese, right to left | #171, #232 | Same |
+| DEFER | fix | Backspace in the "Not a problem" note, refresh conflicts on `recent-work.json`, TS barrel imports, FastAPI `obj.authenticate`, JSON-RPC, SNS/SQS, AJAX helpers, Bun route maps, FastAPI prefix, map kept when git fails, Next.js Axios proxies, Razor views, Android screens | #216, #220, #223, #225, #203, #201, #196, #135, #161, #146, #157, #197, #180 | Unchecked: reproduce, then rank |
+
+A private security report was announced in #218 with no details, so whether it affects us is unknown. Look again at each check.
+
+## Keep
+
+Ours, not in the original's 0.11.0. Don't lose these when taking its changes: architecture, sequence and ERD diagrams, explainer, layer rules, domains, diff impact, Copy PNG, Symfony endpoints, Vercel functions, typed Fastify routes, `import.meta.glob` links.
+
+**Checked and already handled:** actix-web (PR #185), C# classes of the same namespace (#222).
+
+## Remove
+
+Nothing so far.
