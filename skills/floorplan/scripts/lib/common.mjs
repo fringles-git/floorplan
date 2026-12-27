@@ -355,6 +355,7 @@ function worktreeMain(dir) {
  * Walk the codebase root and find every git repo in it. Repos are not descended into
  * (git ls-files covers them). Loose files outside any repo are collected too.
  * Linked worktrees of a repo that is itself in the codebase are skipped as duplicates.
+ * When the root is a repo, the repos in folders it doesn't track (clones it ignores) are found too; its submodules aren't.
  */
 export function discover(root, { includeWorktrees = false, maxLooseFiles = 5000 } = {}) {
   const repos = [];
@@ -385,6 +386,26 @@ export function discover(root, { includeWorktrees = false, maxLooseFiles = 5000 
     }
   };
   walk(root, 0);
+
+  if (repos[0]?.abs === root) {
+    let left = 5000; // folders looked in, so an ignored folder of data doesn't hold up the scan
+    const look = (dir, depth) => {
+      const name = path.basename(dir);
+      if (depth > 8 || left-- <= 0 || WALK_IGNORE_DIRS.has(name) || name.startsWith('.')) return;
+      let entries;
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      if (entries.some((e) => e.name === '.git')) { repos.push({ abs: dir, path: rel(root, dir), worktreeOf: worktreeMain(dir) }); return; }
+      for (const e of entries) if (e.isDirectory()) look(path.join(dir, e.name), depth + 1);
+    };
+    // every folder git doesn't track, ignored or not, named once however much is in it
+    const untracked = (git(root, ['ls-files', '-o', '--directory', '-z']) || '').split('\0').filter((p) => p.endsWith('/'));
+    for (const p of untracked) {
+      const segs = p.slice(0, -1).split('/');
+      if (segs.some((s) => WALK_IGNORE_DIRS.has(s) || s.startsWith('.'))) continue;
+      const abs = path.join(root, ...segs);
+      try { if (!fs.lstatSync(abs).isSymbolicLink()) look(abs, segs.length); } catch { /* gone since */ }
+    }
+  }
 
   // Drop worktree duplicates.
   const norm = (p) => toPosix(path.resolve(p)).toLowerCase();

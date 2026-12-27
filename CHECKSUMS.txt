@@ -1,15 +1,15 @@
-# Floorplan 0.11.12: SHA-256 of every file the plugin runs from.
+# Floorplan 0.11.13: SHA-256 of every file the plugin runs from.
 # Check an installed copy: clone this release, then run node tools/checksums.mjs --check <installed folder>.
 08c59689d1a526e7aeb4351146a9af6f534ddaab9d23c9015e4847d99f14c39e  .agents/plugins/marketplace.json
 fdce61be9c420fd16b8cbbff629baa37e8d1096094b3e90bc5ecc0fe1ffc3a78  .claude-plugin/icon.png
 d0680bb0dd8152999d02acf82b3942171336021df48484af26dc2e4efaa92b1f  .claude-plugin/marketplace.json
-c34aa11131c9cd9a48978c1dc2371118f0ff19ab957a2c85ce2dec6ec1bf17cf  .claude-plugin/plugin.json
+cedd1820be1050896607730aeb58fd36cd11f5bbb2b60b5147caf2f39d44ae07  .claude-plugin/plugin.json
 7bdb74d57875b25ca9dcd367f79f92b9089f5f4b873bffec898cc6c3f0a84a68  .codex-plugin/icon.png
-80f73ade69671a27fa57abd30b0220827e585a0cf9f6d838fbcce22ff959219d  .codex-plugin/plugin.json
-ce91c6dcfab27c4ac51638b2e3c7b23484ae1bcc2b32495c2253255f825191c9  .copilot-plugin/plugin.json
-a52ddbba1599fbfcbeb3ff22f73240ead49d59894eff1a7cd0afd857d0ee5edf  .cursor-plugin/plugin.json
+1bd440bb50631aef6453bc1b473db1378ae1646a8aaf7d4ebabe3f4b643d661b  .codex-plugin/plugin.json
+9b78b718297c61f1181a7bd3a9d598ae4021bea706eb8d59adbd1325560dfad9  .copilot-plugin/plugin.json
+a2fb19e4ccdd790ee45c6fe48b0e3776693a34d5f64a6d3fbb9a6d4dfbe13637  .cursor-plugin/plugin.json
 3f1c451d339d828032437132bef06b0272788bfadf613a6e67ece7fd8832f12c  .opencode/INSTALL.md
-e33f31a717a126fcc1f309dbdc2dd36d4a306d6a22753e33bb090cef3ae8d24f  gemini-extension.json
+151c3316927652bb06a91a030f7ec8760d04c6135ca6b415ffaa45dac0891fad  gemini-extension.json
 e1cdfc2a2f1ae41796c8eae54eed099f95d09d25f2ec521742d3ab7a8aba1337  package.json
 915ef7d4fa1bd306121b93c8b8a07bf63b576b5425afae6fee9f7adebbaeaf37  skills/floorplan/SKILL.md
 4dde86cace299094c246604badb73b605a10f47e01a72cc6746680788a7e20f9  skills/floorplan/agents/openai.yaml
@@ -55,7 +55,7 @@ a57055f6b26f29c09c796187f0fd4684132ee97d0629979a81f3bcb705fc29ac  skills/floorpl
 b4768992e56f96a744deb840254997da1787dbb854252ac94cbae6e3ee3d8811  skills/floorplan/scripts/lib/atomic-write.mjs
 0cd705247440591764a3387cd9ec0ddb80fe72887728dd4e4b92b6ef6077dc7e  skills/floorplan/scripts/lib/blueprint.mjs
 2db69e2bc682c69ea2e1e760bb35badeb7fc035d3d788ee174d183e3128a2056  skills/floorplan/scripts/lib/claudemd.mjs
-26a5ceeab3eb126b101d538ebb012352d1be548f46d311bb9c2b898b332926d5  skills/floorplan/scripts/lib/common.mjs
+61981fb0a08c724eaca0fcead78c749aab081e9d01bb8e1b80b2de3568929db5  skills/floorplan/scripts/lib/common.mjs
 9eab95dbd09bae55714417a9f79c183ae11af35b14cf023f7b8523497b76fb36  skills/floorplan/scripts/lib/concepts.mjs
 cd74a4df4f6a927828e4cce0b396f987f0142b366083ea2a957e22aa72e13202  skills/floorplan/scripts/lib/data-model.mjs
 74c1661241f78edb9590ff4ebdd921347e0d720731b745072c3602396aebcbde  skills/floorplan/scripts/lib/diagram-architecture.mjs

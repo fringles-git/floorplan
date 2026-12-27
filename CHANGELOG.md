@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.13 (2026-12-27)
+
+- **Repos inside a repo are found:** when the folder you map is itself a git repo, the scan stopped there and missed the repos in folders it doesn't track, such as clones it ignores (upstream #226). They're now mapped with it. Submodules, linked worktrees, `node_modules`, `vendor` and dot folders are still left out.
+
 ## 0.11.12 (2026-12-27)
 
 - **Open endpoints no longer hidden by the code below them:** Health read up to 60 lines after a JavaScript route as if they were its handler, so a sign-in check or a helper written underneath made an open endpoint look protected. It now reads the route's own call, and the functions of the file passed to it by name. Some projects will see new, real findings.
