@@ -3,7 +3,7 @@
 ## 0.11.9 (2026-12-27)
 
 - **ERD:** `build.mjs <root> --diagram erd` writes `floorplan/diagram-erd.html`: a box per database table with its columns, types and keys, a line per foreign key with its cardinality, and lists of relations and tables with the file and line that declare each. A project with no tables gets "No data model found".
-- **The scan records tables:** SQL files (migrations are replayed in file order, Supabase's included) and Drizzle, TypeORM, SQLAlchemy and Django models. The result is a new `dataModel` in `graph.json`, checked with the rest of the graph. It holds names, types, keys and lines, never default values. The map looks the same, and the `--artifact` copy leaves the tables out. A map made by an older version needs a new scan and build before its ERD can be drawn.
+- **The scan records tables:** SQL files (migrations are replayed in file order, Supabase's included) and Drizzle, TypeORM, SQLAlchemy and Django models. The result is a new `dataModel` in `graph.json`, checked with the rest of the graph. It holds names, types, keys and lines, never default values. The map looks the same, and the copies made to share (`--artifact` and Export) leave the tables out. A map made by an older version needs a new scan and build before its ERD can be drawn.
 
 ## 0.11.8 (2026-12-20)
 

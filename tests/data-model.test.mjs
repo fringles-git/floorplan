@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { lib, makeProject, run, scanAndBuild, readGraph, readJson, cleanup, benignText, controlMs, timedMs, assertWithinBudget } from './helpers.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 const { findTables, buildDataModel } = await lib('data-model.mjs');
 const LANGS = { sql: 'sql', ts: 'typescript', js: 'javascript', py: 'python' };
@@ -252,6 +253,8 @@ test('scan and build put the model in graph.json and keep it out of the copy to 
     assert.deepEqual(cols(dataModel, 'notes'), ['id', 'owner', 'body']);
     run('build.mjs', root, '--no-claude-md', '--artifact');
     assert.doesNotMatch(fs.readFileSync(path.join(root, 'floorplan', 'artifact.html'), 'utf8'), /"dataModel":/);
+    execFileSync(process.execPath, [path.join(root, 'floorplan', 'serve.mjs'), '--export', path.join(root, 'copy.html')], { stdio: 'pipe' });
+    assert.doesNotMatch(fs.readFileSync(path.join(root, 'copy.html'), 'utf8'), /"dataModel":/);
     run('scan.mjs', root); // re-uses every file's analysis
     assert.ok(readJson(path.join(root, 'floorplan', '.cache', 'scan.json')).reuse.reused >= 3);
     run('build.mjs', root, '--no-claude-md');
