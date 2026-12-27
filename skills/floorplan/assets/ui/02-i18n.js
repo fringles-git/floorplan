@@ -15,7 +15,7 @@
   const ATTRS = ['title', 'aria-label', 'placeholder'];
   const attrSelector = 'header [title], header [aria-label], header [placeholder], #palette [placeholder], #ask-input, #panel-resize, #tour [title], #tour [aria-label], #modal [aria-label], #ask-sheet .sh [title], #saved [title], #saved [aria-label], #view-toggle [title], .ex-group[aria-label]';
   // names written by people or taken from the code, inside places that otherwise hold the viewer's words
-  const authored = (el) => !!el.closest('#crumbs button:not([data-root]), header .menu') && !el.matches('header .menu .lh');
+  const authored = (el) => !!el.closest('#crumbs .cn, header .menu:not(#more-menu)') && !el.matches('header .menu .lh');
   function textOf(el) {
     if (authored(el)) return;
     for (const node of el.childNodes) {

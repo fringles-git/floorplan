@@ -131,15 +131,9 @@ test('the phone sheet is reachable and closable by keyboard: Escape closes it, c
   assert.match(html, /sheetReturn\.focus\?\./);
 });
 
-test('on a phone the description folds to one line, with a More / Less button that says whether it is open and is remembered', () => {
-  const css = media('(max-width: 700px)');
-  assert.match(css, /#context\.folded \.cd \{ display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; \}/);
-  assert.match(css, /#context \.ctx-more:not\(\[hidden\]\) \{ display: inline-flex; align-items: center; min-height: 44px;/);
-  assert.match(html, /\.ctx-more \{ display: none; \}/); // only phones show it
-  assert.match(html, /<button type="button" class="ctx-more" aria-controls="ctx-desc" hidden><\/button>/);
-  assert.match(html, /more\.setAttribute\('aria-expanded', String\(open\)\);/);
-  assert.match(html, /store\.set\('contextOpen', !open\)/);
-  assert.match(html, /desc\.inert = isPhone\(\) && long && !open;/); // the hidden lines can't be tabbed into
+test('on a phone the breadcrumb keeps only where you are, and its arrow opens the description', () => {
+  assert.match(media('(max-width: 700px)'), /#crumbs button:not\(\.cur\), #crumbs \.sep \{ display: none; \}/);
+  assert.match(html, /#context \{ position: fixed;[^}]*width: min\(400px, calc\(100vw - 16px\)\)/);
 });
 
 test('on a phone the warning about connecting an AI tool shows only while the ask bar is in use, and is read out when it appears', () => {

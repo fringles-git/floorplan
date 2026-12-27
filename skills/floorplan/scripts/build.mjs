@@ -29,6 +29,7 @@ import { CONCEPT_IDS } from './lib/concepts.mjs';
 import { checkGraph } from './lib/graph-check.mjs';
 import { writeFilesAtomic } from './lib/atomic-write.mjs';
 import { fingerprintEntries } from './lib/fingerprint.mjs';
+import { VERSION } from './lib/version.mjs';
 import { buildDataModel } from './lib/data-model.mjs';
 import { readKnowledge, knowledgeToScan, buildKnowledgeHealth } from './lib/knowledge.mjs';
 
@@ -812,6 +813,7 @@ const page = (g) => template
   .replace(/__FLOORPLAN_TITLE__/g, () => escapeHtml(`${arch.project.name} map`))
   .replace(/__FLOORPLAN_LOGO__/g, () => dataUri('logo.png'))
   .replace(/__FLOORPLAN_FAVICON__/g, () => dataUri('favicon.png'))
+  .replace('__FLOORPLAN_VERSION__', () => VERSION)
   .replace('<!--__UI_EXTENSIONS__-->', () => uiScripts)
   .replace('/*__FLOORPLAN_DATA__*/null', () => scriptJson(g));
 const uiDir = path.join(SKILL_DIR, 'assets', 'ui');

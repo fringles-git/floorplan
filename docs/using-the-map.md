@@ -14,8 +14,8 @@ The map is a board of cards connected by lines. Each card is a part of your app:
 | find anything | **/** or **Ctrl/⌘ K**, then type a name, file or URL |
 | see details | click a card; the panel on the right fills in |
 | show or hide the panel | **P**, or the panel button top-right |
-| fold the title and description down to the name | **H**, or the arrow beside the title |
-| change the theme, take the tour, export | the **More** button (three dots) top-right |
+| read what the part you're in is for | **H**, or click its name (with the arrow) in the breadcrumb |
+| change the theme or settings, take the tour, export, see the shortcuts or what's new | the **More** button (three dots) top-right |
 | close a menu, stop a flow, clear a selection | **Esc** |
 
 Cards with no connection are laid out in rows to suit your screen. The details on cards simplify as you zoom out: the words get bigger, then the descriptions drop away, so the map stays readable from far away.
@@ -24,9 +24,18 @@ Cards with no connection are laid out in rows to suit your screen. The details o
 
 - **Drag** with one finger to pan, and **pinch** with two to zoom.
 - **Tap a card** to see its details in a sheet at the bottom. **Open** in the sheet goes inside the card. Tapping empty space, going in or up, or **Esc** puts the sheet away.
-- The top bar wraps onto two rows and its buttons show only their icons. On a phone the zoom buttons sit in the top row, and the description under the title folds to one line, with **More** to read the rest.
+- The top bar wraps onto two rows and its buttons show only their icons. On a phone the zoom buttons sit in the top row, and the breadcrumb shows only where you are; tap it to read the description.
 
 Nothing changes with a mouse in a window 1000 px wide or wider. Phone and tablet support was built by [@menachem-kurkus](https://github.com/menachem-kurkus).
+
+## A plainer map
+
+**More** > **Settings** changes how much the map shows. **Plainest map** sets all four at once, and **Back to normal** undoes it. Your choices are remembered on this device.
+
+- **Cards:** detailed, or names only, which makes them smaller so more of the map fits.
+- **Connection lines:** always, only for the card you point at or select, or hidden. To hide one kind of connection, use the filter button instead.
+- **Dotted background:** on or off.
+- **Ask bar:** shown or hidden. It comes back when you choose **Ask about this**.
 
 ## Cards
 

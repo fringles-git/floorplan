@@ -175,8 +175,7 @@ test('the Export dialog offers walkthroughs on a map whose only ones are domains
 
 test('breadcrumb and menu names from the map are left out of label translation', () => {
   const src = fs.readFileSync(path.join(SKILL, 'assets', 'ui', '02-i18n.js'), 'utf8');
-  assert.match(src, /closest\('#crumbs button:not\(\[data-root\]\), header \.menu'\)/);
+  assert.match(src, /closest\('#crumbs \.cn, header \.menu:not\(#more-menu\)'\)/);
   assert.match(src, /if \(authored\(el\)\) return;/);
   assert.match(src, /if \(!v \|\| authored\(el\)\) continue;/);
-  assert.match(fs.readFileSync(path.join(SKILL, 'assets', 'viewer.html'), 'utf8'), /if \(item === 'root'\) b\.dataset\.root = '';/);
 });
