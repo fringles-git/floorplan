@@ -1,15 +1,15 @@
-# Floorplan 0.11.16: SHA-256 of every file the plugin runs from.
+# Floorplan 0.11.17: SHA-256 of every file the plugin runs from.
 # Check an installed copy: clone this release, then run node tools/checksums.mjs --check <installed folder>.
 08c59689d1a526e7aeb4351146a9af6f534ddaab9d23c9015e4847d99f14c39e  .agents/plugins/marketplace.json
 fdce61be9c420fd16b8cbbff629baa37e8d1096094b3e90bc5ecc0fe1ffc3a78  .claude-plugin/icon.png
 d0680bb0dd8152999d02acf82b3942171336021df48484af26dc2e4efaa92b1f  .claude-plugin/marketplace.json
-d43679a5cf57418172bf8dc1b7f7015de213b1cb691e69ffd84128c109c13796  .claude-plugin/plugin.json
+e9eb7fe65bb4796a015e0b71a56cf40ba0a22e216f3b0bb1a30415b934b0748d  .claude-plugin/plugin.json
 7bdb74d57875b25ca9dcd367f79f92b9089f5f4b873bffec898cc6c3f0a84a68  .codex-plugin/icon.png
-3fbc4a0bf2fc4d8e58728bfedafd32ff64b14d809d56d0fee8051d0a8af13c6f  .codex-plugin/plugin.json
-6417a65c9520c531be716db524cdb13bf6f6ef7e8eaa8bc23d13b47c48e29f5d  .copilot-plugin/plugin.json
-d00cf24b610528e8aae1e17b8645ebd9a3688cb59a16530c811457087fb71c46  .cursor-plugin/plugin.json
+772070f1abe9c55d8c532639acaca25adc23aaf6dea8c5343548cc11218a2adb  .codex-plugin/plugin.json
+b877bee32bc522dce0e1ce3f258671ed82922d4f8b8e8c8dcbcf998a456d2a74  .copilot-plugin/plugin.json
+fb9a5542e3563d13868de52f9dc79d60388389dba6b392a1abfb372d840038fc  .cursor-plugin/plugin.json
 3f1c451d339d828032437132bef06b0272788bfadf613a6e67ece7fd8832f12c  .opencode/INSTALL.md
-df077b46ea3be1042cd3c29a9e0db333fa6e3cad86c7ddfd0dc4a0857907eca6  gemini-extension.json
+910bd9ddf6083b1c27dc02b5ce205ddd994d7b8749601bb6aa43b7b29610b831  gemini-extension.json
 e1cdfc2a2f1ae41796c8eae54eed099f95d09d25f2ec521742d3ab7a8aba1337  package.json
 915ef7d4fa1bd306121b93c8b8a07bf63b576b5425afae6fee9f7adebbaeaf37  skills/floorplan/SKILL.md
 4dde86cace299094c246604badb73b605a10f47e01a72cc6746680788a7e20f9  skills/floorplan/agents/openai.yaml
@@ -70,7 +70,7 @@ a8e893fd13c9a6208a87757ca20ab8e6cefc351421200a56e87fe4a56f1f66e7  skills/floorpl
 765ab1a443916f955eab448a900447039d4057c969feb33552213b795032feca  skills/floorplan/scripts/lib/go-routes.mjs
 62c1f1c821fa1bb1ef4f6efb255c0e4a6eb70f7b56cdaa533448ece8ebf3b000  skills/floorplan/scripts/lib/graph-check.mjs
 8d88bc873e87e3c2a0209effe48e95dab3dce4ce6bf5d52744befc9acbcdedc9  skills/floorplan/scripts/lib/health-csharp.mjs
-6dd592cffcaeab12f6dfb70d6dae56f197ced980c15966f3265f0106ceed4c79  skills/floorplan/scripts/lib/health.mjs
+92e971e757d5108691e527e9d1cecd851c69b31037097e77f0ac515dd444a346  skills/floorplan/scripts/lib/health.mjs
 d4837f511cae2e824eee069da6431895aa0e8689220e4b166b0e348fa911bb55  skills/floorplan/scripts/lib/i18n.mjs
 208da00de2ad2020aa7edc990d69805a2acb17407d5b421598fcfb4c43fd1614  skills/floorplan/scripts/lib/js-chains.mjs
 9f67bfc37de476e712349d0bcd2206055242a9ca479ea12e1ee1da9cf8e87321  skills/floorplan/scripts/lib/js-checks.mjs

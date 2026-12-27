@@ -34,7 +34,7 @@ Next time, only read what is newer than this.
 | 23 | CHANGE | P1 | fix | An open endpoint can look protected: the route right above a `router.use(...)` check is read as if the check were in its handler | found while fixing #244 | tested | merged, our PR #41 |
 | 6 | CHANGE | P1 | fix | Layout fails when a flow runs through an outside service | #236 | tested | already handled: 0 of 300 random layouts rejected, 188 with the original's rule |
 | 7 | CHANGE | P1 | fix | Repos inside a root repo are not found | #226, PR #235 | tested | merged, our PR #42 |
-| 24 | ADD | P2 | feat | A setting to leave a repo or folder out of the map | follows from #226 | idea | todo |
+| 24 | ADD | P2 | feat | A setting to leave a repo or folder out of the map | follows from #226 | read | already there: `ignore` in architecture.json |
 | 8 | CHANGE | P2 | fix | Wrong address: Go router groups lose their prefix | PR #134 | tested on gotify, chi | merged, our PR #43 |
 | 25 | CHANGE | P3 | fix | Go groups handed to a function in another file (`orders.Register(api)`), and chi's `Mount`, still lose their prefix | found while fixing #134 | reproduced | todo |
 | 9 | CHANGE | P2 | fix | Wrong address: Laravel `->group([files])` loses its prefix | #237 | tested | merged, our PR #43 |
@@ -43,11 +43,11 @@ Next time, only read what is newer than this.
 | 12 | ADD | P2 | feat | Endpoints: SvelteKit and Nuxt | PR #138 | tested on svelte.dev | merged, our PR #44 |
 | 13 | CHANGE | P2 | fix | Endpoints: Spring mapping without a path of its own | PR #165 | tested on two Spring apps | merged, our PR #44 |
 | 26 | ADD | P3 | feat | Health doesn't check who may call Go and Spring endpoints | found while testing #134 and #165 | seen | todo |
-| 14 | CHANGE | P2 | fix | Imports not linked: SvelteKit `$lib` | PR #230 | tested on two apps | built, 0.11.16 |
-| 15 | CHANGE | P2 | fix | Imports not linked: Rust workspace crates | #194 | tested on ripgrep, bat | built, 0.11.16 |
+| 14 | CHANGE | P2 | fix | Imports not linked: SvelteKit `$lib` | PR #230 | tested on two apps | merged, our PR #45 |
+| 15 | CHANGE | P2 | fix | Imports not linked: Rust workspace crates | #194 | tested on ripgrep, bat | merged, our PR #45 |
 | 27 | CHANGE | P3 | fix | Rust paths written without a `use` line (`job_file::open(…)`) make no link | #194 | read | todo |
-| 16 | CHANGE | P2 | fix | Refresh ignores `--max-file-kb` | PR #163 | tested | built, 0.11.16 |
-| 17 | CHANGE | P2 | fix | Health false alarms: secrets, Stripe webhooks, database rules, large files | #207, #213 to #215, #219, #231, #245 to #254 | unchecked | reproduce first |
+| 16 | CHANGE | P2 | fix | Refresh ignores `--max-file-kb` | PR #163 | tested | merged, our PR #45 |
+| 17 | CHANGE | P2 | fix | Health false alarms: secrets, Stripe webhooks, database rules, large files | #207, #213 to #215, #219, #231, #245 to #254 | tested | built, 0.11.17. Already handled: #207, #213, #215, #219, #253. Left as they are: a real password in a test script (#214, #252), a demo file (#245), and #250, which gives no code to reproduce |
 | 18 | ADD | P2 | feat | Search that splits `camelCase`, `snake_case` and paths, ranked | Understand Anything 2.10.6 | idea | todo |
 | 19 | ADD | P3 | feat | GitHub Action: what a pull request changes in the architecture | Archify 3.4.0 | idea | ask first |
 | 20 | ADD | P3 | feat | "How does A reach B?" shortest path | Understand Anything #900 | idea | todo |
