@@ -42,7 +42,8 @@ Next time, only read what is newer than this.
 | 11 | ADD | P2 | feat | Endpoints: Go 1.22 `"POST /path"` patterns | PR #134 | tested | merged, our PR #43 |
 | 12 | ADD | P2 | feat | Endpoints: SvelteKit and Nuxt | PR #138 | tested on svelte.dev | merged, our PR #44 |
 | 13 | CHANGE | P2 | fix | Endpoints: Spring mapping without a path of its own | PR #165 | tested on two Spring apps | merged, our PR #44 |
-| 26 | ADD | P3 | feat | Health didn't check who may call Go endpoints (our PR #49) and Spring endpoints | found while testing #134 and #165 | tested | Spring built, 0.11.21 |
+| 26 | ADD | P3 | feat | Health didn't check who may call Go endpoints (our PR #49) and Spring endpoints | found while testing #134 and #165 | tested | merged, our PRs #49 and #50 |
+| 29 | CHANGE | P1 | fix | Scanning a C# project a second time crashed | found while testing #194 | tested | built, 0.11.22 |
 | 14 | CHANGE | P2 | fix | Imports not linked: SvelteKit `$lib` | PR #230 | tested on two apps | merged, our PR #45 |
 | 15 | CHANGE | P2 | fix | Imports not linked: Rust workspace crates | #194 | tested on ripgrep, bat | merged, our PR #45 |
 | 27 | CHANGE | P3 | fix | Rust paths written without a `use` line (`job_file::open(…)`) make no link | #194 | read | todo |

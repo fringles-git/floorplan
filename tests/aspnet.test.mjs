@@ -109,8 +109,8 @@ test('C#: usings, the namespaces in scope without one, and the type names a file
     'Shop.Api (implicit)',
     'Shop (implicit)',
   ]);
-  assert.ok(r.typeRefs.has('IOrderService'));
-  assert.ok(!r.typeRefs.has('Spans'), 'words inside strings are not type references');
+  assert.ok(r.typeRefs.includes('IOrderService'));
+  assert.ok(!r.typeRefs.includes('Spans'), 'words inside strings are not type references');
 });
 
 test('ASP.NET Core end to end: using links, test projects skipped, case-insensitive request matching', () => {

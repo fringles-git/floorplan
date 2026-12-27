@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { makeProject, scanAndBuild, run, readGraph, readJson, cleanup } from './helpers.mjs';
+import { makeProject, scanAndBuild, run, readGraph, readJson, cleanup, lib } from './helpers.mjs';
 
 const arch = { project: { name: 'P', summary: 'Test fixture.' }, nodes: [{ id: 'a', label: 'A', kind: 'service', summary: 'All.', paths: ['**'] }] };
 const linksOf = (files) => {
@@ -51,4 +51,20 @@ test('a refresh keeps the size limit the map was scanned with, or takes a new on
     run('refresh.mjs', root, '--max-file-kb', '64'); assert.equal(tooLarge(), false, 'asked for now');
     run('scan.mjs', root); run('refresh.mjs', root); assert.equal(tooLarge(), false);
   } finally { cleanup(root); }
+});
+
+test('scanning a C# project again keeps its links (it used to crash)', () => {
+  const root = makeProject({
+    'App.csproj': '<Project/>', 'Orders/Order.cs': 'namespace Shop.Orders;\npublic class Order { }\n',
+    'Api/OrdersController.cs': 'using Shop.Orders;\nnamespace Shop.Api;\npublic class OrdersController { public Order Get() => new Order(); }\n',
+  }, { arch: { project: { name: 'P', summary: 'x' }, nodes: [{ id: 'a', label: 'A', kind: 'service', summary: 'x', paths: ['**'] }] } });
+  const links = () => { scanAndBuild(root); return readGraph(root).links.map((l) => `${l.a} > ${l.b}`).sort(); };
+  try { const first = links(); assert.ok(first.includes('f:Api/OrdersController.cs > f:Orders/Order.cs')); assert.deepEqual(links(), first); } finally { cleanup(root); }
+});
+
+test('what a file is read into survives being kept as JSON, for every language', async () => {
+  const { extract } = await lib('extract.mjs');
+  const files = { csharp: ['a.cs', 'using A;\nnamespace B;\npublic class C : D { [HttpGet] public E F() => new G(); }'], typescript: ['a.ts', "import { a } from './b';\nexport const x = 1;\napp.get('/a', b);"], python: ['a.py', 'import a\n@app.get("/a")\ndef b(): pass\n'], go: ['a.go', 'package a\nimport "b"\nfunc C(r *gin.Engine) { r.Use(d); r.GET("/e", f) }\n'], rust: ['a.rs', 'mod a;\nuse b::c;\npub fn d() {}\n'], java: ['A.java', 'package a;\nimport b.C;\npublic class A { @GetMapping("/a") public C d() { return e; } }\n'], kotlin: ['A.kt', 'package a\nimport b.C\nclass A\nfun d() {}\n'], php: ['a.php', "<?php\nnamespace A;\nuse B\\C;\nRoute::get('/a', [C::class, 'd']);\n"], swift: ['a.swift', 'import A\npublic struct B {}\n'], ruby: ['a.rb', "require 'a'\nclass B; end\n"] };
+  const lost = (v, at) => (v instanceof Set || v instanceof Map ? [at] : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => lost(x, `${at}.${k}`)) : []);
+  for (const [lang, [file, src]] of Object.entries(files)) assert.deepEqual(lost(extract(src, lang, file), lang), []);
 });

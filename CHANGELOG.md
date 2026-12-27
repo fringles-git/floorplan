@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.22 (2026-12-27)
+
+- **Refreshing the map of a C# project no longer crashes.** The first scan worked; the next one stopped with `file.typeRefs?.has is not a function` as soon as a C# file was unchanged since the last.
+
 ## 0.11.21 (2026-12-27)
 
 - **Health checks who may call Spring endpoints** (Java and Kotlin). It reads your security rules in order, as Spring does, and the annotations on each method and class (`@PreAuthorize`, `@Secured`, `@RolesAllowed`, or your own that carry one). An address you opened with `permitAll()` is taken as public on purpose; `anyRequest().permitAll()` isn't. Rules Floorplan can't read are reported as "can't tell". Spring projects will see findings for the first time.
