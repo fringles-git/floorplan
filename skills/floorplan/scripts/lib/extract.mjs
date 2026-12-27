@@ -2,7 +2,7 @@
 // Deliberately approximate: good enough to draw the map, cheap enough to run on any repo.
 import { forwardIndexOf, importStatements, callArgs } from './common.mjs';
 import { dataRoutes } from './route-tables.mjs';
-import { goRoutes, GO_ROUTE_LINE } from './go-routes.mjs';
+import { goFile, GO_ROUTE_LINE } from './go-routes.mjs';
 import { routeChains } from './js-chains.mjs';
 import { fileRoutes } from './file-routes.mjs';
 import { springRoutes } from './spring-routes.mjs';
@@ -969,7 +969,7 @@ function extractGo(src) {
   for (const m of all(/^func\s+(?:\([^)\n]{0,300}\)\s*)?([A-Z]\w*)/gm, code)) symbols.push({ name: m[1], kind: 'function', line: at(m.index) });
   for (const m of all(/^type\s+([A-Z]\w*)\s+(struct|interface)?/gm, code)) symbols.push({ name: m[1], kind: m[2] || 'type', line: at(m.index) });
   const { calls, hosts } = extractCalls(code, at, { skip: GO_ROUTE_LINE });
-  return { imports, symbols, routes: goRoutes(code, at), mounts: [], calls, hosts };
+  return { imports, symbols, ...goFile(code, at), mounts: [], calls, hosts };
 }
 
 // ---------- Swift ----------

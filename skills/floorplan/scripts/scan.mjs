@@ -223,7 +223,7 @@ if (wrappers.size) for (const f of files) {
 // ---------- 4. routes and HTTP calls ----------
 // plain PHP sites: each script under the document root is a page with its own address (needs the imports above)
 phpPages(files);
-const routes = resolveRoutes(files);
+const routes = resolveRoutes(files, (p) => { try { return fs.readFileSync(path.join(root, p), 'utf8'); } catch { return ''; } });
 // Serverless Framework: endpoints declared in serverless.yml, placed in the file that answers them (lib/serverless.mjs)
 const serverless = serverlessRoutes(files, (p) => { try { return fs.readFileSync(path.join(root, p), 'utf8'); } catch { return ''; } });
 routes.push(...serverless.routes);
