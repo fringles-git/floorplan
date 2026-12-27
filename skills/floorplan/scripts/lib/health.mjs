@@ -1161,7 +1161,7 @@ function jsRoutes(src, f, out) {
   const functions = new Map();
   if (typed.size) for (const m of jsCode.matchAll(/(?<![\w$.])(?:function\s+([\w$]{1,60})\s*[(<]|(?:const|let|var)\s+([\w$]{1,60})\s*(?::[^=;]{1,200})?=\s*(?:async\b|function\b|\())/g)) functions.set(m[1] || m[2], m.index);
   let written = null;
-  const checksHere = () => (written ??= writtenChecks(jsCode || stripCStyle(src), isJsGuardName));
+  const checksHere = () => (written ??= writtenChecks(jsCode || stripCStyle(src)));
   const startOf = [0, ...[...jsCode.matchAll(/\n/g)].map((m) => m.index + 1)];
   for (const m of src.matchAll(/(?<![\w$])(\w+)\.use\(/g)) {
     const before = src.slice(Math.max(0, m.index - 300), m.index);

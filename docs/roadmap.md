@@ -31,6 +31,7 @@ Next time, only read what is newer than this.
 | 3 | CHANGE | P1 | fix | Sign-in checks missed: a function that returns a guarded handler, or a check awaited inside the handler | real Express app | tested | built, 0.11.11 |
 | 4 | CHANGE | P1 | fix | Sign-in checks missed: inline `router.use` guard | #244, PR #255 | tested | built, 0.11.11 |
 | 5 | CHANGE | P1 | fix | Sign-in checks missed: FastAPI guard on the parent router | #224 | tested | built, 0.11.11 |
+| 23 | CHANGE | P1 | fix | An open endpoint can look protected: the route right above a `router.use(...)` check is read as if the check were in its handler | found while fixing #244 | reproduced | next |
 | 6 | CHANGE | P1 | fix | Layout fails when a flow runs through an outside service | #236 | unchecked | next, reproduce first |
 | 7 | CHANGE | P1 | fix | Repos inside a root repo are not found | #226, PR #235 | reproduced | todo |
 | 8 | CHANGE | P2 | fix | Wrong address: Go router groups lose their prefix | PR #134 | reproduced | todo |
