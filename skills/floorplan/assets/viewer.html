@@ -113,7 +113,7 @@ header > * { pointer-events: auto; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; padding-right: 6px; }
 .mark { height: 22px; width: auto; display: block; flex: none; }
 #crumbs { display: flex; align-items: center; min-width: 0; overflow: hidden; }
-#crumbs .sep { color: var(--text-4); padding: 0 1px; }
+#crumbs .sep { color: var(--text-4); padding: 0 5px 0 1px; }
 #crumbs button { background: none; border: 0; padding: 6px 10px; border-radius: 999px; cursor: pointer; color: var(--text-3); white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; transition: background .2s var(--ease), color .2s var(--ease); }
 #crumbs button:hover { background: rgba(var(--ink), .06); color: var(--text); }
 #crumbs button.cur { color: var(--text); }
@@ -153,36 +153,38 @@ header #more-menu .btn:focus-visible { outline: 2px solid var(--ring); outline-o
 @media (pointer: coarse) { html, body { overscroll-behavior: none; } } /* no bounce of the page under the map */
 #viewport { transform-origin: 0 0; }
 #viewport.anim { transition: transform .5s var(--ease), opacity .35s var(--ease); }
-#context { position: absolute; left: 24px; top: calc(var(--hh, 64px) + 8px); max-width: min(520px, calc(100% - var(--pw) - 64px)); pointer-events: none; transition: opacity .3s var(--ease); }
-/* the flow bar takes the heading's place while a flow plays */
-body.in-flow #context { opacity: 0; }
-#context .k { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-3); }
+/* where you are is the breadcrumb; its arrow opens what this part is, in a small panel under it */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#crumbs button.cur { display: inline-flex; align-items: center; gap: 6px; min-width: 72px; font-weight: 600; }
+#crumbs .cn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#crumbs .cur svg { flex: none; width: 14px; height: 14px; color: var(--text-3); transition: transform .25s var(--ease); }
+#crumbs .cur[aria-expanded="true"] { background: rgba(var(--ink), .07); }
+#crumbs .cur[aria-expanded="true"] svg { transform: rotate(180deg); }
+#crumbs button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+#context { position: fixed; z-index: 31; left: 16px; top: calc(var(--hh, 64px) + 4px); width: min(400px, calc(100vw - 16px)); max-height: min(60vh, 460px); overflow: auto; padding: 16px 20px 18px; border-radius: 18px; animation: menuIn .22s var(--ease); transform-origin: top left; }
+#context[hidden] { display: none; }
+#context:focus { outline: none; }
+#context .k { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-3); }
 #context .k .ico { width: 20px; height: 20px; border-radius: 7px; }
-#context::before { content: ""; position: absolute; inset: -28px -60px -28px -40px; background: radial-gradient(closest-side, rgba(var(--bg-rgb), .9), rgba(var(--bg-rgb), 0)); z-index: -1; }
-#context h1 { margin: 6px 0 4px; font-size: 24px; font-weight: 600; letter-spacing: -.025em; }
+#context h2 { margin: 6px 0 4px; font-size: 18px; font-weight: 600; letter-spacing: -.02em; overflow-wrap: anywhere; }
 #context p { margin: 0; color: var(--text-2); line-height: 1.55; font-size: 14px; }
-/* the heading folds away like the details panel: only the name stays */
-.ctx-top { display: flex; align-items: center; gap: 4px; }
-.ctx-fold { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 999px; background: none; color: var(--text-3); cursor: pointer; pointer-events: auto; transition: background .2s var(--ease), color .2s var(--ease); }
-.ctx-fold:hover { background: rgba(var(--ink), .07); color: var(--text); }
-.ctx-fold:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.ctx-fold svg { width: 16px; height: 16px; transition: transform .25s var(--ease); }
-#context.closed .ctx-fold svg { transform: rotate(180deg); }
-@media (min-width: 701px) {
-  #context.closed h1 { font-size: 16px; }
-  #context.closed .k, #context.closed p, #context.closed .ctx-more { display: none !important; }
-}
-@media (max-width: 700px) { .ctx-fold { display: none; } } /* a phone has More / Less */
-@media (min-width: 701px) and (pointer: coarse) { .ctx-fold { width: 44px; height: 44px; } }
-@media (prefers-reduced-motion: reduce) { .ctx-fold svg { transition: none; } }
-.ctx-more { display: none; } /* the More / Less toggle under the description is for phones and short windows */
-/* a short window (a laptop with the map in a frame, say): a long description folds to three lines so the boxes keep their room */
-@media (min-width: 701px) and (max-height: 760px) {
-  #context.folded .cd { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-  #context.folded .cx { display: none; }
-  #context .ctx-more:not([hidden]) { display: inline-flex; align-items: center; min-height: 32px; margin: 0 0 -6px -10px; padding: 0 10px; border: 0; border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; pointer-events: auto; }
-  #context .ctx-more:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-}
+#context .cx { margin-top: 8px; color: var(--text-3); font-size: 12.5px; }
+@media (prefers-reduced-motion: reduce) { #context { animation: none; } #crumbs .cur svg { transition: none; } }
+
+/* ---------- a plainer map (More > Settings) ---------- */
+svg.cards-min .card:not(.connector) { padding: 6px 14px; justify-content: center; gap: 4px; }
+svg.cards-min .card:not(.connector) .desc, svg.cards-min .foot { display: none; }
+svg.cards-min .card .title { font-size: 15px; line-height: 1.2; }
+svg.cards-min.lod-mid .card .title { font-size: 17px; }
+svg.cards-min.lod-low .card .title { font-size: 21px; line-height: 1.1; }
+svg.cards-min.lod-far .card .title { font-size: 24px; line-height: 1.05; }
+svg.cards-min.lod-low .card:not(.connector) .ico { display: none; }
+svg.cards-min.lod-low .card.route .head { display: none; }
+svg.lines-none .edge, svg.lines-hover .edge:not(.hl):not(.near) { opacity: 0; pointer-events: none; }
+svg.lines-hover .edge.near { opacity: 1; }
+body.no-dots #stage { background-image: none; }
+/* the ask bar comes back by itself when there is something in it */
+body.no-ask #ask:not(.asking):not(:has(.chip, #ask-sheet:not([hidden]), #ask-input:not(:placeholder-shown))) { display: none; }
 #ask-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---------- cards ---------- */
@@ -562,6 +564,8 @@ body.no-panel #panel-resize { opacity: 0; pointer-events: none; visibility: hidd
 #modal { position: fixed; inset: 0; z-index: 45; background: var(--scrim-2); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; padding: 24px; }
 #modal.open { display: flex; animation: fadeIn .2s var(--ease); }
 #modal .box { width: min(620px, 100%); max-height: min(80vh, 760px); overflow: auto; border-radius: var(--r-panel); background: var(--modal-bg); animation: menuIn .3s var(--ease); padding: 22px 24px 20px; }
+#modal .box:focus { outline: none; }
+#modal .box { scrollbar-width: thin; scrollbar-color: rgba(var(--ink), .25) transparent; }
 #modal h2 { margin: 0 0 8px; font-size: 18px; font-weight: 600; letter-spacing: -.015em; }
 #modal .mb { color: var(--text-2); line-height: 1.6; }
 #modal pre { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12px; line-height: 1.55; background: rgba(var(--ink), .05); border-radius: 14px; padding: 14px 16px; color: var(--text); margin: 12px 0 0; max-height: 46vh; overflow: auto; }
@@ -590,7 +594,6 @@ html.wk svg.dim .node:not(.hl) foreignObject { opacity: .28; }
   #search-btn { width: 100%; min-width: 44px; }
   #search-btn .st { overflow: hidden; text-overflow: ellipsis; }
   .hr { flex: 0 0 auto; flex-wrap: wrap; }
-  .brand #proj-name { display: none; }
   header .rel { position: static; } /* Flows and Filters open under the bar, inside the screen, wherever the bar wrapped */
   #flowmenu, #legend { position: fixed; top: calc(var(--hh, 56px) + 4px); left: 8px; right: auto; width: min(320px, calc(100% - 16px)); max-height: 60vh; overflow: auto; }
   .hr .btn { position: relative; padding: 0; justify-content: center; }
@@ -610,7 +613,6 @@ html.wk svg.dim .node:not(.hl) foreignObject { opacity: .28; }
   header .hr .btn .badge { top: 4px; right: 2px; }
   /* the zoom buttons move to the top of the map, left of the details panel, so the ask bar can't cover them */
   #zoom { left: auto; right: calc(var(--pw) + 16px); bottom: auto; top: calc(var(--hh, 56px) + 8px); flex-direction: column; border-radius: 26px; }
-  #context { max-width: min(520px, calc(100% - var(--pw) - 104px)); } /* stops short of the zoom buttons */
 }
 @media (max-width: 700px) {
   #saved { left: auto; right: 12px; bottom: auto; top: calc(var(--hh, 56px) + 8px); max-width: 70vw; } /* phones: the Ask bar and the details sheet fill the bottom */
@@ -626,13 +628,6 @@ html.wk svg.dim .node:not(.hl) foreignObject { opacity: .28; }
   #search-btn .st, #search-btn .kbd { display: none; }
   #crumbs button { padding: 6px 8px; max-width: 160px; }
   #crumbs button:not(.cur), #crumbs .sep { display: none; } /* only where you are; the Up arrow goes back */
-  #context { left: 16px; right: 16px; max-width: none; }
-  #context h1 { font-size: 20px; }
-  /* the description folds to one line with a More / Less toggle, so it doesn't fill the screen */
-  #context.folded .cd { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
-  #context.folded .cx { display: none; }
-  #context .ctx-more:not([hidden]) { display: inline-flex; align-items: center; min-height: 44px; margin: -8px 0 -12px -10px; padding: 0 10px; border: 0; border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; pointer-events: auto; }
-  #context .ctx-more:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   /* the warning about connecting an AI tool shows only while someone is using the ask bar */
   #ask:not(.asking) #ask-warn { display: none; }
   /* the details panel becomes a sheet at the bottom: closed until a box is tapped */
@@ -661,7 +656,6 @@ html.wk svg.dim .node:not(.hl) foreignObject { opacity: .28; }
 <script>if (matchMedia('(max-width: 700px)').matches && !/[#&]s=/.test(location.hash)) document.body.classList.add('no-panel'); // a phone starts with the details closed, so the panel doesn't flash open and shut</script>
 <div id="stage">
   <svg id="svg" xmlns="http://www.w3.org/2000/svg"><g id="viewport"></g></svg>
-  <div id="context"></div>
   <div id="zoom" class="glass">
     <button id="z-out" title="Zoom out (−)"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
     <button id="z-fit" title="Fit to screen (F)"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
@@ -686,9 +680,10 @@ html.wk svg.dim .node:not(.hl) foreignObject { opacity: .28; }
 </div>
 <header>
   <div class="hl">
-    <div class="brand"><img class="mark" src="__FLOORPLAN_LOGO__" alt="Floorplan" title="Floorplan"><span id="proj-name"></span></div>
+    <div class="brand"><img class="mark" src="__FLOORPLAN_LOGO__" alt="Floorplan" title="Floorplan"></div>
     <button class="btn icon" id="btn-up" title="Up one level (Backspace)" aria-label="Up one level" hidden><svg class="i" viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></button>
-    <nav id="crumbs"></nav>
+    <h1 class="sr" id="view-name"></h1>
+    <nav id="crumbs" aria-label="Where you are"></nav>
   </div>
   <div class="hc">
     <button class="btn" id="search-btn" aria-label="Search files, routes, modules"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="st">Search files, routes, modules</span><span class="kbd">/</span></button>
@@ -697,10 +692,11 @@ html.wk svg.dim .node:not(.hl) foreignObject { opacity: .28; }
     <div id="hdr-ext" class="hr-ext"></div>
     <div class="rel"><button class="btn" id="flows-btn" aria-label="Flows"><svg class="i" viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg><span class="bl">Flows</span></button><div id="flowmenu" class="menu glass"></div></div>
     <div class="rel"><button class="btn icon" id="filters-btn" title="Connection types" aria-label="Connection types"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button><div id="legend" class="menu glass"></div></div>
-    <div class="rel"><button class="btn icon" id="more-btn" title="More" aria-label="More" aria-expanded="false" aria-controls="more-menu"><svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/></svg></button><div id="more-menu" class="menu glass"></div></div>
+    <div class="rel"><button class="btn icon" id="more-btn" title="More" aria-label="More" aria-expanded="false" aria-controls="more-menu"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="19" r="1.2" fill="currentColor"/></svg></button><div id="more-menu" class="menu glass"></div></div>
     <button class="btn icon" id="btn-panel" title="Toggle details (P)" aria-label="Toggle details" aria-expanded="true"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button>
   </div>
 </header>
+<section id="context" class="glass" role="dialog" aria-labelledby="ctx-name" tabindex="-1" hidden></section>
 <aside id="panel"></aside>
 <div id="panel-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Details panel width" aria-controls="panel" title="Drag to resize, or use the arrow keys"></div>
 <div id="ctxmenu" class="menu glass" hidden></div>
@@ -713,6 +709,7 @@ html.wk svg.dim .node:not(.hl) foreignObject { opacity: .28; }
 </div></div>
 <!--__ELK_SCRIPT__-->
 <script>if (/AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|OPR/.test(navigator.userAgent)) document.documentElement.classList.add('wk');</script>
+<script>window.FLOORPLAN_VERSION = '__FLOORPLAN_VERSION__';</script>
 <script>window.FLOORPLAN = /*__FLOORPLAN_DATA__*/null;</script>
 <script>/*__GRAPH_QUERY__*/</script>
 <script>
@@ -784,6 +781,10 @@ const store = (() => {
     get persistent() { return persistent; },
   };
 })();
+const LOOK = { cards: 'full', lines: 'all', dots: true, ask: true };
+const PLAIN = { cards: 'min', lines: 'hover', dots: false, ask: false };
+const readLook = (x) => ({ cards: x?.cards === 'min' ? 'min' : 'full', lines: ['hover', 'none'].includes(x?.lines) ? x.lines : 'all', dots: x?.dots !== false, ask: x?.ask !== false });
+let look = readLook(store.get('look', null));
 function selectText(el) { try { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } catch {} }
 // the older way to copy, for browsers that refuse the clipboard API (an embedding page has to allow it) or lack it
 function copyByCommand(text) {
@@ -1170,6 +1171,8 @@ function buildView(container) {
 // sizes live in the hover tooltip and the details panel.
 // [width, min height]
 const SIZES = { node: [300, 128], dir: [272, 110], file: [284, 110], module: [284, 110], route: [300, 128], symbol: [260, 100] };
+const MIN_SIZES = { node: [230, 58], dir: [220, 54], file: [230, 54], module: [230, 54], route: [260, 72], symbol: [220, 54] }; // names only (Settings)
+const sizeOf = (type) => { const all = look.cards === 'min' ? MIN_SIZES : SIZES; return all[type] || all.file; };
 const NOTE_H = 64;
 const FOOT_H = 30;   // the footer row: size on the left, recent-work pill on the right
 const TITLE2_H = 10; // a title that wraps onto a second line
@@ -1194,9 +1197,10 @@ function cardFoot(item) {
 /** Extra height a card needs beyond its base size: a footer, and a title long enough to wrap. */
 function cardExtraH(item) {
   const i = info(item);
-  const [w] = SIZES[i.type] || SIZES.file;
+  const [w] = sizeOf(i.type);
   const name = i.type === 'route' ? i.r.name : i.type === 'symbol' ? i.s[0] : i.name;
   const room = w - 36 - (i.type === 'route' ? 0 : 40); // padding, and the icon beside the title
+  if (look.cards === 'min') return textW(name, 15, 600) > room + 8 ? 14 : 0;
   return (cardFoot(item) ? FOOT_H : 0) + (textW(name, 15, 600) > room ? TITLE2_H : 0);
 }
 function cardHTML(item) {
@@ -1367,7 +1371,7 @@ async function layout(view) {
   for (const e of view.edges) { bump(e.a); bump(e.b); tally(sent, e.a); tally(got, e.b); }
   const children = [];
   for (const item of view.visible) {
-    const [w, hh] = SIZES[info(item).type] || SIZES.file;
+    const [w, hh] = sizeOf(info(item).type);
     const ext = item.startsWith('n:') && nodes.get(item.slice(2)).kind === 'external';
     children.push({ id: item, width: w, height: Math.max(hh + cardExtraH(item) + (answerNote(item) ? NOTE_H : 0), (deg.get(item) || 0) * 7 + 28), ...(ext && externalLayer(sent.get(item), got.get(item)) ? { layoutOptions: { 'elk.layered.layering.layerConstraint': externalLayer(sent.get(item), got.get(item)) } } : {}) });
   }
@@ -1517,6 +1521,8 @@ function draw(view, res) {
     g.addEventListener('dblclick', (ev) => { ev.stopPropagation(); if (ev.button !== 0) return; hideTip(); open(c.id); });
     g.addEventListener('contextmenu', (ev) => { ev.preventDefault(); ev.stopPropagation(); hideTip(); openMenu(ev, itemMenu(c.id)); });
     g.addEventListener('mouseenter', (ev) => tipSoon(ev, () => cardTip(c.id)));
+    g.addEventListener('mouseenter', () => nearLines(c.id, true));
+    g.addEventListener('mouseleave', () => nearLines(c.id, false));
     g.addEventListener('mousemove', moveTip);
     g.addEventListener('mouseleave', hideTip);
     state.chipEls.set(c.id, g);
@@ -1677,8 +1683,7 @@ function freeArea() {
   const open = !document.body.classList.contains('no-panel');
   const sheet = isPhone(); // on a phone the details panel is a sheet at the bottom, not a column at the side
   const panelW = open && !sheet ? $('#panel').offsetWidth + 32 : 0;
-  // the whole heading is kept clear (a long description used to run over the boxes), but never more than 45% of the map
-  const top = ($('header').offsetHeight || 64) + 8 + Math.min(r.height * 0.45, $('#context').offsetHeight + 8);
+  const top = ($('header').offsetHeight || 64) + 12;
   const bottom = open && sheet ? $('#panel').offsetHeight + 24 : $('#ask').offsetHeight + 36;
   return { x: 16, y: top, w: Math.max(200, r.width - panelW - 32), h: Math.max(140, r.height - top - bottom) };
 }
@@ -1759,6 +1764,26 @@ const ZOOM_STEP = 1.1; // one press of + or −, on the buttons and the keyboard
 $('#z-in').onclick = () => zoomBy(ZOOM_STEP);
 $('#z-out').onclick = () => zoomBy(1 / ZOOM_STEP);
 $('#z-fit').onclick = () => fit(true);
+
+// ======================= how plain the map is (More > Settings) =======================
+/** Change one or more of the settings in LOOK; remembered on this device. */
+function setLook(change) {
+  const cards = look.cards;
+  look = readLook({ ...look, ...change });
+  store.set('look', look);
+  applyLook();
+  if (look.cards !== cards) render(); else fit(true);
+}
+function applyLook() {
+  svg.classList.toggle('cards-min', look.cards === 'min');
+  svg.classList.toggle('lines-hover', look.lines === 'hover');
+  svg.classList.toggle('lines-none', look.lines === 'none');
+  document.body.classList.toggle('no-dots', !look.dots);
+  document.body.classList.toggle('no-ask', !look.ask);
+}
+applyLook();
+/** With lines shown on hover: the ones that touch the card under the pointer. */
+const nearLines = (id, on) => { if (look.lines === 'hover') for (const x of state.edgeEls.values()) if (x.e.a === id || x.e.b === id) for (const g of [x.g, x.pg]) g.classList.toggle('near', on); };
 
 // ======================= navigation =======================
 function setHash(container, sel) {
@@ -1857,53 +1882,53 @@ function applySelection() {
 }
 
 // ======================= chrome: context, crumbs, legend =======================
+/** What this view is: its kind, name and description, in the small panel the breadcrumb's arrow opens. */
+let aboutOf = null;
 function renderContext() {
-  if (state.container === 'q:answer') {
-    $('#context').innerHTML = `<div class="k"><span class="ico" style="--c:var(--on)">${icon(state.answer.icon || 'spark')}</span>${h(state.answer.kind || 'Answer')} · ${plural(state.answer.items.length, 'card')}</div>${ctxTitle(state.answer.title)}<p id="ctx-desc">${h(state.answer.question)}</p>`;
-    foldHeading();
-    return;
-  }
-  const i = info(state.container);
-  const kind = state.container === 'root' ? 'Overview' : i.type === 'node' ? i.kind.charAt(0).toUpperCase() + i.kind.slice(1) : i.type === 'dir' ? 'Folder' : i.type === 'file' ? 'File' : i.type;
-  const badge = state.container === 'root' ? '' : `<span class="ico" style="--c:${colorOf(i)}">${icon(iconKey(i))}</span>`;
-  $('#context').innerHTML = `<div class="k">${badge}${h(kind)}</div>${ctxTitle(i.name)}${i.desc ? `<p class="cd" id="ctx-desc">${h(i.desc)}</p>` : ''}${state.view?.hidden ? `<p class="cx" style="color:var(--text-3);font-size:12.5px;margin-top:8px">${state.view.hidden} more exports aren't imported by name anywhere; they're listed in the details panel.</p>` : ''}${i.desc ? '<button type="button" class="ctx-more" aria-controls="ctx-desc" hidden></button>' : ''}`;
-  foldContext(); foldHeading();
+  const item = state.container, i = info(item), box = $('#context');
+  if (aboutOf !== item) { aboutOf = item; showAbout(false); }
+  const kind = item === 'q:answer' ? `${state.answer.kind || 'Answer'} · ${plural(state.answer.items.length, 'card')}` : item === 'root' ? 'Overview' : i.type === 'node' ? i.kind.charAt(0).toUpperCase() + i.kind.slice(1) : i.type === 'dir' ? 'Folder' : i.type === 'file' ? 'File' : i.type;
+  const badge = item === 'root' ? '' : item === 'q:answer' ? `<span class="ico" style="--c:var(--on)">${icon(state.answer.icon || 'spark')}</span>` : `<span class="ico" style="--c:${colorOf(i)}">${icon(iconKey(i))}</span>`;
+  const more = state.view?.hidden ? `<p class="cx">${state.view.hidden} more exports aren't imported by name anywhere; they're listed in the details panel.</p>` : '';
+  box.innerHTML = `<div class="k">${badge}${h(kind)}</div><h2 id="ctx-name">${h(i.name)}</h2>${i.desc ? `<p>${h(i.desc)}</p>` : ''}${more}`;
+  box.dataset.empty = i.desc || more ? '' : '1';
+  $('#view-name').textContent = revealHidden(i.name);
 }
-const ctxTitle = (name) => `<div class="ctx-top"><h1>${h(name)}</h1><button type="button" class="ctx-fold"><svg class="i" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button></div>`;
-/** The arrow beside the title (or H) folds the heading down to its name, and gives its room to the map. Remembered on this device. */
-function foldHeading() {
-  const ctx = $('#context'), btn = ctx.querySelector('.ctx-fold'), closed = store.get('headingClosed', false);
-  ctx.classList.toggle('closed', closed);
-  btn.hidden = !ctx.querySelector('p');
-  btn.title = closed ? 'Show description (H)' : 'Hide description (H)';
-  btn.setAttribute('aria-label', closed ? 'Show description' : 'Hide description');
-  btn.setAttribute('aria-expanded', String(!closed));
-  btn.onclick = () => { store.set('headingClosed', !closed); foldHeading(); fit(true); };
+function showAbout(on, focus = false) {
+  const box = $('#context'), btn = $('#crumbs .cur');
+  if (on && box.dataset.empty) return;
+  const had = box.contains(document.activeElement);
+  box.hidden = !on;
+  btn?.setAttribute('aria-expanded', String(on));
+  if (on) {
+    const x = btn.getBoundingClientRect().left;
+    box.style.left = `${clamp(x, 8, Math.max(8, innerWidth - box.offsetWidth - 8))}px`;
+    if (focus) box.focus({ preventScroll: true });
+  } else if (had) btn?.focus();
 }
-/** On a phone the description folds to one line; the More / Less toggle shows only when there's more to read, and the choice is remembered on this device. */
-function foldContext() {
-  const ctx = $('#context'), more = ctx.querySelector('.ctx-more'), desc = ctx.querySelector('.cd');
-  if (!more || !desc) return;
-  const open = store.get('contextOpen', false);
-  ctx.classList.add('folded');
-  const long = desc.scrollHeight > desc.clientHeight + 1 || !!ctx.querySelector('.cx');
-  ctx.classList.toggle('folded', !open);
-  more.hidden = !long;
-  desc.inert = isPhone() && long && !open; // folded on a phone: links on the hidden lines can't be tabbed to; More opens it
-  more.textContent = open ? 'Less' : 'More';
-  more.setAttribute('aria-expanded', String(open));
-  more.onclick = () => { store.set('contextOpen', !open); foldContext(); };
-}
+const toggleAbout = (focus) => { const on = $('#context').hidden; if (on) window.Floorplan?.closeMenus(); showAbout(on, focus); };
+window.addEventListener('pointerdown', (ev) => { if (!$('#context').hidden && !ev.target.closest?.('#context, #crumbs .cur')) showAbout(false); }, true);
+$('#context').addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); showAbout(false); } });
 function renderCrumbs() {
   const c = $('#crumbs'); c.innerHTML = '';
   const path = chain(state.container).slice().reverse();
   path.forEach((item, idx) => {
     if (idx) { const s = document.createElement('span'); s.className = 'sep'; s.textContent = '/'; c.appendChild(s); }
     const b = document.createElement('button');
-    b.textContent = revealHidden(item === 'root' ? 'Overview' : item === 'q:answer' ? `${state.answer.kind || 'Answer'}: ${state.answer.title}` : info(item).name);
-    if (item === state.container) b.className = 'cur';
-    if (item === 'root') b.dataset.root = ''; // the one crumb whose text is the viewer's own
+    const name = revealHidden(item === 'q:answer' ? `${state.answer.kind || 'Answer'}: ${state.answer.title}` : info(item).name);
+    b.innerHTML = `<span class="cn">${h(name)}</span>`;
     b.onclick = () => go(item, { select: path[idx + 1] || null });
+    if (item === state.container) {
+      b.className = 'cur';
+      b.setAttribute('aria-current', 'location');
+      if (!$('#context').dataset.empty) { // the arrow: what is this part?
+        b.insertAdjacentHTML('beforeend', '<svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>');
+        b.title = 'What is this? (H)';
+        b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-controls', 'context');
+        b.setAttribute('aria-expanded', String(!$('#context').hidden));
+        b.onclick = (ev) => toggleAbout(ev.detail === 0); // pressed from the keyboard: read it from the start
+      }
+    }
     c.appendChild(b);
   });
   $('#btn-up').hidden = state.container === 'root';
@@ -2815,7 +2840,6 @@ renderFlowMenu();
 if (!EXPORTED) loadCustomFlows();
 
 // ======================= boot =======================
-$('#proj-name').textContent = revealHidden(G.project.name);
 if (EXPORTED) {
   document.body.classList.add('exported');
   const at = new Date(EXPORTED.at);
@@ -2823,7 +2847,7 @@ if (EXPORTED) {
   tag.className = 'xtag';
   tag.textContent = isNaN(at) ? 'Exported copy' : `Exported ${at.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
   tag.title = 'A copy of this map to look around in. Asking questions needs Floorplan with Claude Code or Codex, in the codebase itself.';
-  $('#proj-name').after(tag);
+  $('.brand').append(tag);
   // whoever receives a copy can find where it came from
   const made = document.createElement('a');
   made.id = 'madewith'; made.className = 'glass';
@@ -2899,7 +2923,6 @@ const askOn = (on) => {
 ['pointerdown', 'touchstart', 'focusin'].forEach((t) => askBox.addEventListener(t, () => askOn(true), { passive: true }));
 window.addEventListener('pointerdown', (ev) => { if (!askBox.contains(ev.target)) askOn(false); }, true);
 askBox.addEventListener('focusout', (ev) => { if (!askBox.contains(ev.relatedTarget)) askOn(false); });
-window.addEventListener('resize', foldContext); // whether there is more to read depends on the width
 // with nothing connected the input is switched off, so on a phone the bar itself takes keyboard focus to show the note
 const askForm = $('#ask-form');
 const askTab = () => { const on = isPhone() && askInput.disabled && !warn.hidden; if (on) { askForm.tabIndex = 0; askForm.setAttribute('aria-label', 'Ask bar: show why asking is unavailable'); } else { askForm.removeAttribute('tabindex'); askForm.removeAttribute('aria-label'); } };
@@ -2942,13 +2965,14 @@ window.addEventListener('keydown', (ev) => {
   if (ev.key === '/' || (ev.key === 'k' && (ev.metaKey || ev.ctrlKey))) { ev.preventDefault(); openPalette(); }
   else if (ev.key === 'Backspace') { ev.preventDefault(); up(); }
   else if (ev.key === 'Escape') {
-    if (!ctxEl.hidden || fm.classList.contains('open') || legendEl.classList.contains('open') || moreEl.classList.contains('open')) { closeMenu(); fm.classList.remove('open'); legendEl.classList.remove('open'); setMore(false); }
+    if (!$('#context').hidden) showAbout(false);
+    else if (!ctxEl.hidden || fm.classList.contains('open') || legendEl.classList.contains('open') || moreEl.classList.contains('open')) { closeMenu(); fm.classList.remove('open'); legendEl.classList.remove('open'); setMore(false); }
     else if (isPhone() && !document.body.classList.contains('no-panel')) closeSheet(); // on a phone the first Escape puts the details sheet away
     else if (state.flow) stopFlow(); else if (state.selected) select(null); else up();
   }
   else if (ev.key === 'f' || ev.key === 'F') fit(true);
   else if (ev.key === 'p' || ev.key === 'P') $('#btn-panel').click();
-  else if ((ev.key === 'h' || ev.key === 'H') && !ev.altKey && !ev.ctrlKey && !ev.metaKey && !isPhone()) $('#context .ctx-fold:not([hidden])')?.click();
+  else if ((ev.key === 'h' || ev.key === 'H') && !ev.altKey && !ev.ctrlKey && !ev.metaKey && !$('#context').dataset.empty) toggleAbout(true);
   else if ((ev.key === 'e' || ev.key === 'E') && !ev.altKey && !ev.ctrlKey && !ev.metaKey && ev.target.tagName !== 'TEXTAREA' && !ev.target.isContentEditable) { ev.preventDefault(); $('#btn-export')?.click(); }
   else if (ev.key === 'Enter' && typeof state.selected === 'string') open(state.selected);
   else if (state.flow && ev.key === 'ArrowRight') $('#fl-next')?.click();
@@ -2976,11 +3000,23 @@ function setTechnical(on) { setPersona(on ? 'deep' : persona === 'deep' ? 'learn
 function showModal({ title = '', html = '', actions = [] } = {}) {
   const m = $('#modal'), box = m.querySelector('.box');
   box.innerHTML = `<h2>${h(title)}</h2><div class="mb">${html}</div><div class="ma">${actions.map((a, i) => `<button class="btn ${a.primary ? 'primary' : 'soft'}" data-mi="${i}">${a.icon ? iconI(a.icon) : ''}${h(a.label)}</button>`).join('')}<button class="btn" data-close>Close</button></div>`;
-  const close = () => m.classList.remove('open');
+  const back = m.classList.contains('open') ? m.back : document.activeElement;
+  const close = () => { m.classList.remove('open'); (back?.offsetParent ? back : $('#more-btn')).focus?.({ preventScroll: true }); };
+  m.back = back;
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', title); box.tabIndex = -1;
+  // the page's own keys stay out of an open dialog; Escape closes it and Tab goes round inside it
+  m.onkeydown = (ev) => {
+    ev.stopPropagation();
+    if (ev.key === 'Escape') { ev.preventDefault(); close(); }
+    if (ev.key !== 'Tab') return;
+    const all = [...box.querySelectorAll('a[href], button, input, textarea, select')].filter((x) => !x.disabled && x.offsetParent), at = document.activeElement;
+    if (ev.shiftKey ? at === all[0] || at === box : at === all[all.length - 1]) { ev.preventDefault(); all[ev.shiftKey ? all.length - 1 : 0]?.focus(); }
+  };
   box.querySelectorAll('[data-mi]').forEach((b) => b.onclick = () => { const a = actions[+b.dataset.mi]; if (a.onClick?.(close) !== false && !a.keepOpen) close(); });
   box.querySelector('[data-close]').onclick = close;
   m.onmousedown = (ev) => { if (ev.target === m) close(); };
   m.classList.add('open');
+  box.focus({ preventScroll: true });
   return { close, el: box };
 }
 let toastTimer = null;
@@ -3021,7 +3057,7 @@ window.Floorplan = Object.freeze({
     const area = freeArea();
     setT({ ...state.t, x: area.x + area.w / 2 - x * state.t.k, y: area.y + area.h / 2 - y * state.t.k }, false);
   },
-  closeMenus: () => { closeMenu(); fm.classList.remove('open'); legendEl.classList.remove('open'); setMore(false); },
+  closeMenus: () => { closeMenu(); fm.classList.remove('open'); legendEl.classList.remove('open'); setMore(false); showAbout(false); },
   // asking
   addAskContext, ask: (text) => { closeSheet(); askInput.value = text; submitAsk(); }, askEngine: () => askState.engine,
   // a blueprint's Change mode: whether it's available here, and putting a request in the Ask bar to finish and send
@@ -3051,6 +3087,7 @@ window.Floorplan = Object.freeze({
   closePanel() { custom.panel = null; renderPanel(); },
   modal: showModal, toast, copy: (text, o) => copy(text, o), openWindow: (url, o) => openWindow(url, o), showAddress: (url) => showAddress(url),
   icons: P,
+  look: () => ({ ...look }), setLook, LOOK, PLAIN, version: window.FLOORPLAN_VERSION || '',
   technical, setTechnical, persona: () => persona, setPersona,
   // bring one card of the current view to the middle, close enough to read
   spotlight(id) {

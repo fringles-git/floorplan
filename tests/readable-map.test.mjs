@@ -37,12 +37,6 @@ test('one press of + or − is a small step, the same on the buttons and the key
   assert.equal(viewer.match(/zoomBy\(1 \/ ZOOM_STEP\)/g).length, 2);
 });
 
-test('the heading folds from a labelled button or H, and the choice is remembered', () => {
-  assert.match(viewer, /btn\.setAttribute\('aria-expanded', String\(!closed\)\)/);
-  assert.match(viewer, /store\.set\('headingClosed', !closed\); foldHeading\(\); fit\(true\)/);
-  assert.match(viewer, /ev\.key === 'h' \|\| ev\.key === 'H'/);
-});
-
 test('Theme, Start here and Export are rows in the More menu; the rest stay in the bar', () => {
   for (const f of ['05-theme.js', '40-tour.js', '60-export.js']) assert.match(asset('ui', f), /addHeaderButton\(\{[^}]*\bmore: (?:true|'keep')/, f);
   for (const f of ['20-health.js', '25-recent.js', '52-map-tools.js']) assert.doesNotMatch(asset('ui', f), /\bmore: true/, f);

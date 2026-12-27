@@ -22,9 +22,9 @@
   `;
   document.head.appendChild(style);
 
-  // a "Blueprint" pill beside the board's title, which is redrawn on every move
+  // a "Blueprint" pill beside the breadcrumb
   const addPill = () => {
-    const k = document.querySelector('#context .k');
+    const k = document.querySelector('header .hl');
     if (!k || k.querySelector('.bp-pill')) return;
     k.insertAdjacentHTML('beforeend', '<span class="bp-pill" title="Planned, not built yet: every card is a part the system would need.">Blueprint</span>');
   };

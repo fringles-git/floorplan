@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.29 (2026-12-27)
+
+- **The name and description moved into the breadcrumb.** They were written over the map, and again in the breadcrumb and the details panel. Now click the name of where you are (it has an arrow), or press **H**, and the description opens in a small panel. The map gets the room.
+- **Settings for a plainer map**, in the **More** menu: cards with names only, connection lines only for the card you point at, no dotted background, no ask bar. **Plainest map** does all four at once.
+- **More** also has the keyboard shortcuts, **What's new** (this changelog) and **About Floorplan**, with the version. Its button is three upright dots.
+- **Dialogs work from the keyboard:** Escape closes them, Tab stays inside, and you go back to where you were.
+- Fixed: on maps in other languages, Theme, Start here and Export lost their translation when they moved to the More menu (0.11.28).
+
 ## 0.11.28 (2026-12-27)
 
 - **A map you can read at first sight.** Cards with no connection used to stack in one tall column, which shrank everything. They're now laid out in rows to suit the screen, and the words on cards grow as you zoom out.
