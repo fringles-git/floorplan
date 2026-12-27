@@ -450,6 +450,7 @@ function prismaModels(src) {
   const enums = new Set(blocks.filter((b) => b.kind === 'enum').map((b) => b.name));
   const mapped = (text) => /\bmap\(\s*(?:name\s*:\s*)?"([^"\n]{1,120})"/.exec(text)?.[1];
   const list = (text, key) => (new RegExp(`\\b${key}\\s*:\\s*\\[([^\\]]{0,500})\\]`).exec(text)?.[1].match(/\w+(?=\s*(?:\([^)]*\))?\s*(?:,|$))/g)) || [];
+  const relationName = (f) => /@relation\s*\(\s*(?:name\s*:\s*)?"([^"\n]{1,120})"/.exec(f.text)?.[1];
   const read = [];
   for (const b of blocks) {
     if (b.kind !== 'model') continue;
@@ -474,10 +475,14 @@ function prismaModels(src) {
       if (relation?.length) {
         const to = byModel.get(f.type);
         model.fks.push({ c: relation.map((n) => colOf(r, n)), m: f.type, rc: list(f.text, 'references').map((n) => colOf(to, n)), l: f.l });
-      } else if (PRISMA_TYPE.test(f.type) || enums.has(f.type)) {
+      } else if (!byModel.has(f.type)) {
         const db = /@db\.(\w+)(\(\s*[\d\s,]*\))?/.exec(f.text);
         const pk = /@id\b/.test(f.text) || keys.includes(f.n);
-        model.cols.push({ n: mapped(f.text) || f.n, t: typeName(db ? db[1] + (db[2] || '') : f.type) + (f.many ? '[]' : ''), ...(pk ? { pk: 1 } : {}), ...(/@unique\b/.test(f.text) ? { u: 1 } : {}), ...(!f.maybe || pk ? { nn: 1 } : {}), l: f.l });
+        const col = { n: mapped(f.text) || f.n, t: typeName(db ? db[1] + (db[2] || '') : f.type) + (f.many ? '[]' : ''), ...(pk ? { pk: 1 } : {}), ...(/@unique\b/.test(f.text) ? { u: 1 } : {}), ...(!f.maybe || pk ? { nn: 1 } : {}), l: f.l };
+        if (col.n !== f.n) col.field = f.n;
+        if (PRISMA_TYPE.test(f.type) || enums.has(f.type)) model.cols.push(col);
+        // declared in another file of the schema, or nowhere: joinPrisma settles it
+        else (model.open ??= []).push({ at: model.cols.length, type: f.type, col, l: f.l, ...(f.many ? { many: 1, name: relationName(f) } : {}) });
       }
     }
     out.push(model);
@@ -488,8 +493,8 @@ function prismaModels(src) {
   for (const r of read) for (const f of r.fields) {
     const to = f.many && byModel.get(f.type);
     if (!to) continue;
-    const name = /@relation\s*\(\s*(?:name\s*:\s*)?"([^"\n]{1,120})"/.exec(f.text)?.[1];
-    const back = to.fields.find((x) => x !== f && x.many && x.type === r.name && (/@relation\s*\(\s*(?:name\s*:\s*)?"([^"\n]{1,120})"/.exec(x.text)?.[1]) === name);
+    const name = relationName(f);
+    const back = to.fields.find((x) => x !== f && x.many && x.type === r.name && relationName(x) === name);
     const [a, b] = [r, to].sort((x, y) => (x.name < y.name ? -1 : 1)), t = `_${name || `${a.name}To${b.name}`}`;
     if (!back || joins.has(t) || joins.size > 500) continue;
     joins.add(t);
@@ -497,7 +502,47 @@ function prismaModels(src) {
     if (ka.length !== 1 || kb.length !== 1) continue;
     out.push({ o: 'model', orm: 'Prisma', m: t, t, l: f.l, cols: [{ n: 'A', t: ka[0].t, nn: 1, l: f.l }, { n: 'B', t: kb[0].t, nn: 1, l: f.l }], fks: [{ c: ['A'], m: a.name, rc: [ka[0].n], l: f.l }, { c: ['B'], m: b.name, rc: [kb[0].n], l: f.l }], uniques: [['A', 'B']] });
   }
+  for (const name of enums) out.push({ o: 'enum', n: name });
   return out;
+}
+
+/**
+ * One Prisma schema can be split over several files in a folder: settle what each file couldn't on its own, which is
+ * columns typed with an enum from another file, and links and join tables between models in two files.
+ */
+function joinPrisma(files) {
+  const dir = (f) => f.path.slice(0, f.path.lastIndexOf('/') + 1);
+  const near = (a, b) => dir(a).startsWith(dir(b)) || dir(b).startsWith(dir(a));
+  const models = new Map(), enums = new Map();
+  const add = (map, name, x) => { if (!map.has(name)) map.set(name, []); if (map.get(name).length < 50) map.get(name).push(x); };
+  for (const f of files) for (const x of f.tables) { if (x.o === 'enum') add(enums, x.n, f); else if (x.orm === 'Prisma') add(models, x.m, { f, x }); }
+  const pk = (x) => { const k = x.cols.filter((c) => c.pk); return k.length === 1 ? k[0] : null; };
+  const joins = new Set();
+  return files.map((f) => {
+    if (!f.tables.some((x) => x.o === 'enum' || x.orm === 'Prisma')) return f;
+    const tables = [];
+    for (const x of f.tables) {
+      if (x.o === 'enum') continue;
+      if (x.orm !== 'Prisma') { tables.push(x); continue; }
+      const find = (name) => models.get(name)?.find((y) => near(f, y.f));
+      const cols = [...x.cols];
+      let shift = 0;
+      for (const o of x.open || []) {
+        const to = find(o.type);
+        if (!to) { if (enums.get(o.type)?.some((y) => near(f, y))) cols.splice(o.at + shift++, 0, o.col); continue; }
+        if (!o.many || !to.x.open?.some((y) => y.many && y.type === x.m && y.name === o.name)) continue;
+        const [a, b] = [{ f, x }, to].sort((p, q) => (p.x.m < q.x.m ? -1 : 1)), t = `_${o.name || `${a.x.m}To${b.x.m}`}`, seen = `${a.f.path} ${t}`;
+        const [ka, kb] = [pk(a.x), pk(b.x)];
+        if (joins.has(seen) || joins.size > 500 || !ka || !kb) continue;
+        joins.add(seen);
+        tables.push({ o: 'model', orm: 'Prisma', m: t, t, l: o.l, cols: [{ n: 'A', t: ka.t, nn: 1, l: o.l }, { n: 'B', t: kb.t, nn: 1, l: o.l }], fks: [{ c: ['A'], m: a.x.m, rc: [ka.n], l: o.l }, { c: ['B'], m: b.x.m, rc: [kb.n], l: o.l }], uniques: [['A', 'B']] });
+      }
+      // a link to a model in another file names its fields, which can have other names in the database
+      const fks = x.fks.map((fk) => { const to = find(fk.m); return !to || to.f === f ? fk : { ...fk, rc: fk.rc.map((n) => to.x.cols.find((c) => c.field === n)?.n || n) }; });
+      tables.push({ ...x, cols, fks });
+    }
+    return { ...f, tables };
+  });
 }
 
 export function findTables(src, f) {
@@ -595,7 +640,7 @@ export function buildDataModel(files) {
   for (const f of files) if (f.tables?.length) { const r = f.repo ?? ''; if (!byRepo.has(r)) byRepo.set(r, []); byRepo.get(r).push(f); }
   const tables = [], relations = [];
   for (const repo of [...byRepo.keys()].sort(byText)) {
-    const list = byRepo.get(repo).sort((a, b) => byText(a.path, b.path));
+    const list = joinPrisma(byRepo.get(repo).sort((a, b) => byText(a.path, b.path)));
     const { tables: made, dropped } = replaySql(list);
     // models: a table SQL already made is the same table, so its box is the SQL one
     const models = [];

@@ -54,9 +54,9 @@ Next time, only read what is newer than this.
 | 19 | ADD | P3 | feat | GitHub Action: what a pull request changes in the architecture | Archify 3.4.0 | idea | ask first |
 | 20 | ADD | P3 | feat | "How does A reach B?" across the whole project (between visible cards, **R** already did it) | Understand Anything #900 | tested | merged, our PR #54 |
 | 21 | ADD | P3 | feat | Resizable details panel: dragging was already there, the keyboard wasn't | Understand Anything #892 | tested | merged, our PR #54 |
-| 30 | CHANGE | P1 | fix | Health could call open Go and Spring endpoints protected | second review of #49 and #50 | tested | built, 0.11.26 |
-| 31 | CHANGE | P3 | fix | A Prisma schema split over several files loses enum columns and join tables that cross files | second review of #53 | seen | todo |
-| 32 | CHANGE | P3 | fix | "How does this reach…?" is only in the right-click menu: add it to the details panel for keyboards and phones | second review of #54 | seen | todo |
+| 30 | CHANGE | P1 | fix | Health could call open Go and Spring endpoints protected | second review of #49 and #50 | tested | merged, our PR #55 |
+| 31 | CHANGE | P3 | fix | A Prisma schema split over several files loses enum columns and join tables that cross files | second review of #53 | tested | built, 0.11.27 |
+| 32 | CHANGE | P3 | fix | "How does this reach…?" is only in the right-click menu: add it to the details panel for keyboards and phones | second review of #54 | tested | built, 0.11.27 |
 | 22 | ADD | P3 | feat | Prisma models in the ERD | our roadmap | tested | merged, our PR #53 |
 
 **CI:** GitHub Actions has been disabled for the repo since about 2026-12-25. Since #38, PRs are merged on local Windows tests alone, with the owner's OK until it's back. When it's back, run the suite on `main` first.

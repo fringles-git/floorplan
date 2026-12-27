@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.27 (2026-12-27)
+
+- **How does this reach…?** is now a button in the details panel too, so it works from the keyboard and on phones, not only by right-clicking.
+- **Prisma schemas split over several files** are read as one: columns typed with an enum from another file, links to a model in another file, and the join tables between them are all in the table diagram.
+
 ## 0.11.26 (2026-12-27)
 
 - **Health could call open Go and Spring endpoints "protected" (0.11.20 to 0.11.25).** Fixed:
