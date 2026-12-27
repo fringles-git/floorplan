@@ -25,6 +25,11 @@
     #theme-toggle svg { position: relative; width: 18px; height: 18px; }
     #theme-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
     .theme-status { position: fixed; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    /* its place is a row in the More menu */
+    header #more-menu #theme-toggle { height: 44px; }
+    #more-menu #theme-toggle::before { inset: 2px 0; border-radius: 12px; }
+    #more-menu #theme-toggle svg { width: 16px; height: 16px; }
+    #more-menu #theme-toggle .bl { position: relative; }
     @media (prefers-reduced-motion: reduce) { #theme-toggle, #theme-toggle::before { transition: none; } #theme-toggle:active { transform: none; } }`;
   document.head.appendChild(style);
 
@@ -34,7 +39,7 @@
   status.setAttribute('role', 'status');
   document.body.appendChild(status);
 
-  const btn = SC.addHeaderButton({ id: 'theme-toggle', svg: ICON.auto, onClick: () => {
+  const btn = SC.addHeaderButton({ id: 'theme-toggle', label: 'Theme', svg: ICON.auto, more: 'keep', onClick: () => {
     const next = NEXT[T.get()];
     T.set(next);
     status.textContent = `Theme is now ${next === 'auto' ? 'Auto, following your device' : WORD[next]}.`;
@@ -44,6 +49,7 @@
     const c = T.get();
     btn.querySelector('svg').innerHTML = ICON[c];
     const text = `Theme: ${NAME[c]}. Press for ${WORD[NEXT[c]]}.`;
+    btn.querySelector('.bl').textContent = `Theme: ${WORD[c]}`;
     btn.title = text;
     btn.setAttribute('aria-label', text);
   };

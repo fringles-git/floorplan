@@ -129,12 +129,21 @@ header > * { pointer-events: auto; }
 .btn:disabled { opacity: .35; cursor: default; }
 .btn .badge { min-width: 16px; height: 16px; border-radius: 999px; background: var(--on); color: var(--on-text); font-size: 10px; font-weight: 600; display: grid; place-items: center; padding: 0 4px; }
 #btn-up[hidden] { display: none; }
-#search-btn { width: min(460px, 36vw); height: 40px; justify-content: flex-start; gap: 10px; padding: 0 8px 0 16px; background: var(--raise); color: var(--text-3); }
-/* the Theme button adds 48px (44px and a gap) to the right side, so the search box gives up the same, and the project name and buttons fit as before. Under 701px the bar is the phone layout's job and is left as it was. */
-@media (min-width: 701px) { #search-btn { width: min(460px, max(calc(36vw - 48px), 250px)); } }
+#search-btn { width: min(300px, 22vw); height: 40px; justify-content: flex-start; gap: 10px; padding: 0 8px 0 16px; background: var(--raise); color: var(--text-3); }
+/* narrow enough that the project name, the path and the buttons fit beside it; a phone has only the icon */
+@media (min-width: 701px) { #search-btn { width: min(320px, max(22vw, 190px)); } }
 #search-btn:hover { background: var(--raise-2); color: var(--text-2); }
-#search-btn .kbd { margin-left: auto; }
+#search-btn .st { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#search-btn .kbd { margin-left: auto; flex: none; }
 .rel { position: relative; }
+@media (min-width: 1000px) and (max-width: 1399px) and (pointer: fine) { .hr .btn { padding: 0 10px; gap: 6px; } .hr .btn.icon { padding: 0; } #crumbs button { max-width: 160px; } }
+#more-menu { top: 44px; right: 0; min-width: 220px; }
+header #more-menu .btn { width: 100%; height: 40px; min-width: 0; padding: 0 12px; justify-content: flex-start; gap: 12px; border-radius: 12px; color: var(--text); }
+header #more-menu .btn .bl { display: inline; }
+header #more-menu .btn:active { transform: none; }
+header #more-menu .btn:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+@media (max-width: 999px), (pointer: coarse) { header #more-menu .btn { height: 44px; } }
+@media (max-width: 999px), (max-width: 1279px) and (pointer: coarse) { #more-menu { position: fixed; top: calc(var(--hh, 56px) + 4px); left: auto; right: 8px; width: 240px; } }
 
 /* ---------- canvas ---------- */
 #stage { position: fixed; inset: 0; overflow: hidden; background-color: var(--bg); background-image: var(--map-grid-image, radial-gradient(var(--grid) 1px, transparent 1px)); background-size: var(--map-grid-size, 24px) var(--map-grid-size, 24px); }
@@ -152,6 +161,20 @@ body.in-flow #context { opacity: 0; }
 #context::before { content: ""; position: absolute; inset: -28px -60px -28px -40px; background: radial-gradient(closest-side, rgba(var(--bg-rgb), .9), rgba(var(--bg-rgb), 0)); z-index: -1; }
 #context h1 { margin: 6px 0 4px; font-size: 24px; font-weight: 600; letter-spacing: -.025em; }
 #context p { margin: 0; color: var(--text-2); line-height: 1.55; font-size: 14px; }
+/* the heading folds away like the details panel: only the name stays */
+.ctx-top { display: flex; align-items: center; gap: 4px; }
+.ctx-fold { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 999px; background: none; color: var(--text-3); cursor: pointer; pointer-events: auto; transition: background .2s var(--ease), color .2s var(--ease); }
+.ctx-fold:hover { background: rgba(var(--ink), .07); color: var(--text); }
+.ctx-fold:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.ctx-fold svg { width: 16px; height: 16px; transition: transform .25s var(--ease); }
+#context.closed .ctx-fold svg { transform: rotate(180deg); }
+@media (min-width: 701px) {
+  #context.closed h1 { font-size: 16px; }
+  #context.closed .k, #context.closed p, #context.closed .ctx-more { display: none !important; }
+}
+@media (max-width: 700px) { .ctx-fold { display: none; } } /* a phone has More / Less */
+@media (min-width: 701px) and (pointer: coarse) { .ctx-fold { width: 44px; height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .ctx-fold svg { transition: none; } }
 .ctx-more { display: none; } /* the More / Less toggle under the description is for phones and short windows */
 /* a short window (a laptop with the map in a frame, say): a long description folds to three lines so the boxes keep their room */
 @media (min-width: 701px) and (max-height: 760px) {
@@ -226,11 +249,20 @@ html.wk svg.diff .node:not(.diff-hit) .card > * { opacity: 1; }
 .anote { margin-top: 4px; display: flex; gap: 9px; align-items: flex-start; padding: 9px 11px; border-radius: 14px; background: rgba(var(--ink), .05); font-size: 12.5px; line-height: 1.45; color: var(--text); }
 .anote b { flex: none; width: 19px; height: 19px; border-radius: 999px; background: var(--on); color: var(--on-text); display: grid; place-items: center; font-size: 10.5px; font-weight: 700; }
 .anote span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-svg.lod-mid .desc { -webkit-line-clamp: 1 !important; max-height: 19px; }
+/* halfway out, the words grow as the card shrinks; a card whose name wraps keeps one line of description */
+svg.lod-mid .title { font-size: 19px; line-height: 1.2; }
+svg.lod-mid .title.mono { font-size: 16px; }
+svg.lod-mid .desc { font-size: 17px; line-height: 22px; -webkit-line-clamp: 1 !important; max-height: 22px; }
+svg.lod-mid .card.node:not(.wraps) .desc { -webkit-line-clamp: 2 !important; max-height: 44px; }
+svg.lod-mid .meta, svg.lod-mid .rw { font-size: 14px; }
+svg.lod-mid .rpath { font-size: 15px; }
 svg.lod-low .meta, svg.lod-low .anote { visibility: hidden; }
 /* far out, the big title and the footer pill are what's readable: drop the description so they fit */
 svg.lod-low .desc { display: none; }
-svg.lod-low .title { font-size: 22px; white-space: normal; }
+svg.lod-low .title { font-size: 26px; line-height: 1.2; white-space: normal; }
+/* very far out, the name takes the icon's place too */
+svg.lod-far .title { font-size: 34px; line-height: 1.1; }
+svg.lod-far .card:not(.connector) .ico { display: none; }
 svg.dim .node:not(.hl) .card { box-shadow: none; }
 svg.dim .node:not(.hl) .card > * { opacity: .28; transition: opacity .3s var(--ease); }
 
@@ -446,6 +478,14 @@ body.no-panel #panel-resize { opacity: 0; pointer-events: none; visibility: hidd
 #ask-form { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 18px; border-radius: 28px; transition: box-shadow .25s var(--ease); flex-wrap: wrap; }
 #ask-form:focus-within { box-shadow: 0 0 0 1px rgba(var(--ink), .16), var(--shadow-deep); }
 #ask-chips { display: contents; }
+/* at rest the ask bar is a small pill, so the map keeps the room; it opens when it's used or has something to show */
+@media (min-width: 701px) {
+  #ask:not(.asking):not(:has(#ask-mode, .chip, #ask-sheet:not([hidden]), #ask-warn:not([hidden]), #ask-input:not(:placeholder-shown))) { width: min(340px, calc(100% - var(--pw) - 310px)); min-width: 270px; }
+  #ask:not(.asking):not(:has(#ask-mode, .chip, #ask-sheet:not([hidden]), #ask-warn:not([hidden]), #ask-input:not(:placeholder-shown))) #ask-form { padding: 4px 4px 4px 16px; flex-wrap: nowrap; }
+  #ask:not(.asking):not(:has(#ask-mode, .chip, #ask-sheet:not([hidden]), #ask-warn:not([hidden]), #ask-input:not(:placeholder-shown))) #ask-input { height: 36px; min-width: 0; font-size: 14px; text-overflow: ellipsis; }
+  #ask:not(.asking):not(:has(#ask-mode, .chip, #ask-sheet:not([hidden]), #ask-warn:not([hidden]), #ask-input:not(:placeholder-shown))) #ask-send { width: 36px; height: 36px; }
+  #ask:not(.asking):not(:has(#ask-mode, .chip, #ask-sheet:not([hidden]), #ask-warn:not([hidden]), #ask-input:not(:placeholder-shown))) .engine.ok { font-size: 0; gap: 0; padding: 0; background: none; }
+}
 .chip { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 6px 0 8px; border-radius: 999px; background: rgba(var(--ink), .08); font-size: 12.5px; max-width: 220px; animation: chipIn .3s var(--ease); }
 @keyframes chipIn { from { opacity: 0; transform: scale(.9); } }
 .chip .ico { width: 20px; height: 20px; border-radius: 999px; }
@@ -467,6 +507,8 @@ body.no-panel #panel-resize { opacity: 0; pointer-events: none; visibility: hidd
 .engine.ok i { background: var(--ok); box-shadow: 0 0 8px color-mix(in srgb, var(--ok) 80%, transparent); }
 .engine.warn { color: var(--warn-text); background: var(--warn-bg); }
 .engine.warn i { background: var(--sev-medium); }
+@media (min-width: 701px) { #ask-input { min-width: 100px; } }
+@media (min-width: 701px) and (max-width: 1199px) { .engine.ok { font-size: 0; gap: 0; padding: 0; background: none; } } /* no room for the name: the dot says it's ready */
 .einfo { background: none; border: 0; padding: 0; margin-left: 1px; color: var(--text-3); cursor: pointer; display: grid; }
 .einfo:hover { color: var(--text); }
 .einfo svg { width: 14px; height: 14px; }
@@ -655,6 +697,7 @@ html.wk svg.dim .node:not(.hl) foreignObject { opacity: .28; }
     <div id="hdr-ext" class="hr-ext"></div>
     <div class="rel"><button class="btn" id="flows-btn" aria-label="Flows"><svg class="i" viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg><span class="bl">Flows</span></button><div id="flowmenu" class="menu glass"></div></div>
     <div class="rel"><button class="btn icon" id="filters-btn" title="Connection types" aria-label="Connection types"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button><div id="legend" class="menu glass"></div></div>
+    <div class="rel"><button class="btn icon" id="more-btn" title="More" aria-label="More" aria-expanded="false" aria-controls="more-menu"><svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/></svg></button><div id="more-menu" class="menu glass"></div></div>
     <button class="btn icon" id="btn-panel" title="Toggle details (P)" aria-label="Toggle details" aria-expanded="true"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button>
   </div>
 </header>
@@ -1188,6 +1231,7 @@ function cardHTML(item) {
   else if (recentIn.get(item.startsWith('m:') ? 'f:' + item.slice(2) : item)) cls += ' recent-in';
   const depth = diffDepth(item);
   if (depth !== null) cls += depth === 0 ? ' diff-changed' : ' diff-impacted';
+  if (i.type === 'node' && textW(i.name, 19, 600) > SIZES.node[0] - 76) cls += ' wraps';
   return `<div class="card ${cls}" style="--c:${colorOf(i)}"><div class="head">${head}</div>${title}${desc}${noteHTML}${cardFoot(item)}</div>`;
 }
 function connectorHTML(c) {
@@ -1289,6 +1333,33 @@ function endpointColumns(cards, edges) {
 }
 // ---------- end: endpoint columns ----------
 
+// ---------- begin: loose cards ----------
+/**
+ * Cards with no connection, laid out in rows under the connected ones, or beside them. The number of columns is the one
+ * that lets the whole map be shown largest in a space `room` (width / height); on a tie, the fewest rows.
+ * Changes `res` (what the layout engine made, or an empty one).
+ */
+function placeLoose(res, loose, room) {
+  const GAP_X = 40, GAP_Y = 32, APART = 72, PAD = 40;
+  if (!loose.length) return res;
+  const w = Math.max(...loose.map((c) => c.width)), h = Math.max(...loose.map((c) => c.height));
+  const base = res.children.length ? { w: res.width, h: res.height } : null;
+  let best = null;
+  for (let cols = 1; cols <= loose.length; cols++) {
+    const rows = Math.ceil(loose.length / cols), gw = cols * (w + GAP_X) - GAP_X, gh = rows * (h + GAP_Y) - GAP_Y;
+    for (const beside of base ? [false, true] : [false]) {
+      const W = !base ? gw + PAD * 2 : beside ? base.w + APART - PAD + gw + PAD : Math.max(base.w, gw + PAD * 2);
+      const H = !base ? gh + PAD * 2 : beside ? Math.max(base.h, gh + PAD * 2) : base.h + APART - PAD + gh + PAD;
+      const size = Math.min(room / W, 1 / H);
+      if (!best || size > best.size * 1.001 || (size > best.size * 0.999 && rows < best.rows)) best = { size, cols, rows, beside, W, H };
+    }
+  }
+  const x0 = best.beside ? base.w + APART - PAD : PAD, y0 = base && !best.beside ? base.h + APART - PAD : PAD;
+  loose.forEach((c, i) => res.children.push({ ...c, x: x0 + (i % best.cols) * (w + GAP_X), y: y0 + Math.floor(i / best.cols) * (h + GAP_Y) }));
+  return Object.assign(res, { width: best.W, height: best.H });
+}
+// ---------- end: loose cards ----------
+
 async function layout(view) {
   const deg = new Map(), sent = new Map(), got = new Map();
   const bump = (id) => deg.set(id, (deg.get(id) || 0) + 1);
@@ -1325,19 +1396,22 @@ async function layout(view) {
     toBlock.set(e.a, e.id);
     return true;
   });
+  const area = freeArea(), room = area.w / area.h;
+  const loose = block ? [] : children.filter((c) => !deg.get(c.id));
+  if (loose.length === children.length) return placeLoose({ children: [], edges: [], width: 0, height: 0 }, loose, room);
   const res = await elk.layout({
-    id: 'g', children: block ? children.filter((c) => !isRoute(c.id)) : children,
+    id: 'g', children: block ? children.filter((c) => !isRoute(c.id)) : children.filter((c) => deg.get(c.id)),
     edges: links.map((e) => ({ id: e.id, sources: [e.a], targets: [block && isRoute(e.b) ? 'to:' + e.a : e.b] })),
     layoutOptions: {
       'elk.algorithm': 'layered', 'elk.direction': 'RIGHT', 'elk.edgeRouting': 'ORTHOGONAL',
       'elk.layered.spacing.nodeNodeBetweenLayers': '130', 'elk.spacing.nodeNode': '32',
       'elk.layered.spacing.edgeEdgeBetweenLayers': '8', 'elk.spacing.edgeEdge': '8', 'elk.layered.spacing.edgeNodeBetweenLayers': '24',
       'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX', 'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
-      'elk.layered.thoroughness': '12', 'elk.separateConnectedComponents': 'true', 'elk.spacing.componentComponent': '80',
+      'elk.layered.thoroughness': '12', 'elk.separateConnectedComponents': 'true', 'elk.spacing.componentComponent': '80', 'elk.aspectRatio': String(clamp(room, 0.4, 3)),
       'elk.padding': '[top=40,left=40,bottom=40,right=40]',
     },
   });
-  if (!block) return res;
+  if (!block) return placeLoose(res, loose, room);
   const { x, y } = res.children.find((c) => c.id === 'endpoints'), shift = (p) => ({ ...p, x: p.x + x, y: p.y + y });
   res.children = [...res.children.filter((c) => c.id !== 'endpoints'), ...block.cards.map(shift)];
   res.heads = block.heads.map(shift);
@@ -1588,7 +1662,8 @@ function applyTransform() {
   const { x, y, k } = state.t;
   vp.style.transform = `translate(${x}px,${y}px) scale(${k})`;
   svg.classList.toggle('lod-low', k < 0.42);
-  svg.classList.toggle('lod-mid', k >= 0.42 && k < 0.65);
+  svg.classList.toggle('lod-far', k < 0.34);
+  svg.classList.toggle('lod-mid', k >= 0.42 && k < 0.75);
   emit('transform', state.t);
 }
 const stageRect = () => svg.getBoundingClientRect();
@@ -1680,8 +1755,9 @@ window.addEventListener('resize', () => {
   if (matchMedia('(pointer: coarse)').matches && (heightOnly || drag || pinch)) return;
   fit(false);
 });
-$('#z-in').onclick = () => zoomBy(1.25);
-$('#z-out').onclick = () => zoomBy(0.8);
+const ZOOM_STEP = 1.1; // one press of + or −, on the buttons and the keyboard
+$('#z-in').onclick = () => zoomBy(ZOOM_STEP);
+$('#z-out').onclick = () => zoomBy(1 / ZOOM_STEP);
 $('#z-fit').onclick = () => fit(true);
 
 // ======================= navigation =======================
@@ -1783,14 +1859,26 @@ function applySelection() {
 // ======================= chrome: context, crumbs, legend =======================
 function renderContext() {
   if (state.container === 'q:answer') {
-    $('#context').innerHTML = `<div class="k"><span class="ico" style="--c:var(--on)">${icon(state.answer.icon || 'spark')}</span>${h(state.answer.kind || 'Answer')} · ${plural(state.answer.items.length, 'card')}</div><h1>${h(state.answer.title)}</h1><p>${h(state.answer.question)}</p>`;
+    $('#context').innerHTML = `<div class="k"><span class="ico" style="--c:var(--on)">${icon(state.answer.icon || 'spark')}</span>${h(state.answer.kind || 'Answer')} · ${plural(state.answer.items.length, 'card')}</div>${ctxTitle(state.answer.title)}<p id="ctx-desc">${h(state.answer.question)}</p>`;
+    foldHeading();
     return;
   }
   const i = info(state.container);
   const kind = state.container === 'root' ? 'Overview' : i.type === 'node' ? i.kind.charAt(0).toUpperCase() + i.kind.slice(1) : i.type === 'dir' ? 'Folder' : i.type === 'file' ? 'File' : i.type;
   const badge = state.container === 'root' ? '' : `<span class="ico" style="--c:${colorOf(i)}">${icon(iconKey(i))}</span>`;
-  $('#context').innerHTML = `<div class="k">${badge}${h(kind)}</div><h1>${h(i.name)}</h1>${i.desc ? `<p class="cd" id="ctx-desc">${h(i.desc)}</p>` : ''}${state.view?.hidden ? `<p class="cx" style="color:var(--text-3);font-size:12.5px;margin-top:8px">${state.view.hidden} more exports aren't imported by name anywhere; they're listed in the details panel.</p>` : ''}${i.desc ? '<button type="button" class="ctx-more" aria-controls="ctx-desc" hidden></button>' : ''}`;
-  foldContext();
+  $('#context').innerHTML = `<div class="k">${badge}${h(kind)}</div>${ctxTitle(i.name)}${i.desc ? `<p class="cd" id="ctx-desc">${h(i.desc)}</p>` : ''}${state.view?.hidden ? `<p class="cx" style="color:var(--text-3);font-size:12.5px;margin-top:8px">${state.view.hidden} more exports aren't imported by name anywhere; they're listed in the details panel.</p>` : ''}${i.desc ? '<button type="button" class="ctx-more" aria-controls="ctx-desc" hidden></button>' : ''}`;
+  foldContext(); foldHeading();
+}
+const ctxTitle = (name) => `<div class="ctx-top"><h1>${h(name)}</h1><button type="button" class="ctx-fold"><svg class="i" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button></div>`;
+/** The arrow beside the title (or H) folds the heading down to its name, and gives its room to the map. Remembered on this device. */
+function foldHeading() {
+  const ctx = $('#context'), btn = ctx.querySelector('.ctx-fold'), closed = store.get('headingClosed', false);
+  ctx.classList.toggle('closed', closed);
+  btn.hidden = !ctx.querySelector('p');
+  btn.title = closed ? 'Show description (H)' : 'Hide description (H)';
+  btn.setAttribute('aria-label', closed ? 'Show description' : 'Hide description');
+  btn.setAttribute('aria-expanded', String(!closed));
+  btn.onclick = () => { store.set('headingClosed', !closed); foldHeading(); fit(true); };
 }
 /** On a phone the description folds to one line; the More / Less toggle shows only when there's more to read, and the choice is remembered on this device. */
 function foldContext() {
@@ -2290,10 +2378,17 @@ async function requestFlow(prompt) {
   } finally { setBusy(false); }
 }
 const legendEl = $('#legend');
-$('#flows-btn').onclick = (ev) => { ev.stopPropagation(); legendEl.classList.remove('open'); fm.classList.toggle('open'); };
-$('#filters-btn').onclick = (ev) => { ev.stopPropagation(); fm.classList.remove('open'); legendEl.classList.toggle('open'); };
+const moreEl = $('#more-menu'), moreBtn = $('#more-btn');
+const setMore = (on) => { moreEl.classList.toggle('open', on); moreBtn.setAttribute('aria-expanded', String(on)); };
+moreBtn.onclick = (ev) => { ev.stopPropagation(); fm.classList.remove('open'); legendEl.classList.remove('open'); setMore(!moreEl.classList.contains('open')); };
+moreEl.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape') { ev.stopPropagation(); setMore(false); moreBtn.focus(); }
+  else if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation(); // presses the button, not the page's "open the selected box"
+});
+$('#flows-btn').onclick = (ev) => { ev.stopPropagation(); setMore(false); legendEl.classList.remove('open'); fm.classList.toggle('open'); };
+$('#filters-btn').onclick = (ev) => { ev.stopPropagation(); setMore(false); fm.classList.remove('open'); legendEl.classList.toggle('open'); };
 legendEl.addEventListener('click', (ev) => ev.stopPropagation());
-window.addEventListener('click', () => { fm.classList.remove('open'); legendEl.classList.remove('open'); });
+window.addEventListener('click', () => { fm.classList.remove('open'); legendEl.classList.remove('open'); setMore(false); });
 function startFlow(id) { const f = G.flows.find((x) => x.id === id); if (!f) return; state.flow = { f, i: 0 }; flowStep(); emit('flow', state.flow); }
 function stopFlow() { state.flow = null; document.body.classList.remove('in-flow'); $('#flowbar').hidden = true; vp.querySelectorAll('.flowfx').forEach((x) => x.remove()); select(null); emit('flow', null); }
 function lcaContainer(a, b) {
@@ -2847,18 +2942,19 @@ window.addEventListener('keydown', (ev) => {
   if (ev.key === '/' || (ev.key === 'k' && (ev.metaKey || ev.ctrlKey))) { ev.preventDefault(); openPalette(); }
   else if (ev.key === 'Backspace') { ev.preventDefault(); up(); }
   else if (ev.key === 'Escape') {
-    if (!ctxEl.hidden || fm.classList.contains('open') || legendEl.classList.contains('open')) { closeMenu(); fm.classList.remove('open'); legendEl.classList.remove('open'); }
+    if (!ctxEl.hidden || fm.classList.contains('open') || legendEl.classList.contains('open') || moreEl.classList.contains('open')) { closeMenu(); fm.classList.remove('open'); legendEl.classList.remove('open'); setMore(false); }
     else if (isPhone() && !document.body.classList.contains('no-panel')) closeSheet(); // on a phone the first Escape puts the details sheet away
     else if (state.flow) stopFlow(); else if (state.selected) select(null); else up();
   }
   else if (ev.key === 'f' || ev.key === 'F') fit(true);
   else if (ev.key === 'p' || ev.key === 'P') $('#btn-panel').click();
+  else if ((ev.key === 'h' || ev.key === 'H') && !ev.altKey && !ev.ctrlKey && !ev.metaKey && !isPhone()) $('#context .ctx-fold:not([hidden])')?.click();
   else if ((ev.key === 'e' || ev.key === 'E') && !ev.altKey && !ev.ctrlKey && !ev.metaKey && ev.target.tagName !== 'TEXTAREA' && !ev.target.isContentEditable) { ev.preventDefault(); $('#btn-export')?.click(); }
   else if (ev.key === 'Enter' && typeof state.selected === 'string') open(state.selected);
   else if (state.flow && ev.key === 'ArrowRight') $('#fl-next')?.click();
   else if (state.flow && ev.key === 'ArrowLeft') $('#fl-prev')?.click();
-  else if (ev.key === '=' || ev.key === '+') zoomBy(1.2);
-  else if (ev.key === '-') zoomBy(0.83);
+  else if (ev.key === '=' || ev.key === '+') zoomBy(ZOOM_STEP);
+  else if (ev.key === '-') zoomBy(1 / ZOOM_STEP);
 });
 // ======================= extension API =======================
 // Features in assets/ui/*.js are inlined after this script and talk to the viewer only through
@@ -2925,7 +3021,7 @@ window.Floorplan = Object.freeze({
     const area = freeArea();
     setT({ ...state.t, x: area.x + area.w / 2 - x * state.t.k, y: area.y + area.h / 2 - y * state.t.k }, false);
   },
-  closeMenus: () => { closeMenu(); fm.classList.remove('open'); legendEl.classList.remove('open'); },
+  closeMenus: () => { closeMenu(); fm.classList.remove('open'); legendEl.classList.remove('open'); setMore(false); },
   // asking
   addAskContext, ask: (text) => { closeSheet(); askInput.value = text; submitAsk(); }, askEngine: () => askState.engine,
   // a blueprint's Change mode: whether it's available here, and putting a request in the Ask bar to finish and send
@@ -2940,12 +3036,13 @@ window.Floorplan = Object.freeze({
     return true;
   },
   // chrome
-  addHeaderButton({ id, label = '', icon: ic, svg, title = '', onClick }) {
+  // `more`: for things used now and then, a row in the More menu instead of a place in the bar ('keep' leaves the menu open)
+  addHeaderButton({ id, label = '', icon: ic, svg, title = '', more = false, onClick }) {
     const b = document.createElement('button');
     b.className = 'btn' + (label ? '' : ' icon'); if (id) b.id = id; b.title = title || label; if (label) b.setAttribute('aria-label', label);
     b.innerHTML = `${svg ? `<svg class="i" viewBox="0 0 24 24">${svg}</svg>` : ic ? iconI(ic) : ''}${label ? `<span class="bl">${h(label)}</span>` : ''}`;
-    b.onclick = (ev) => { ev.stopPropagation(); onClick?.(ev, b); };
-    $('#hdr-ext').appendChild(b);
+    b.onclick = (ev) => { ev.stopPropagation(); if (more !== 'keep') setMore(false); onClick?.(ev, b); };
+    (more ? moreEl : $('#hdr-ext')).appendChild(b);
     syncHeader(); // a new button can make the bar a row taller
     return b;
   },

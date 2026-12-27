@@ -15,6 +15,7 @@
     id: 'btn-export',
     label: 'Export',
     icon: 'export',
+    more: true,
     title: 'Export this map (E)',
     onClick: () => (menu.hidden ? openMenu() : closeMenu(true)),
   });
@@ -87,7 +88,7 @@
     menu.hidden = true;
     menu.classList.remove('open');
     button.setAttribute('aria-expanded', 'false');
-    if (restoreFocus) button.focus();
+    if (restoreFocus) (button.offsetParent ? button : document.getElementById('more-btn') || button).focus(); // its row in the More menu may be put away
   }
 
   function openMenu() {

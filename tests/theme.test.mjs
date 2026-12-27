@@ -106,6 +106,6 @@ test('in Light, text on the red and amber Health chip is readable (4.5:1 or bett
   assert.ok(ratio(get('--text-3'), get('--raise')) >= 4.5, 'the search box text is too faint');
 });
 
-test("the search box gives up the Theme button's room so the project name and buttons fit as before", () => {
-  assert.match(html, /@media \(min-width: 701px\) \{ #search-btn \{ width: min\(460px, max\(calc\(36vw - 48px\), 250px\)\); \} \}/);
+test("the search box leaves room for the project name, the path and the buttons", () => {
+  assert.match(html, /@media \(min-width: 701px\) \{ #search-btn \{ width: min\(320px, max\(22vw, 190px\)\); \} \}/);
 });

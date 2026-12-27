@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.28 (2026-12-27)
+
+- **A map you can read at first sight.** Cards with no connection used to stack in one tall column, which shrank everything. They're now laid out in rows to suit the screen, and the words on cards grow as you zoom out.
+- **The title and description fold away**, with the arrow beside the title or **H**, and the map takes the room. The choice is remembered.
+- **A lighter top bar:** Theme, Start here and Export moved to a **More** menu (three dots), and the search box is narrower, so the project name and path are no longer cut off. **E** and **T** still work.
+- **The ask bar is a small pill until you use it.**
+- **+ and −** zoom by 10% a press instead of 25% (20% on the keyboard).
+
 ## 0.11.27 (2026-12-27)
 
 - **How does this reach…?** is now a button in the details panel too, so it works from the keyboard and on phones, not only by right-clicking.

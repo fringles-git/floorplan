@@ -14,9 +14,11 @@ The map is a board of cards connected by lines. Each card is a part of your app:
 | find anything | **/** or **Ctrl/⌘ K**, then type a name, file or URL |
 | see details | click a card; the panel on the right fills in |
 | show or hide the panel | **P**, or the panel button top-right |
+| fold the title and description down to the name | **H**, or the arrow beside the title |
+| change the theme, take the tour, export | the **More** button (three dots) top-right |
 | close a menu, stop a flow, clear a selection | **Esc** |
 
-The details on cards simplify as you zoom out: descriptions drop away and titles get bigger, so the map stays readable from far away.
+Cards with no connection are laid out in rows to suit your screen. The details on cards simplify as you zoom out: the words get bigger, then the descriptions drop away, so the map stays readable from far away.
 
 ### On a phone or tablet
 
@@ -101,7 +103,7 @@ Every page of your app that Floorplan detected. Pick one to see everything behin
 ### Export
 Saves a copy of the map to send to anyone, such as a teammate, a client, or someone without Claude or Codex. It's one HTML file that opens in any browser with nothing to install. The copy has the whole map, search, screens, the tour and flows, but no Ask bar, no **Fix with Claude** or **Build this** requests, no editor links, and nothing about your computer, like its folder path. An **Exported** label beside the title shows the date, and a small **Made with Floorplan** link at the bottom leads here.
 
-The **Export** menu (or **E**) also saves static images locally in your browser: PNG, JPEG and WebP at 2× resolution, or SVG in Auto, Light or Dark themes. **Copy PNG to clipboard** uses the browser clipboard when available and downloads the image otherwise. While a guided flow is active, **Route Share Card** frames its path; with **Diff overlay** on, **Reach Share Card** highlights the static dependency reach. Both cards are 1200×630 PNGs with the full diagram retained as context; they describe the map, not runtime impact. These exports use browser-native APIs and load no external assets.
+**Export** in the **More** menu (or **E**) also saves static images locally in your browser: PNG, JPEG and WebP at 2× resolution, or SVG in Auto, Light or Dark themes. **Copy PNG to clipboard** uses the browser clipboard when available and downloads the image otherwise. While a guided flow is active, **Route Share Card** frames its path; with **Diff overlay** on, **Reach Share Card** highlights the static dependency reach. Both cards are 1200×630 PNGs with the full diagram retained as context; they describe the map, not runtime impact. These exports use browser-native APIs and load no external assets.
 
 You choose what goes in:
 - **Flows and the tour**, and **notes pinned to files**, on by default;
