@@ -347,7 +347,9 @@ html[data-persona="overview"] .arch-count, html[data-persona="overview"] #panel 
 body.no-panel #panel { transform: translateX(24px) scale(.98); opacity: 0; pointer-events: none; }
 #panel-resize { position: fixed; top: calc(var(--hh, 64px) + 20px); bottom: 32px; right: calc(var(--panel-w) + 16px - 6px); width: 12px; cursor: ew-resize; z-index: 6; display: grid; place-items: center; transition: opacity .3s var(--ease); }
 #panel-resize::after { content: ""; width: 4px; height: 40px; border-radius: 999px; background: rgba(var(--ink), .14); opacity: 0; transition: opacity .2s var(--ease), height .25s var(--ease), background .2s var(--ease); }
-#panel-resize:hover::after, body.resizing #panel-resize::after { opacity: 1; height: 64px; }
+#panel-resize:hover::after, #panel-resize:focus-visible::after, body.resizing #panel-resize::after { opacity: 1; height: 64px; }
+#panel-resize:focus-visible { outline: none; }
+#panel-resize:focus-visible::after { background: var(--ring); outline: 2px solid var(--ring); outline-offset: 2px; }
 body.resizing #panel-resize::after { background: rgba(var(--ink), .4); }
 body.resizing, body.resizing * { cursor: ew-resize !important; user-select: none; }
 body.resizing #panel, body.resizing #ask, body.resizing #flowbar { transition: none; }
@@ -380,7 +382,7 @@ body.saved-open #ask { left: 252px; transform: none; width: min(700px, calc(100%
 #madewith:hover { color: var(--text); }
 @media (max-width: 700px) { #madewith .x { display: none; } }
 .xtag { font-size: 11.5px; font-weight: 500; color: var(--text-3); background: rgba(var(--ink), .06); border-radius: 999px; padding: 3px 9px; margin-left: 8px; white-space: nowrap; cursor: default; }
-body.no-panel #panel-resize { opacity: 0; pointer-events: none; }
+body.no-panel #panel-resize { opacity: 0; pointer-events: none; visibility: hidden; }
 #panel::-webkit-scrollbar { width: 12px; } #panel::-webkit-scrollbar-thumb { background: rgba(var(--ink), .1); border-radius: 10px; border: 4px solid transparent; background-clip: padding-box; }
 #panel > * { animation: panelIn .4s var(--ease) both; }
 @keyframes panelIn { from { opacity: 0; transform: translateY(6px); } }
@@ -657,7 +659,7 @@ html.wk svg.dim .node:not(.hl) foreignObject { opacity: .28; }
   </div>
 </header>
 <aside id="panel"></aside>
-<div id="panel-resize" title="Drag to resize"></div>
+<div id="panel-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Details panel width" aria-controls="panel" title="Drag to resize, or use the arrow keys"></div>
 <div id="ctxmenu" class="menu glass" hidden></div>
 <div id="modal"><div class="box glass"></div></div>
 <div id="toast" class="glass"></div>
@@ -1541,6 +1543,7 @@ function itemMenu(id) {
     state.container === 'q:answer' && !id.startsWith('x:') ? { label: 'Show on the map', icon: 'external', run: () => reveal(real) } : null,
     EXPORTED ? (HOST_ASK ? { label: 'Ask about this', icon: 'spark', run: () => askHost([real]) } : null) : { label: 'Ask about this', icon: 'spark', run: () => addAskContext(real) },
     { label: 'Show details', icon: 'panel', run: () => { setPanel(true); if (id.startsWith('x:')) reveal(real); else select(id); } },
+    { label: 'How does this reach…?', icon: 'route', run: () => openPalette({ from: real }) },
     '-',
     path ? { label: i.type === 'route' ? 'Copy endpoint' : 'Copy path', icon: 'copy', run: () => copy(path) } : null,
     { label: 'Copy name', icon: 'copy', run: () => copy(i.name) },
@@ -2125,7 +2128,13 @@ const index = [
 ];
 const pal = $('#palette'), sInput = $('#search'), sRes = $('#results');
 let sActive = 0, sItems = [];
-function openPalette() { pal.classList.add('open'); sInput.value = ''; runSearch(); setTimeout(() => sInput.focus(), 0); }
+// the search box also picks where "How does this reach…?" ends
+let reachFrom = null;
+function openPalette({ from = null } = {}) {
+  reachFrom = from;
+  sInput.placeholder = from ? `Where should ${info(from).name} lead?` : SEARCH_HINT;
+  pal.classList.add('open'); sInput.value = ''; runSearch(); setTimeout(() => sInput.focus(), 0); }
+const SEARCH_HINT = sInput.placeholder;
 function closePalette() { pal.classList.remove('open'); }
 function runSearch() {
   const terms = searchTerms(sInput.value);
@@ -2148,7 +2157,22 @@ function runSearch() {
 }
 function markActive() { if (sItems.length) sInput.setAttribute('aria-activedescendant', 'res-' + sActive); else sInput.removeAttribute('aria-activedescendant'); }
 function setActive(i) { sActive = i; markActive(); sRes.querySelectorAll('.r').forEach((r, k) => { r.classList.toggle('active', k === i); r.setAttribute('aria-selected', k === i); }); sRes.children[i]?.scrollIntoView({ block: 'nearest' }); }
-function pick(i) { const it = sItems[i]; if (!it) return; closePalette(); reveal(it.id); }
+function pick(i) { const it = sItems[i]; if (!it) return; closePalette(); if (reachFrom) showReach(reachFrom, it.id); else reveal(it.id); }
+/** The shortest chain of connections from one thing to another, anywhere on the map, played step by step. */
+function showReach(from, to) {
+  const a = info(from).name, b = info(to).name;
+  // an endpoint's connections are drawn from the file that answers it
+  const at = (id) => (id.startsWith('r:') ? 'f:' + G.routes[+id.slice(2)].f : id.startsWith('s:') ? 'f:' + id.slice(2).split('#')[0] : id);
+  const [x, y] = [at(from), at(to)];
+  if (x === y || chain(x).includes(y) || chain(y).includes(x)) { reveal(to); toast(x === y ? `${a} and ${b} are in the same file` : 'One of these is inside the other'); return; }
+  let way = Q.path(x, y), back = false;
+  if (!way.found) { way = Q.path(y, x); back = way.found; }
+  if (!way.found) { toast(`Nothing on the map connects ${a} and ${b}`); return; }
+  const say = (hop) => (hop.endpoints?.length ? `Calls ${hop.endpoints[0].replace(/^r:\d+ /, '')}` : (technical() ? KIND_TECH : KIND_PLAIN)[hop.via] || 'Uses');
+  const steps = [...way.hops.map((hop) => ({ ref: hop.from.id, note: say(hop) })), { ref: way.hops.at(-1).to.id, note: 'Arrives here' }];
+  playFlow({ title: back ? `${b} to ${a}` : `${a} to ${b}`, steps });
+  if (back) toast(`${a} doesn’t lead to ${b}. This is the way back.`);
+}
 sInput.addEventListener('input', runSearch);
 sInput.addEventListener('keydown', (ev) => {
   if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); setActive(clamp(sActive + (ev.key === 'ArrowDown' ? 1 : -1), 0, sItems.length - 1)); }
@@ -2156,7 +2180,7 @@ sInput.addEventListener('keydown', (ev) => {
   else if (ev.key === 'Escape') closePalette();
 });
 pal.addEventListener('mousedown', (ev) => { if (ev.target === pal) closePalette(); });
-$('#search-btn').onclick = openPalette;
+$('#search-btn').onclick = () => openPalette();
 
 // ======================= flows =======================
 const fm = $('#flowmenu');
@@ -2728,7 +2752,14 @@ document.addEventListener('click', (ev) => {
 });
 $('#btn-up').onclick = up;
 // drag the panel's left edge to resize it; the width sticks between visits
-const setPanelWidth = (w) => { document.documentElement.style.setProperty('--panel-w', `${clamp(Math.round(w), 300, Math.min(720, innerWidth - 360))}px`); };
+const panelMax = () => Math.max(300, Math.min(720, innerWidth - 360));
+const setPanelWidth = (w) => {
+  const px = clamp(Math.round(w), 300, panelMax()), handle = $('#panel-resize');
+  document.documentElement.style.setProperty('--panel-w', `${px}px`);
+  for (const [k, v] of [['min', 300], ['max', panelMax()], ['now', px]]) handle.setAttribute('aria-value' + k, v);
+  handle.setAttribute('aria-valuetext', `${px} pixels`);
+  return px;
+};
 setPanelWidth(store.get('panelWidth', 360));
 $('#panel-resize').addEventListener('pointerdown', (ev) => {
   ev.preventDefault();
@@ -2744,6 +2775,14 @@ $('#panel-resize').addEventListener('pointerdown', (ev) => {
   handle.addEventListener('pointermove', move);
   handle.addEventListener('pointerup', end, { once: true });
   handle.addEventListener('pointercancel', end, { once: true });
+});
+// from the keyboard: the panel is on the right, so the left arrow makes it wider
+$('#panel-resize').addEventListener('keydown', (ev) => {
+  const now = $('#panel').offsetWidth, step = ev.shiftKey ? 80 : 20;
+  const to = { ArrowLeft: now + step, ArrowRight: now - step, Home: 300, End: panelMax(), Enter: 360 }[ev.key];
+  if (to === undefined || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  ev.preventDefault(); ev.stopPropagation();
+  store.set('panelWidth', setPanelWidth(to));
 });
 $('#panel-resize').addEventListener('dblclick', () => { setPanelWidth(360); store.set('panelWidth', 360); });
 // phones: the details open as a sheet and start closed; the choice isn't saved, so it can't close the side panel on a desktop that shares this storage

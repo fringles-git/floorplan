@@ -52,9 +52,9 @@ Next time, only read what is newer than this.
 | 18 | ADD | P2 | feat | Search that splits `camelCase`, `snake_case` and paths, ranked | Understand Anything 2.10.6 | tested | merged, our PR #47 |
 | 28 | CHANGE | P1 | fix | Hooks that leave early were read backwards; a check in one method hid the open one beside it | found in review of #138 | tested | merged, our PR #48 |
 | 19 | ADD | P3 | feat | GitHub Action: what a pull request changes in the architecture | Archify 3.4.0 | idea | ask first |
-| 20 | ADD | P3 | feat | "How does A reach B?" shortest path | Understand Anything #900 | idea | todo |
-| 21 | ADD | P3 | feat | Resizable details panel | Understand Anything #892 | idea | todo |
-| 22 | ADD | P3 | feat | Prisma models in the ERD | our roadmap | tested | built, 0.11.24 |
+| 20 | ADD | P3 | feat | "How does A reach B?" across the whole project (between visible cards, **R** already did it) | Understand Anything #900 | tested | built, 0.11.25 |
+| 21 | ADD | P3 | feat | Resizable details panel: dragging was already there, the keyboard wasn't | Understand Anything #892 | tested | built, 0.11.25 |
+| 22 | ADD | P3 | feat | Prisma models in the ERD | our roadmap | tested | merged, our PR #53 |
 
 **CI:** GitHub Actions has been disabled for the repo since about 2026-12-25. Since #38, PRs are merged on local Windows tests alone, with the owner's OK until it's back. When it's back, run the suite on `main` first.
 
