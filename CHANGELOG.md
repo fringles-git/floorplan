@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.10 (2026-12-27)
+
+- **Endpoints in columns:** open a file with four or more endpoints and they stand in one column per method (GET, POST, PUT, PATCH, DELETE, then any other), with a coloured heading and a count, sorted by address. A long column goes on beside itself. It used to be one tall strip, too small to read.
+- **One line per caller:** something that calls many of a file's endpoints reaches them on one line that splits at the columns, and no line runs behind a card.
+- **No endpoint left out:** a file with more than 22 things in it used to hide endpoints that nothing on the map calls. Now only unused exports are hidden.
+- **Roadmap:** `docs/roadmap.md` records where Floorplan stands against the original, what's decided and what's next. `node tools/probe-gaps.mjs` re-checks the known gaps.
+
 ## 0.11.9 (2026-12-27)
 
 - **ERD:** `build.mjs <root> --diagram erd` writes `floorplan/diagram-erd.html`: a box per database table with its columns, types and keys, a line per foreign key with its cardinality, and lists of relations and tables with the file and line that declare each. A project with no tables gets "No data model found".

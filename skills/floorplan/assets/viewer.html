@@ -240,6 +240,9 @@ svg.dim .node:not(.hl) .card > * { opacity: .28; transition: opacity .3s var(--e
 .cols { animation: fadeIn .7s var(--ease) .2s both; pointer-events: none; }
 .cols path { fill: none; stroke: rgba(var(--ink), .16); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .cols text { fill: var(--text-3); font: 500 13px Inter, system-ui, sans-serif; letter-spacing: -.005em; dominant-baseline: central; text-anchor: middle; }
+.cols text.mhead { fill: var(--m); font: 600 22px var(--mono); letter-spacing: .02em; text-anchor: start; }
+.cols .mcount { fill: var(--text-2); font: 500 18px Inter, system-ui, sans-serif; }
+.cols path.mrule { stroke: var(--m); stroke-opacity: .45; stroke-width: 2; }
 @keyframes fadeIn { from { opacity: 0; } }
 .edge { color: var(--k-import); }
 .edge .trace { fill: none; stroke: currentColor; stroke-opacity: .5; stroke-linecap: round; stroke-linejoin: round; transition: stroke-opacity .25s var(--ease), stroke-width .25s var(--ease); }
@@ -1109,7 +1112,7 @@ function buildView(container) {
   let hidden = 0;
   if (isFile && visible.length > 22) {
     const used = new Set(edges.flatMap((e) => [e.a, e.b]));
-    const keep = visible.filter((v) => v.startsWith('m:') || used.has(v));
+    const keep = visible.filter((v) => v.startsWith('m:') || v.startsWith('r:') || used.has(v)); // endpoints always show: their columns stay complete
     hidden = visible.length - keep.length;
     visible.length = 0; visible.push(...keep);
   }
@@ -1226,6 +1229,63 @@ const textW = (s, px = 12, w = 500) => { measure.font = `${w} ${px}px Inter, sys
 function externalLayer(sends, receives) { return sends && !receives ? 'FIRST' : sends ? null : 'LAST'; }
 // ---------- end: layer rules ----------
 
+// ---------- endpoint columns ----------
+// A file's endpoints stand in one column per method (GET, POST, PUT, PATCH, DELETE, then any other), sorted by address, so
+// a server file reads like a table instead of one tall strip. A long column goes on beside itself, under a rule of the same colour.
+// Lines come in on the left, travel above the headings and drop between the columns, so none runs behind a card.
+const METHOD_ORDER = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+const COLUMNS_FROM = 4; // fewer endpoints than this are easy to read as they are
+/** cards: [{ id, m, p, w, h }], edges: [{ id, a, b }] with b a card. Positions are relative to the block's own corner. */
+function endpointColumns(cards, edges) {
+  const GAP = 24, HEAD = 52, SIDE = 44;
+  const rank = (m) => (METHOD_ORDER.indexOf(m) + 1) || METHOD_ORDER.length + 1;
+  const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const methods = [...new Set(cards.map((c) => c.m))].sort((a, b) => rank(a) - rank(b) || byText(a, b));
+  const most = Math.max(5, Math.ceil(Math.sqrt(cards.length * 1.2)));
+  const cols = [], colOf = new Map();
+  for (const m of methods) {
+    const list = cards.filter((c) => c.m === m).sort((a, b) => byText(a.p, b.p));
+    const parts = Math.ceil(list.length / most), rows = Math.ceil(list.length / parts);
+    for (let i = 0; i < parts; i++) cols.push({ m, n: list.length, first: i === 0, cards: list.slice(i * rows, (i + 1) * rows), from: [] });
+  }
+  cols.forEach((col, i) => col.cards.forEach((c) => colOf.set(c.id, i)));
+  const into = new Map(); // card -> the lines that end at it
+  for (const e of edges) {
+    const col = cols[colOf.get(e.b)];
+    if (!col.from.includes(e.a)) col.from.push(e.a);
+    if (!into.has(e.b)) into.set(e.b, []);
+    into.get(e.b).push(e.id);
+  }
+  // one lane per caller and column, the furthest column on top and leftmost, so lanes don't cross each other
+  const lanes = [];
+  for (let i = cols.length - 1; i > 0; i--) for (const a of cols[i].from) lanes.push(`${i}|${a}`);
+  const step = (n) => Math.min(8, 160 / Math.max(1, n));
+  const laneStep = step(lanes.length), top = lanes.length ? lanes.length * laneStep + 16 : 0;
+  const trunks = [...lanes, ...cols[0].from.map((a) => `0|${a}`)], trunkStep = step(trunks.length);
+  const at = new Map(), heads = [], placed = [];
+  let x = trunks.length ? 20 + trunks.length * trunkStep + 20 : 0, height = 0;
+  cols.forEach((col, i) => {
+    if (i) { col.gutter = x + 20; x += SIDE + col.from.length * step(col.from.length); }
+    const w = Math.max(...col.cards.map((c) => c.w));
+    heads.push({ m: col.m, n: col.first ? col.n : null, x, y: top, w }); // no count: the same method, going on
+    let y = top + HEAD;
+    for (const c of col.cards) { const box = { id: c.id, x, y, width: c.w, height: c.h }; at.set(c.id, box); placed.push(box); y += c.h + GAP; }
+    height = Math.max(height, y - GAP);
+    x += w;
+  });
+  /** The rest of a line that reaches the block's left side at height y0: the corners it turns, ending at its card. */
+  const route = (e, y0) => {
+    const i = colOf.get(e.b), c = at.get(e.b), ends = into.get(e.b), key = `${i}|${e.a}`;
+    const y = c.y + c.height / 2 + (ends.indexOf(e.id) - (ends.length - 1) / 2) * Math.min(8, (c.height - 30) / ends.length);
+    const tx = 20 + trunks.indexOf(key) * trunkStep;
+    if (!i) return [{ x: tx, y: y0 }, { x: tx, y }, { x: c.x, y }];
+    const ly = lanes.indexOf(key) * laneStep, gx = cols[i].gutter + cols[i].from.indexOf(e.a) * step(cols[i].from.length);
+    return [{ x: tx, y: y0 }, { x: tx, y: ly }, { x: gx, y: ly }, { x: gx, y }, { x: c.x, y }];
+  };
+  return { width: x, height, cards: placed, heads, route };
+}
+// ---------- end: endpoint columns ----------
+
 async function layout(view) {
   const deg = new Map(), sent = new Map(), got = new Map();
   const bump = (id) => deg.set(id, (deg.get(id) || 0) + 1);
@@ -1241,9 +1301,30 @@ async function layout(view) {
     children.push({ id: c.id, width: clamp(textW(info(c.entity).name, 13) + 84, 150, 320), height: Math.max(42, (deg.get(c.id) || 0) * 7 + 14),
       layoutOptions: { 'elk.layered.layering.layerConstraint': c.side === 'in' ? 'FIRST_SEPARATE' : 'LAST_SEPARATE' } });
   }
-  return elk.layout({
-    id: 'g', children,
-    edges: view.edges.map((e) => ({ id: e.id, sources: [e.a], targets: [e.b] })),
+  // the layout engine places a file's endpoints as one block; the columns inside it are ours
+  const isRoute = (id) => id.startsWith('r:');
+  const eps = view.container.startsWith('f:') && !view.edges.some((e) => isRoute(e.a)) ? children.filter((c) => isRoute(c.id)) : [];
+  let block = null;
+  if (eps.length >= COLUMNS_FROM) {
+    const into = view.edges.filter((e) => isRoute(e.b));
+    block = endpointColumns(eps.map((c) => { const { r } = info(c.id); return { id: c.id, m: r.m, p: r.p, w: c.width, h: c.height }; }), into);
+    // callers come in side by side, level with the first cards
+    const callers = [...new Set(into.map((e) => e.a))], apart = Math.min(12, (block.height - 80) / Math.max(1, callers.length));
+    children.splice(children.indexOf(eps[0]), 0, { id: 'endpoints', width: block.width, height: block.height,
+      ports: callers.map((a, i) => ({ id: 'to:' + a, x: 0, y: 70 + i * apart, width: 0, height: 0, layoutOptions: { 'elk.port.side': 'WEST' } })),
+      layoutOptions: { 'elk.portConstraints': 'FIXED_POS' } });
+  }
+  // a caller reaches the block on one line, which splits inside it, however many of its endpoints it calls
+  const toBlock = new Map();
+  const links = view.edges.filter((e) => {
+    if (!block || !isRoute(e.b)) return true;
+    if (toBlock.has(e.a)) return false;
+    toBlock.set(e.a, e.id);
+    return true;
+  });
+  const res = await elk.layout({
+    id: 'g', children: block ? children.filter((c) => !isRoute(c.id)) : children,
+    edges: links.map((e) => ({ id: e.id, sources: [e.a], targets: [block && isRoute(e.b) ? 'to:' + e.a : e.b] })),
     layoutOptions: {
       'elk.algorithm': 'layered', 'elk.direction': 'RIGHT', 'elk.edgeRouting': 'ORTHOGONAL',
       'elk.layered.spacing.nodeNodeBetweenLayers': '130', 'elk.spacing.nodeNode': '32',
@@ -1253,6 +1334,19 @@ async function layout(view) {
       'elk.padding': '[top=40,left=40,bottom=40,right=40]',
     },
   });
+  if (!block) return res;
+  const { x, y } = res.children.find((c) => c.id === 'endpoints'), shift = (p) => ({ ...p, x: p.x + x, y: p.y + y });
+  res.children = [...res.children.filter((c) => c.id !== 'endpoints'), ...block.cards.map(shift)];
+  res.heads = block.heads.map(shift);
+  const lead = new Map((res.edges || []).map((re) => [re.id, re]));
+  res.edges = view.edges.flatMap((e) => {
+    if (!isRoute(e.b)) return lead.get(e.id) || [];
+    const s = lead.get(toBlock.get(e.a))?.sections?.[0];
+    if (!s) return [];
+    const pts = block.route(e, s.endPoint.y - y).map(shift);
+    return { id: e.id, sections: [{ startPoint: s.startPoint, bendPoints: [...(s.bendPoints || []), ...pts.slice(0, -1)], endPoint: pts[pts.length - 1] }] };
+  });
+  return res;
 }
 
 // ======================= render =======================
@@ -1355,6 +1449,14 @@ function draw(view, res) {
 /** Brackets over the three columns of a view that has outside connections: what uses this part (left),
  *  what's inside it (middle), and what it uses (right). Drawn in map space so they pan and zoom with it. */
 function drawColumns(g, view, res) {
+  // over each column of endpoints: its method, how many there are, and a rule as wide as the column
+  for (const c of res.heads || []) {
+    el('path', { class: 'mrule', d: `M${c.x},${c.y + 38} H${c.x + c.w}`, style: `--m:${methodVar(c.m)}` }, g);
+    if (c.n === null) continue;
+    const t = el('text', { class: 'mhead', x: c.x, y: c.y + 26, style: `--m:${methodVar(c.m)}` }, g);
+    t.textContent = c.m;
+    el('tspan', { class: 'mcount', dx: 10 }, t).textContent = c.n;
+  }
   if (!view.connectors?.length || state.container === 'root' || state.container === 'q:answer') return;
   const span = (cs) => cs.length ? [Math.min(...cs.map((c) => c.x)), Math.max(...cs.map((c) => c.x + c.width))] : null;
   const ins = res.children.filter((c) => c.id.startsWith('x:in:'));

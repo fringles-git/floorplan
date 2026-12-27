@@ -1,6 +1,6 @@
 # Using the map
 
-The map is a board of cards connected by lines. Each card is a part of your app: a big area like "Main server", a group of files, a single file, or an endpoint (a request the server can receive). Lines show what uses what.
+The map is a board of cards connected by lines. Each card is a part of your app: a big area like "Main server", a group of files, a single file, or an endpoint (a request the server can receive). Lines show what uses what. Inside a file with several endpoints, they stand in columns by method: GET, POST, PUT, PATCH, DELETE.
 
 ## Getting around
 

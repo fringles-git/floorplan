@@ -13,6 +13,7 @@
 | [Troubleshooting](troubleshooting.md) | Common problems and how to fix them |
 | [Running without an agent session](unattended.md) | Running Floorplan in CI, in scripts or from your own tooling: unattended mode, results as JSON, exit codes and the workflow file |
 | [Developing Floorplan](development.md) | Repo layout, testing a local copy, releasing a new version |
+| [Roadmap](roadmap.md) | Where this version stands against the original, what's decided and what's next |
 
 New here? Start with [Getting started](getting-started.md).
 
