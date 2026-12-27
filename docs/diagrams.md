@@ -38,11 +38,11 @@ Asking for a type that is not built yet, or a name that is not in the list, prin
 The tables come from the `dataModel` in `graph.json`, which the scan fills from:
 
 - **SQL files**, schemas and migrations alike, Supabase's included. Migrations are replayed in file order (create, alter, rename, drop). Down migrations, temporary tables, function bodies, and test and example files are left out.
-- **Drizzle, TypeORM, SQLAlchemy and Django models.** A table that SQL also declares is one box, drawn from the SQL.
+- **Prisma, Drizzle, TypeORM, SQLAlchemy and Django models.** A table that SQL also declares is one box, drawn from the SQL.
 
 A table that a foreign key names but nothing declares (Supabase's `auth.users`) has a dashed border. Files the map ignores add no tables. Names, types, keys and lines are kept; default values never are.
 
-Not read: `.prisma` schemas (the SQL migrations Prisma generates are), other ORMs, columns a model inherits from a base class, and the join tables TypeORM and Django create by themselves for many-to-many fields. The reading is pattern-based, like the rest of the scan, so schemas built by running code can be missed.
+Not read: other ORMs, columns a model inherits from a base class, and the join tables TypeORM and Django create by themselves for many-to-many fields. The reading is pattern-based, like the rest of the scan, so schemas built by running code can be missed.
 
 With no tables, the page says "No data model found". The diagram shows up to 60 tables, the most linked first, and 14 columns per table, keys first; anything past that is counted.
 
