@@ -18,7 +18,7 @@ Your AI coding tool reads your codebase and draws an interactive map of it. Ever
 [![Tests](https://img.shields.io/github/actions/workflow/status/fringles-git/floorplan/test.yml?branch=main&style=flat-square&label=tests)](https://github.com/fringles-git/floorplan/actions/workflows/test.yml)
 [![Fork](https://img.shields.io/badge/fork-fringles--git-111?style=flat-square)](https://github.com/fringles-git/floorplan)
 [![Upstream](https://img.shields.io/badge/upstream-haydenschmitty%2Ffloorplan-111?style=flat-square)](https://github.com/haydenschmitty/floorplan)
-[![Version](https://img.shields.io/badge/version-0.11.14-111?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.11.15-111?style=flat-square)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111?style=flat-square)](LICENSE)
 [![Node 18+](https://img.shields.io/badge/node-%E2%89%A518-111?style=flat-square)](https://nodejs.org)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-0-111?style=flat-square)](#how-it-works)
@@ -292,7 +292,7 @@ flowchart LR
 Scripts do the mechanical work: finding repos, parsing code in a dozen languages, matching web requests to endpoints, laying out the map. They're plain Node with no dependencies. Claude or Codex does the part only a reader can: deciding what the parts of your app *are*, and saying so plainly. Details in [How it works](docs/how-it-works.md).
 
 **Languages:** TypeScript, JavaScript, Python, Go, Rust, Java, Kotlin, Scala, Swift, C#, PHP, plus Vue, Svelte and Astro files and Shopify themes (Liquid), with lighter support for others.<br>
-**Endpoints:** Express, Fastify, Koa, Hono, NestJS, Next.js, Firebase Cloud Functions, Supabase Edge Functions, Vercel Functions (`api/`), Flask, FastAPI, Django, Go's net/http, Gin, Echo, Fiber, chi and gorilla/mux, Actix, Axum, Spring, ASP.NET Core, Laravel (with Wayfinder calls), Symfony (`#[Route]` and route config), Serverless Framework (`serverless.yml`), `Bun.serve` routes, and route tables keyed by method and path (`"GET /api/orders": listOrders`) in JavaScript and Python, or listed as `{ method, path, handle }` in JavaScript.<br>
+**Endpoints:** Express, Fastify, Koa, Hono, NestJS, Next.js, SvelteKit, Nuxt, Firebase Cloud Functions, Supabase Edge Functions, Vercel Functions (`api/`), Flask, FastAPI, Django, Go's net/http, Gin, Echo, Fiber, chi and gorilla/mux, Actix, Axum, Spring, ASP.NET Core, Laravel (with Wayfinder calls), Symfony (`#[Route]` and route config), Serverless Framework (`serverless.yml`), `Bun.serve` routes, and route tables keyed by method and path (`"GET /api/orders": listOrders`) in JavaScript and Python, or listed as `{ method, path, handle }` in JavaScript.<br>
 **Screens:** Next.js, React Router, Vue, SvelteKit, Remix, Nuxt, Astro, Expo, Angular, TanStack, Shopify themes, Inertia.
 
 ## What it adds to your project
