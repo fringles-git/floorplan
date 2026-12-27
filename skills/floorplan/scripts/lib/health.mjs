@@ -15,6 +15,7 @@ import { git, compileGlob, blockComments, blankBlockComments, forwardIndexOf, ca
 import { csRoutes, csCors, csStripeEvents, csStripeVerified, csBuildContext, csFinding } from './health-csharp.mjs';
 import { functionCode, methodCode } from './vercel.mjs';
 import { writtenChecks } from './js-checks.mjs';
+import { springFindings, springAccess } from './spring-checks.mjs';
 import { hookOf, hookGuard, hookCovers, handlerOnly } from './file-routes.mjs';
 import { jsShorthandHeads, stripCStyle, stripPhp, phpBare, phpBrackets, phpBudget, phpParts, phpSplit, phpStr, phpArrayBody, phpNamed, phpPairs } from './extract.mjs';
 
@@ -1813,6 +1814,7 @@ export function findIssues(src, f) {
   findSecrets(src, f, out);
   if (f.category !== 'code') return out;
   if (f.lang === 'sql') findSql(src, f, out);
+  if (/^(?:java|kotlin)$/.test(f.lang) && !TEST_FILE.test(f.path)) out.push(...springFindings(src, lineIndex(src), f.routes || []));
   if (!TEST_FILE.test(f.path) && !EXAMPLE_FILE.test(f.path)) {
     if (['typescript', 'javascript', 'vue', 'svelte', 'astro'].includes(f.lang)) findPublicEnv(src, f, out);
     if (['typescript', 'javascript', 'python', 'csharp'].includes(f.lang)) { findStripeWebhook(src, f, out); findCors(src, f, out); }
@@ -2485,6 +2487,18 @@ export function buildHealth({ graph, scan, arch, root }) {
     else if (v === 'maybe') rec.unsure = name || 'a check written where the endpoint is registered';
     else if (v === 'lost') rec.lost = name;
     if (v !== 'yes' && !rec.unsure) { const n = unknown?.find(suggestsCheck); if (n) rec.unsure = n; }
+    routeFinding.set(`${r.file}|${r.line}|${r.method}|${r.path}`, rec);
+  }
+  // Spring: lib/spring-checks.mjs read the security rules and annotations
+  const spring = (scan.routes || []).some((r) => /\.(?:java|kt)$/.test(r.file)) ? springAccess(scan.files.filter((f) => ofTheApp(f.path)), findings, readSource, suggestsCheck) : null;
+  for (const r of spring ? scan.routes : []) {
+    if (!/\.(?:java|kt)$/.test(r.file)) continue;
+    const got = spring(r);
+    if (!got) continue;
+    const rec = { k: 'route', line: r.line, method: r.method };
+    if (got.v === 'yes' && !(got.own && PUBLIC_PATH.test(r.path))) Object.assign(rec, got.name ? { via: 'route', guard: got.name } : { via: 'inline' });
+    else if (got.v === 'public') rec.public = true;
+    else if (got.v === 'maybe') rec.unsure = got.name;
     routeFinding.set(`${r.file}|${r.line}|${r.method}|${r.path}`, rec);
   }
   for (const r of scan.routes || []) {

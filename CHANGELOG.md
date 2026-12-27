@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.21 (2026-12-27)
+
+- **Health checks who may call Spring endpoints** (Java and Kotlin). It reads your security rules in order, as Spring does, and the annotations on each method and class (`@PreAuthorize`, `@Secured`, `@RolesAllowed`, or your own that carry one). An address you opened with `permitAll()` is taken as public on purpose; `anyRequest().permitAll()` isn't. Rules Floorplan can't read are reported as "can't tell". Spring projects will see findings for the first time.
+
 ## 0.11.20 (2026-12-27)
 
 - **Health checks who may call Go endpoints:** Gin, Echo, Fiber, chi, gorilla/mux and `net/http`. A check counts for what its code does, not for its name, so `AuthMiddleware(false)` or an `OptionalAuth` that lets strangers through doesn't make an endpoint look protected. When Floorplan can't tell, it says so. Go projects will see findings for the first time.
