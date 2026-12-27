@@ -81,6 +81,25 @@ test('a SvelteKit hook or Nuxt middleware protects the endpoints it covers, and 
   const nuxt = (check) => openEndpoints(graphOf({ 'package.json': '{"dependencies":{"nuxt":"4"}}', 'server/api/a.post.ts': 'export default defineEventHandler(() => 1)\n', 'server/middleware/auth.ts': `export default defineEventHandler(async (event) => { const s = await getUserSession(event)\n ${check} })\n` }));
   assert.deepEqual(nuxt('if (!s.user) throw createError({ statusCode: 401 })'), []);
   assert.deepEqual(nuxt(''), ['POST /api/a']);
+  // leaving early for some addresses means the check is for the others
+  assert.deepEqual(kit(`if (event.url.pathname.startsWith('/api')) return resolve(event)\n  if (!event.locals.user) error(401)`), ['POST /api/a']);
+  assert.deepEqual(kit(`if (!event.url.pathname.startsWith('/api')) { return resolve(event) }\n  if (!event.locals.user) error(401)`), ['POST /b']);
+  assert.deepEqual(kit(`if (event.url.pathname.startsWith('/api')) {\n    if (!event.locals.user) error(401)\n  }`), ['POST /b']);
+  assert.deepEqual(kit(`const open = event.url.pathname.startsWith('/api')\n  if (!open && !event.locals.user) error(401)`), ['POST /api/a', 'POST /b'], "can't tell");
+  const admin = (check) => openEndpoints(graphOf({ 'package.json': '{"dependencies":{"nuxt":"4"}}', 'server/api/a.post.ts': 'export default defineEventHandler(() => 1)\n', 'server/api/admin/b.post.ts': 'export default defineEventHandler(() => 1)\n', 'server/middleware/auth.ts': `export default defineEventHandler(async (event) => {\n  ${check}\n  await requireUserSession(event)\n})\n` }));
+  assert.deepEqual(admin(`if (!event.path.startsWith('/api/admin')) return`), ['POST /api/a']);
+});
+
+test('a check in one method of a route file says nothing about the method beside it', () => {
+  const both = (guard) => `${guard}\nexport async function DELETE({ params }) { await db.remove(params.id); return new Response('') }\n`;
+  const kit = (code) => openEndpoints(graphOf({ 'package.json': '{"devDependencies":{"@sveltejs/kit":"2"}}', 'src/routes/x/+server.ts': code }));
+  assert.deepEqual(kit(both(`export const POST: RequestHandler = async ({ locals }) => { if (!locals.user) { error(401) } return json({ a: 1 }) }`)), ['DELETE /x']);
+  assert.deepEqual(kit(both(`export async function POST({ locals }: { locals: App }) { if (!locals.user) error(401) }`)), ['DELETE /x']);
+  const next = (code) => openEndpoints(graphOf({ 'package.json': '{"dependencies":{"next":"16"}}', 'app/api/x/route.ts': code }));
+  assert.deepEqual(next(both(`export async function POST(req: Request) { const s = await getServerSession(); if (!s) return new Response('', { status: 401 }); return Response.json({}) }`)), ['DELETE /api/x']);
+  assert.deepEqual(next(both(`export const POST = withAuth(async (req) => { return Response.json({}) })`)), ['DELETE /api/x']);
+  // a helper of the file, wherever it is, still counts for the method that has only that
+  assert.deepEqual(next(`export async function DELETE() { await onlyStaff(); return Response.json({}) }\nasync function onlyStaff() { const s = await getServerSession(); if (!s) throw new Error('no') }\n`), []);
 });
 
 test('Spring: mappings with no address, several, or named after other settings, each under its own controller', () => {
