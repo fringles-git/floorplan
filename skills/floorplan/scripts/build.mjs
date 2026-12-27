@@ -804,7 +804,7 @@ const fontCss = [['Inter', 'inter'], ['JetBrains Mono', 'jetbrains-mono']].flatM
 const graphQuery = fs.readFileSync(path.join(SKILL_DIR, 'assets', 'graph-query.js'), 'utf8');
 // Code goes in through scriptCode and the map's data through scriptJson (assets/page-safety.mjs), and the data
 // goes in last, so nothing in it can be taken for one of the page's own placeholders.
-const page = ({ dataModel, ...g }) => template // the map itself doesn't show the data model
+const page = (g) => template
   .replace('<html lang="en">', () => `<html lang="${lang}">`)
   .replace('/*__GRAPH_QUERY__*/', () => scriptCode(graphQuery))
   .replace('<!--__ELK_SCRIPT__-->', () => elkTag)
@@ -821,10 +821,10 @@ const uiScripts = fs.existsSync(uiDir) ? fs.readdirSync(uiDir).filter((n) => n.e
 const html = withPolicy(page(graph), 'local');
 put('index.html', html);
 // --artifact: a copy to publish to the Claude app, without this machine's absolute path (editor links)
-// (and without the reasons on dismissed health issues, which are notes to self)
+// (and without the reasons on dismissed health issues, which are notes to self, or the tables, which the map doesn't show)
 const sharedHealth = graph.health?.dismissed ? { ...graph.health, dismissed: graph.health.dismissed.map(({ reason, ...d }) => d) } : graph.health;
 if (args.artifact) {
-  const { diffOverlay: _diffOverlay, ...sharedGraph } = graph;
+  const { diffOverlay: _diffOverlay, dataModel: _dataModel, ...sharedGraph } = graph;
   put('artifact.html', page({ ...sharedGraph, ...(sharedHealth ? { health: sharedHealth } : {}), meta: { ...graph.meta, root: null, agent: 'claude' } }));
 }
 // Self-contained helpers next to the map: ask questions through the Claude Code CLI or Codex (serve.mjs)

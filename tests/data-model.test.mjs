@@ -243,14 +243,15 @@ test('hostile inputs are read in time', () => {
 const NODES = [{ id: 'db', label: 'Database', kind: 'data', paths: ['supabase/**'] }, { id: 'web', label: 'Web', kind: 'ui', paths: ['web/**'] }];
 const FILES = { 'web/a.js': 'export const a = 1;\n', 'supabase/migrations/1.sql': 'create table notes (id int primary key, owner uuid references auth.users(id));\n', 'supabase/migrations/2.sql': 'alter table notes add column body text;\n' };
 
-test('scan and build put the model in graph.json and keep it out of the map page', () => {
+test('scan and build put the model in graph.json and keep it out of the copy to share', () => {
   const root = makeProject(FILES, { arch: { project: { name: 'Notes' }, nodes: NODES } });
   try {
     scanAndBuild(root);
     const { dataModel } = readGraph(root);
     assert.deepEqual(dataModel.tables.map((t) => t.id), ['auth.users', 'notes']);
     assert.deepEqual(cols(dataModel, 'notes'), ['id', 'owner', 'body']);
-    assert.doesNotMatch(fs.readFileSync(path.join(root, 'floorplan', 'index.html'), 'utf8'), /"dataModel":/);
+    run('build.mjs', root, '--no-claude-md', '--artifact');
+    assert.doesNotMatch(fs.readFileSync(path.join(root, 'floorplan', 'artifact.html'), 'utf8'), /"dataModel":/);
     run('scan.mjs', root); // re-uses every file's analysis
     assert.ok(readJson(path.join(root, 'floorplan', '.cache', 'scan.json')).reuse.reused >= 3);
     run('build.mjs', root, '--no-claude-md');
