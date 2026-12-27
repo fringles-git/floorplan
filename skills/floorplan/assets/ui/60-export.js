@@ -26,7 +26,7 @@
 
   const style = document.createElement('style');
   style.textContent = `
-#${menuId} { position: fixed; z-index: 45; top: calc(var(--hh, 64px) + 4px); right: 12px; width: min(340px, calc(100vw - 24px)); max-height: min(78vh, 640px); overflow: auto; padding: 8px; border-radius: 16px; }
+#${menuId} { position: fixed; z-index: 45; top: calc(var(--hh, 64px) + 4px); right: 12px; width: min(340px, calc(100vw - 24px)); max-height: min(78vh, 640px); overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(var(--ink), .25) transparent; padding: 8px; border-radius: 16px; }
 #${menuId}[hidden] { display: none; }
 #${menuId} .ex-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 10px; }
 #${menuId} .ex-head strong { display: block; font-size: 13px; font-weight: 600; }
@@ -41,10 +41,33 @@
 #${menuId} .ex-copy { min-width: 0; }
 #${menuId} strong { display: block; font-size: 12.5px; font-weight: 500; }
 #${menuId} small { display: block; margin-top: 2px; color: var(--text-3); font-size: 11px; line-height: 1.35; }
+.xp-opts { display: flex; flex-direction: column; gap: 2px; margin: 14px -12px 4px; }
+.xp-opt { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; cursor: pointer; }
+.xp-opt:hover { background: rgba(var(--ink), .05); }
+.xp-opt input { margin: 3px 0 0; width: 16px; height: 16px; accent-color: var(--accent); flex: none; cursor: pointer; }
+.xp-opt b { display: block; font-weight: 500; color: var(--text); }
+.xp-opt span { display: block; font-size: 12.5px; color: var(--text-3); line-height: 1.5; }
+.xp-opt.warn span { color: var(--warn-text); }
+.xp-opt.none, .xp-opt.none input { cursor: default; }
+.xp-opt.none:hover { background: none; }
+.xp-opt.none b { color: var(--text-3); }
+#modal .xp-note { font-size: 12.5px; color: var(--text-3); line-height: 1.55; margin-top: 10px; }
+.xp-err { font-size: 12.5px; color: var(--warn-text); background: var(--warn-bg); border-radius: 10px; padding: 8px 12px; margin-top: 10px; }
 #${menuId} .ex-hint { margin-left: auto; white-space: nowrap; color: var(--text-3); font-size: 10.5px; }
 @media (max-width: 700px) { #${menuId} { left: 8px; right: 8px; top: calc(var(--hh, 56px) + 4px); width: auto; max-height: 64vh; } }
 `;
   document.head.appendChild(style);
+
+  // what an interactive copy can hold; the health check is listed even when it is empty, so its absence is never a puzzle
+  const htmlParts = [
+    { id: 'flows', label: 'Flows and the tour', hint: 'The guided walkthroughs, including ones you requested.', on: true, has: G.flows.length > 0 || (G.tour || []).length > 0 || (G.autoTour || []).length > 0 || (G.domains || []).length > 0 },
+    { id: 'notes', label: 'Notes pinned to files', hint: 'The notes shown on file cards.', on: true, has: G.files.some((f) => f.note) },
+    { id: 'recent', label: 'Recent work', hint: 'What was just changed, and why.', on: false, has: !!G.recent?.items?.length },
+    PLAN
+      ? { id: 'health', label: 'Design review', hint: 'The decisions the plan still leaves open.', on: false, has: !!G.health?.issues?.length }
+      : { id: 'health', label: 'Health check', hint: 'Lists endpoints anyone can use and file locations of secrets, never their values. Only include it for people you trust.', on: false, warn: true, has: !!G.health?.issues?.length || Object.values(G.health?.architecture?.counts || {}).some(Boolean) },
+  ].filter((part) => part.has || part.id === 'health');
+  const choices = htmlParts.some((part) => part.has) && htmlParts.map((part) => part.label.toLowerCase()).join(', ');
 
   const menu = document.createElement('div');
   menu.id = menuId;
@@ -53,13 +76,16 @@
   menu.setAttribute('aria-label', 'Export map');
   menu.hidden = true;
   menu.innerHTML = `
-    <div class="ex-head"><div><strong>Export</strong><span>Static images and share cards</span></div><kbd>E</kbd></div>
+    <div class="ex-head"><div><strong>Export</strong><span>${SC.exported ? 'A picture of this view' : 'An interactive copy, or a picture of this view'}</span></div><kbd>E</kbd></div>
+    ${SC.exported ? '' : `<section class="ex-group" role="group" aria-label="Whole map">
+      <span class="ex-label">Whole map</span>
+      <button type="button" role="menuitem" tabindex="-1" data-export="html-copy"><span class="ex-copy"><strong>Interactive copy</strong><small>${!S ? 'One HTML file to send to anyone; needs a command, shown next' : choices ? `Choose what to include: ${SC.h(choices)}` : 'One HTML file to send to anyone, without your source code'}</small></span></button>
+    </section>`}
     <section class="ex-group" role="group" aria-label="Share">
       <span class="ex-label">Share</span>
       <button type="button" role="menuitem" tabindex="-1" data-export="route-card" hidden disabled><span class="ex-copy"><strong>Route Share Card</strong><small>Active guided flow or directed route · 1200×630 PNG</small></span></button>
       <button type="button" role="menuitem" tabindex="-1" data-export="reach-card" hidden disabled><span class="ex-copy"><strong>Reach Share Card</strong><small>Active Diff overlay or authored reach · 1200×630 PNG</small></span></button>
       <button type="button" role="menuitem" tabindex="-1" data-export="copy-png"><span class="ex-copy"><strong>Copy PNG to clipboard</strong><small>Copies a 2× image of the current map</small></span></button>
-      ${SC.exported ? '' : '<button type="button" role="menuitem" tabindex="-1" data-export="html-copy"><span class="ex-copy"><strong>Single-HTML map</strong><small>Interactive map copy · includes no source code</small></span></button>'}
     </section>
     <section class="ex-group" role="group" aria-label="Image">
       <span class="ex-label">Image</span>
@@ -75,14 +101,6 @@
     </section>`;
   document.body.appendChild(menu);
 
-  const htmlParts = [
-    { id: 'flows', label: 'Flows and the tour', hint: 'The guided walkthroughs, including ones you requested.', on: true, has: G.flows.length > 0 || (G.tour || []).length > 0 || (G.autoTour || []).length > 0 || (G.domains || []).length > 0 },
-    { id: 'notes', label: 'Notes pinned to files', hint: 'The notes shown on file cards.', on: true, has: G.files.some((f) => f.note) },
-    { id: 'recent', label: 'Recent work', hint: 'What was just changed, and why.', on: false, has: !!G.recent?.items?.length },
-    PLAN
-      ? { id: 'health', label: 'Design review', hint: 'The decisions the plan still leaves open.', on: false, has: !!G.health?.issues?.length }
-      : { id: 'health', label: 'Health check', hint: 'Lists endpoints anyone can use and file locations of secrets, never their values. Only include it for people you trust.', on: false, warn: true, has: !!G.health?.issues?.length || Object.values(G.health?.architecture?.counts || {}).some(Boolean) },
-  ].filter((part) => part.has);
 
   function closeMenu(restoreFocus = false) {
     menu.hidden = true;
@@ -147,7 +165,7 @@
     const modal = SC.modal({
       title: 'Export a copy',
       html: `<p>One HTML file with the whole map, to send to anyone. It opens in any browser with nothing to install, and has no Ask bar.</p>
-        ${htmlParts.length ? `<div class="xp-opts">${htmlParts.map((part) => `<label class="xp-opt${part.warn ? ' warn' : ''}"><input type="checkbox" data-xp="${part.id}"${part.on ? ' checked' : ''}><div><b>${SC.h(part.label)}</b><span>${SC.h(part.hint)}</span></div></label>`).join('')}</div>` : ''}
+        ${htmlParts.length ? `<div class="xp-opts">${htmlParts.map((part) => `<label class="xp-opt${!part.has ? ' none' : part.warn ? ' warn' : ''}"><input type="checkbox" data-xp="${part.id}"${!part.has ? ' disabled' : part.on ? ' checked' : ''}><div><b>${SC.h(part.label)}</b><span>${part.has ? SC.h(part.hint) : 'Nothing found'}</span></div></label>`).join('')}</div>` : ''}
         <p class="xp-note">It shows how ${SC.h(G.project.name)} is put together: every part, file and endpoint, and the names of functions inside, but not the code itself.</p>
         <div class="xp-err" hidden></div>`,
       actions: [{ label: 'Download', primary: true, icon: 'export', keepOpen: true, onClick: (close) => { downloadHtml(modal.el, close); } }],
