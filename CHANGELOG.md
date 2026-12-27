@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.18 (2026-12-27)
+
+- **Search finds names by the words in them:** `user by id`, `userbyid` and `user_by_id` all find `getUserById`. Accents don't matter, `orders` finds `Order`, and a match in the name comes before one in the file name, the path or the description. Screen readers now hear which result is selected.
+
 ## 0.11.17 (2026-12-27)
 
 - **Fewer false alarms in Health**, each reported upstream and checked next to the real problem it looks like:

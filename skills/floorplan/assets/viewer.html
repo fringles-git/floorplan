@@ -435,6 +435,7 @@ body.no-panel #panel-resize { opacity: 0; pointer-events: none; }
 #results .r .rn { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #results .r .rd { color: var(--text-3); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #results .r .rk { font-size: 12px; color: var(--text-4); white-space: nowrap; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 600px) { #results .r .rk { max-width: 26%; } }
 #results .empty { padding: 22px; color: var(--text-3); text-align: center; }
 #palette .hint { display: flex; gap: 16px; padding: 12px 20px; color: var(--text-4); font-size: 12px; background: rgba(var(--ink), .02); }
 
@@ -661,8 +662,8 @@ html.wk svg.dim .node:not(.hl) foreignObject { opacity: .28; }
 <div id="modal"><div class="box glass"></div></div>
 <div id="toast" class="glass"></div>
 <div id="palette"><div class="box glass">
-  <div class="in"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="search" placeholder="Search by name, description, path or route…" autocomplete="off" spellcheck="false"></div>
-  <div id="results"></div>
+  <div class="in"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="search" placeholder="Search by name, description, path or route…" autocomplete="off" spellcheck="false" role="combobox" aria-label="Search the map" aria-expanded="true" aria-controls="results" aria-autocomplete="list"></div>
+  <div id="results" role="listbox" aria-label="Search results"></div>
   <div class="hint"><span><span class="kbd">↑↓</span> navigate</span><span><span class="kbd">↵</span> open</span><span><span class="kbd">esc</span> close</span></div>
 </div></div>
 <!--__ELK_SCRIPT__-->
@@ -2076,6 +2077,46 @@ function edgePanel(e) {
 }
 
 // ======================= search (command palette) =======================
+// ---------- search ranking ----------
+// Names in code are words run together: getUserById, order_items, src/billing/plan-limits.ts. A search finds them by
+// those words, however either side joins them, and puts a match in the name above one in the path, then the description.
+const searchFold = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const searchWords = (t) => searchFold(t).replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+function searchTerms(query) {
+  return query.trim().split(/\s+/).filter(Boolean).map((t) => ({ low: searchFold(t).toLowerCase(), words: searchWords(t) }));
+}
+function searchScore(terms, it) {
+  const q = it.q ??= (() => {
+    const path = searchFold(it.path).toLowerCase(), last = it.path.split('/').filter((x) => x && !/^[:{[<*]/.test(x)).pop() || '';
+    return { n: searchFold(it.name).toLowerCase(), nw: searchWords(it.name), p: path, pw: searchWords(it.path), last: searchWords(last), d: searchFold(it.desc).toLowerCase(), dw: searchWords(it.desc) };
+  })();
+  const starts = (ws, w) => ws.some((x) => x.startsWith(w));
+  // the words joined up from one of them on: "userbyid" and "user_by_id" are both in get|user|by|id
+  const joined = (ws, sq) => sq && ws.some((x, i) => sq.startsWith(x.slice(0, sq.length)) && ws.slice(i).join('').startsWith(sq));
+  const one = (low, words) => {
+    const sq = words.join(''), many = words.length > 1;
+    if (q.n === low || (sq && q.nw.join('') === sq)) return 30;
+    if (q.n.startsWith(low) || (sq && q.nw.join('').startsWith(sq))) return 20;
+    if (starts(q.nw, low) || joined(q.nw, sq)) return 16;
+    if (q.n.includes(low)) return 12;
+    if (many && words.every((w) => starts(q.nw, w))) return 11;
+    if (starts(q.last, low) || joined(q.last, sq)) return 8;
+    if (q.p.includes(low) || joined(q.pw, sq)) return 6;
+    if (many && words.every((w) => starts(q.nw, w) || starts(q.pw, w))) return 5;
+    if (starts(q.dw, low)) return 5;
+    return q.d.includes(low) ? 4 : 0;
+  };
+  let s = 0;
+  for (const { low, words } of terms) {
+    // "orders" finds order, a little lower
+    const sc = one(low, words) || (/[^s]s$/.test(low) && low.length > 3 ? Math.max(0, one(low.slice(0, -1), searchWords(low.slice(0, -1))) - 2) : 0);
+    if (!sc) return 0;
+    s += sc;
+  }
+  if (terms.length > 1 && q.n.startsWith(terms.map((t) => t.low).join(' '))) s += 20;
+  return s + it.w * 2 - it.name.length * 0.02;
+}
+// ---------- end: search ranking ----------
 const index = [
   ...G.nodes.map((n) => ({ id: 'n:' + n.id, name: n.label, desc: n.summary || '', path: n.id, kind: n.kind, w: 4 })),
   ...G.files.map((f) => ({ id: 'f:' + f.p, name: f.name, desc: f.d || '', path: f.p, kind: 'file', w: 3 })),
@@ -2087,30 +2128,26 @@ let sActive = 0, sItems = [];
 function openPalette() { pal.classList.add('open'); sInput.value = ''; runSearch(); setTimeout(() => sInput.focus(), 0); }
 function closePalette() { pal.classList.remove('open'); }
 function runSearch() {
-  const terms = sInput.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const terms = searchTerms(sInput.value);
   let scored = [];
   if (!terms.length) scored = (kids.get('root') || []).map((id) => [1, index.find((x) => x.id === id)]).filter((x) => x[1]);
   else for (const it of index) {
     if (!technical() && (it.kind === 'function' || it.kind === 'class')) continue;
-    const n = it.name.toLowerCase(), d = it.desc.toLowerCase(), p = it.path.toLowerCase();
-    let s = 0;
-    for (const t of terms) {
-      const sc = n === t ? 30 : n.startsWith(t) ? 20 : n.includes(t) ? 12 : p.includes(t) ? 6 : d.includes(t) ? 4 : 0;
-      if (!sc) { s = 0; break; }
-      s += sc;
-    }
-    if (s) scored.push([s + it.w * 2 - n.length * 0.02, it]);
+    const s = searchScore(terms, it);
+    if (s) scored.push([s, it]);
   }
   sItems = scored.sort((a, b) => b[0] - a[0]).slice(0, 40).map((x) => x[1]);
   sActive = 0;
   sRes.innerHTML = sItems.map((it, i) => {
     const ii = info(it.id);
     const ic = it.kind === 'route' ? `<span class="method" style="--m:${methodVar(ii.r.m)}">${h(ii.r.m)}</span>` : `<span class="ico" style="--c:${colorOf(ii)}">${icon(iconKey(ii))}</span>`;
-    return `<div class="r${i === 0 ? ' active' : ''}" data-i="${i}">${ic}<span class="rt"><div class="rn">${h(it.name)}</div><div class="rd">${h(it.desc || it.path)}</div></span><span class="rk">${h(it.kind === 'route' ? ii.r.p : it.kind)}</span></div>`;
+    return `<div class="r${i === 0 ? ' active' : ''}" id="res-${i}" role="option" aria-selected="${i === 0}" data-i="${i}">${ic}<span class="rt"><div class="rn">${h(it.name)}</div><div class="rd">${h(it.desc || it.path)}</div></span><span class="rk">${h(it.kind === 'route' ? ii.r.p : it.kind)}</span></div>`;
   }).join('') || '<div class="empty">No matches</div>';
+  markActive();
   sRes.querySelectorAll('.r').forEach((r) => { r.addEventListener('mousedown', (ev) => { ev.preventDefault(); pick(+r.dataset.i); }); r.addEventListener('mousemove', () => setActive(+r.dataset.i)); });
 }
-function setActive(i) { sActive = i; sRes.querySelectorAll('.r').forEach((r, k) => r.classList.toggle('active', k === i)); sRes.children[i]?.scrollIntoView({ block: 'nearest' }); }
+function markActive() { if (sItems.length) sInput.setAttribute('aria-activedescendant', 'res-' + sActive); else sInput.removeAttribute('aria-activedescendant'); }
+function setActive(i) { sActive = i; markActive(); sRes.querySelectorAll('.r').forEach((r, k) => { r.classList.toggle('active', k === i); r.setAttribute('aria-selected', k === i); }); sRes.children[i]?.scrollIntoView({ block: 'nearest' }); }
 function pick(i) { const it = sItems[i]; if (!it) return; closePalette(); reveal(it.id); }
 sInput.addEventListener('input', runSearch);
 sInput.addEventListener('keydown', (ev) => {

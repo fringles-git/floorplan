@@ -1,15 +1,15 @@
-# Floorplan 0.11.17: SHA-256 of every file the plugin runs from.
+# Floorplan 0.11.18: SHA-256 of every file the plugin runs from.
 # Check an installed copy: clone this release, then run node tools/checksums.mjs --check <installed folder>.
 08c59689d1a526e7aeb4351146a9af6f534ddaab9d23c9015e4847d99f14c39e  .agents/plugins/marketplace.json
 fdce61be9c420fd16b8cbbff629baa37e8d1096094b3e90bc5ecc0fe1ffc3a78  .claude-plugin/icon.png
 d0680bb0dd8152999d02acf82b3942171336021df48484af26dc2e4efaa92b1f  .claude-plugin/marketplace.json
-e9eb7fe65bb4796a015e0b71a56cf40ba0a22e216f3b0bb1a30415b934b0748d  .claude-plugin/plugin.json
+a2076a5d16522e7455a187490fbe9bd3f08d4c773ebf070ed6daaea66ce459ce  .claude-plugin/plugin.json
 7bdb74d57875b25ca9dcd367f79f92b9089f5f4b873bffec898cc6c3f0a84a68  .codex-plugin/icon.png
-772070f1abe9c55d8c532639acaca25adc23aaf6dea8c5343548cc11218a2adb  .codex-plugin/plugin.json
-b877bee32bc522dce0e1ce3f258671ed82922d4f8b8e8c8dcbcf998a456d2a74  .copilot-plugin/plugin.json
-fb9a5542e3563d13868de52f9dc79d60388389dba6b392a1abfb372d840038fc  .cursor-plugin/plugin.json
+30dca7e0693f6900d83ea1eb7c08c7adcf0ef406c0324bb27ee2dba7153e3d6e  .codex-plugin/plugin.json
+b0e54ee8855ccfea442cb72dbe11dd8affa27bd3df8b48a165ac51108438ba06  .copilot-plugin/plugin.json
+a6086f26f2300ab703faff6e1ce3ad60b22fe42fc2b1788eb2193b5498dfb730  .cursor-plugin/plugin.json
 3f1c451d339d828032437132bef06b0272788bfadf613a6e67ece7fd8832f12c  .opencode/INSTALL.md
-910bd9ddf6083b1c27dc02b5ce205ddd994d7b8749601bb6aa43b7b29610b831  gemini-extension.json
+39d769ab65520299ec09d351d2df5994593244dcdabbde594bb568dff8d397b8  gemini-extension.json
 e1cdfc2a2f1ae41796c8eae54eed099f95d09d25f2ec521742d3ab7a8aba1337  package.json
 915ef7d4fa1bd306121b93c8b8a07bf63b576b5425afae6fee9f7adebbaeaf37  skills/floorplan/SKILL.md
 4dde86cace299094c246604badb73b605a10f47e01a72cc6746680788a7e20f9  skills/floorplan/agents/openai.yaml
@@ -43,7 +43,7 @@ b0745abd7f23cd91690a1587e377edbe19fd7233c783300290936720546216d4  skills/floorpl
 403581b69dac5cff4079205e01c6b467e56af449ecbd7247693ddb1baafa005b  skills/floorplan/assets/vendor/fonts/jetbrains-mono-LICENSE.txt
 79bfdab9ba467e26eea4122e6f2567e188dd8a09a8c730d501fc487c4ab99c6e  skills/floorplan/assets/vendor/fonts/jetbrains-mono-latin-ext-wght-normal.woff2
 18be452724bfdc236c074ca94a249a7f41a86752c7d04ab258ce9ed5651f6a7e  skills/floorplan/assets/vendor/fonts/jetbrains-mono-latin-wght-normal.woff2
-edf7859fa88468412036cf302b2877b2987b5c0d8d8dc10e6c3edf7c640f59a7  skills/floorplan/assets/viewer.html
+67e0e3770e6d40693904d66e4db394c7450331749592acd43c460ea46c933a0a  skills/floorplan/assets/viewer.html
 b4151d2af2c658447fc0c30689f361c62a331b7c6370584b216f0dfe4b56c205  skills/floorplan/references/blueprint.md
 66d6387588ea44f7506a0354a8354911fba48d6156a903aa3099175f5fda8dff  skills/floorplan/references/choosing-boundaries.md
 88e58c82529293eb041b9c710264090059a6090af71467fca952f555f77d2904  skills/floorplan/references/schema.md

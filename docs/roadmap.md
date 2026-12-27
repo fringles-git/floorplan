@@ -47,8 +47,8 @@ Next time, only read what is newer than this.
 | 15 | CHANGE | P2 | fix | Imports not linked: Rust workspace crates | #194 | tested on ripgrep, bat | merged, our PR #45 |
 | 27 | CHANGE | P3 | fix | Rust paths written without a `use` line (`job_file::open(…)`) make no link | #194 | read | todo |
 | 16 | CHANGE | P2 | fix | Refresh ignores `--max-file-kb` | PR #163 | tested | merged, our PR #45 |
-| 17 | CHANGE | P2 | fix | Health false alarms: secrets, Stripe webhooks, database rules, large files | #207, #213 to #215, #219, #231, #245 to #254 | tested | built, 0.11.17. Already handled: #207, #213, #215, #219, #253. Left as they are: a real password in a test script (#214, #252), a demo file (#245), and #250, which gives no code to reproduce |
-| 18 | ADD | P2 | feat | Search that splits `camelCase`, `snake_case` and paths, ranked | Understand Anything 2.10.6 | idea | todo |
+| 17 | CHANGE | P2 | fix | Health false alarms: secrets, Stripe webhooks, database rules, large files | #207, #213 to #215, #219, #231, #245 to #254 | tested | merged, our PR #46. Already handled: #207, #213, #215, #219, #253. Left as they are: a real password in a test script (#214, #252), a demo file (#245), and #250, which gives no code to reproduce |
+| 18 | ADD | P2 | feat | Search that splits `camelCase`, `snake_case` and paths, ranked | Understand Anything 2.10.6 | tested | built, 0.11.18 |
 | 19 | ADD | P3 | feat | GitHub Action: what a pull request changes in the architecture | Archify 3.4.0 | idea | ask first |
 | 20 | ADD | P3 | feat | "How does A reach B?" shortest path | Understand Anything #900 | idea | todo |
 | 21 | ADD | P3 | feat | Resizable details panel | Understand Anything #892 | idea | todo |
