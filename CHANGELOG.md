@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.16 (2026-12-27)
+
+- **Rust links across a workspace:** `use job_file::format::Job` now leads to the other crate's file, renamed dependencies included, and every module in `use crate::{a::X, b::Y}` is linked (upstream #194). ripgrep goes from 83 links to 171.
+- **SvelteKit's `$lib`:** imports are linked even when only the generated `.svelte-kit/tsconfig.json` spells the alias out (upstream #230).
+- **Refresh keeps `--max-file-kb`:** it reuses the size limit the map was scanned with, or takes a new one (upstream #163).
+
 ## 0.11.15 (2026-12-27)
 
 - **SvelteKit and Nuxt endpoints are on the map:** `+server.ts` files, one endpoint per exported method, and files under `server/api/` and `server/routes/` (upstream #138). Health reads their sign-in checks too, including `hooks.server.ts` and `server/middleware/`, for the addresses those cover.

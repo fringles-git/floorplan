@@ -38,14 +38,15 @@ Next time, only read what is newer than this.
 | 8 | CHANGE | P2 | fix | Wrong address: Go router groups lose their prefix | PR #134 | tested on gotify, chi | merged, our PR #43 |
 | 25 | CHANGE | P3 | fix | Go groups handed to a function in another file (`orders.Register(api)`), and chi's `Mount`, still lose their prefix | found while fixing #134 | reproduced | todo |
 | 9 | CHANGE | P2 | fix | Wrong address: Laravel `->group([files])` loses its prefix | #237 | tested | merged, our PR #43 |
-| 10 | ADD | P2 | feat | Endpoints: Express `.route().get().post()` | PR #136 | tested | built, 0.11.15 |
+| 10 | ADD | P2 | feat | Endpoints: Express `.route().get().post()` | PR #136 | tested | merged, our PR #44 |
 | 11 | ADD | P2 | feat | Endpoints: Go 1.22 `"POST /path"` patterns | PR #134 | tested | merged, our PR #43 |
-| 12 | ADD | P2 | feat | Endpoints: SvelteKit and Nuxt | PR #138 | tested on svelte.dev | built, 0.11.15 |
-| 13 | CHANGE | P2 | fix | Endpoints: Spring mapping without a path of its own | PR #165 | tested on two Spring apps | built, 0.11.15 |
+| 12 | ADD | P2 | feat | Endpoints: SvelteKit and Nuxt | PR #138 | tested on svelte.dev | merged, our PR #44 |
+| 13 | CHANGE | P2 | fix | Endpoints: Spring mapping without a path of its own | PR #165 | tested on two Spring apps | merged, our PR #44 |
 | 26 | ADD | P3 | feat | Health doesn't check who may call Go and Spring endpoints | found while testing #134 and #165 | seen | todo |
-| 14 | CHANGE | P2 | fix | Imports not linked: SvelteKit `$lib` | PR #230 | reproduced | todo |
-| 15 | CHANGE | P2 | fix | Imports not linked: Rust workspace crates | #194 | reproduced | todo |
-| 16 | CHANGE | P2 | fix | Refresh ignores `--max-file-kb` | PR #163 | read | todo |
+| 14 | CHANGE | P2 | fix | Imports not linked: SvelteKit `$lib` | PR #230 | tested on two apps | built, 0.11.16 |
+| 15 | CHANGE | P2 | fix | Imports not linked: Rust workspace crates | #194 | tested on ripgrep, bat | built, 0.11.16 |
+| 27 | CHANGE | P3 | fix | Rust paths written without a `use` line (`job_file::open(…)`) make no link | #194 | read | todo |
+| 16 | CHANGE | P2 | fix | Refresh ignores `--max-file-kb` | PR #163 | tested | built, 0.11.16 |
 | 17 | CHANGE | P2 | fix | Health false alarms: secrets, Stripe webhooks, database rules, large files | #207, #213 to #215, #219, #231, #245 to #254 | unchecked | reproduce first |
 | 18 | ADD | P2 | feat | Search that splits `camelCase`, `snake_case` and paths, ranked | Understand Anything 2.10.6 | idea | todo |
 | 19 | ADD | P3 | feat | GitHub Action: what a pull request changes in the architecture | Archify 3.4.0 | idea | ask first |

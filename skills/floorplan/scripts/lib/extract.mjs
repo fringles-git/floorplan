@@ -1019,12 +1019,32 @@ function swiftMentions(code) {
 
 // ---------- Rust ----------
 
+/** The module paths in `prefix{a::X, b::{self, Y}}`, without the types and `*` they end in, each once. */
+function rustGroup(prefix, group) {
+  const out = new Set(), stack = [];
+  let base = prefix.split('::').filter(Boolean);
+  const add = (text) => {
+    const segs = text.replace(/\s+as\s+\w+\s*$/, '').split('::').map((s) => s.trim()).filter(Boolean);
+    const all = [...base, ...segs].filter((s) => s !== 'self' || !base.length), end = all.findIndex((s, i) => i > 0 && !/^[a-z_]\w*$/.test(s));
+    if (all.length && out.size < 200) out.add((end < 0 ? all : all.slice(0, end)).join('::'));
+  };
+  for (const m of group.slice(1).matchAll(/([^{},]*)([{},])/g)) {
+    if (m[2] === '{') { if (stack.length > 20) break; stack.push(base); base = [...base, ...m[1].split('::').map((s) => s.trim()).filter(Boolean)]; continue; }
+    if (m[1].trim()) add(m[1]);
+    if (m[2] === '}') { if (!stack.length) break; base = stack.pop(); }
+  }
+  return [...out];
+}
+
 function extractRust(src) {
   const code = stripCStyle(src);
   const at = lineIndex(code);
   const imports = [];
   for (const m of all(/^[ \t]*(?:pub(?:\([^)\n]{0,60}\))?\s+)?mod\s+(\w+)\s*;/gm, code)) imports.push({ spec: m[1], kind: 'mod', names: [], line: at(m.index) });
-  for (const m of all(/^[ \t]*(?:pub(?:\([^)\n]{0,60}\))?\s+)?use\s+([\w:]+)/gm, code)) imports.push({ spec: m[1], kind: 'use', names: [], line: at(m.index) });
+  for (const m of all(/^[ \t]*(?:pub(?:\([^)\n]{0,60}\))?\s+)?use\s+([\w:]+)(\{[^;]{0,4000}\})?/gm, code)) {
+    // use crate::{orders::Order, db::{self, Pool}}; is one import per module it names
+    for (const spec of m[2] ? rustGroup(m[1], m[2]) : [m[1]]) imports.push({ spec, kind: 'use', names: [], line: at(m.index) });
+  }
   const symbols = [];
   for (const m of all(/^[ \t]*pub\s+(?:async\s+)?(fn|struct|enum|trait|type|const|static)\s+(\w+)/gm, code)) symbols.push({ name: m[2], kind: m[1] === 'fn' ? 'function' : m[1], line: at(m.index) });
   const routes = [];

@@ -4,7 +4,7 @@
 // (renames carried over, deleted entries removed, entries whose exports/routes changed, or whose code was
 // rewritten behind the same ones, flagged with "review"), rebuilds, and reports exactly what is left for Claude to look at.
 //
-// usage: node refresh.mjs [root] [--from-code] [--json] [--unattended]
+// usage: node refresh.mjs [root] [--from-code] [--max-file-kb <n>] [--json] [--unattended]
 //
 // --json prints one JSON object (floorplan/refresh-result@1): the change counts, the build's own --json
 // result, and NEXT as items with stable codes. In unattended mode (FLOORPLAN_UNATTENDED=1 or --unattended)
@@ -75,9 +75,12 @@ if (old.meta?.blueprint && !args['from-code']) {
 }
 
 // ---------- 1. re-scan (no tokens) ----------
+// the size limit asked for now, or else the one the map was last scanned with
+let maxFileKb = Number(args['max-file-kb']) || 0;
+if (!maxFileKb) try { maxFileKb = Number(readJsonFile(path.join(outDir, '.cache', 'scan.json')).maxFileKb) || 0; } catch {}
 let scanResult = null;
 try {
-  scanResult = JSON.parse(execFileSync(node, [path.join(HERE, 'scan.mjs'), root, '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }));
+  scanResult = JSON.parse(execFileSync(node, [path.join(HERE, 'scan.mjs'), root, '--json', ...(maxFileKb ? ['--max-file-kb', String(maxFileKb)] : [])], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }));
 } catch (e) {
   // only unattended mode fails a scan on purpose (a repo git can't list, or no files at all)
   let failed = null;

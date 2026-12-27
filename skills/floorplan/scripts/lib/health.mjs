@@ -2512,7 +2512,7 @@ export function buildHealth({ graph, scan, arch, root }) {
   };
   const importsOf = new Map();
   for (const l of graph.links) if (l.a !== l.b && l.a.startsWith('f:') && l.b.startsWith('f:')) { const a = l.a.slice(2); if (!importsOf.has(a)) importsOf.set(a, new Set()); importsOf.get(a).add(l.b.slice(2)); }
-  const PROJECT_IMPORT = /\bfrom\s+['"](?:\.{1,2}\/|@\/|~\/|#)|\bimport\s*\(\s*['"](?:\.{1,2}\/|@\/|~\/|#)|\brequire\(\s*['"](?:\.{1,2}\/|@\/|~\/|#)/g;
+  const PROJECT_IMPORT = /\bfrom\s+['"](?:\.{1,2}\/|@\/|~\/|#|\$lib\b|\$env\/\w+\/private)|\bimport\s*\(\s*['"](?:\.{1,2}\/|@\/|~\/|#|\$lib\b)|\brequire\(\s*['"](?:\.{1,2}\/|@\/|~\/|#)/g;
   /** A Next.js route file whose code, and everything it imports, shows no data store, session or server secret. */
   const readsNothingPrivate = (file, dynamic) => {
     const seen = new Set([file]), queue = [file];
