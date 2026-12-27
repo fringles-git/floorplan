@@ -130,7 +130,7 @@ export function resolveRoutes(files) {
     }
     if (!t) continue;
     if (!mountsTo.has(t.file)) mountsTo.set(t.file, []);
-    mountsTo.get(t.file).push({ from: f.path, on: mount.on, v: t.v, prefix: mount.prefix, line: mount.line, mw: mount.mw || [], as: mount.as || '' });
+    mountsTo.get(t.file).push({ from: f.path, on: mount.on ?? mount.into, v: t.v, prefix: mount.prefix, line: mount.line, mw: mount.mw || [], as: mount.as || '' });
   }
   // routers mounted inside another router of the same file: a mount of the whole file ('*') reaches them
   // through that router, not directly (api.route('/frentes', frentes) under app.route('/api', api))
