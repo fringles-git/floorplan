@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.25 (2026-12-27)
+
+- **How does this reach…?** Right-click anything on the map, search for something else, and the shortest chain between the two plays step by step, wherever they are in the project. If it only goes the other way, that's what you see, and the map says so. (**R** still traces between two cards on the same screen.)
+- **The details panel can be resized from the keyboard:** Tab to its edge, then the arrow keys, Home, End, or Enter for the usual width.
+
 ## 0.11.24 (2026-12-27)
 
 - **Prisma models in the table diagram:** `schema.prisma` is now read, with mapped names, composite keys, one-to-one links and the join tables Prisma creates for lists on both sides. A table its SQL migrations also create is still one box.

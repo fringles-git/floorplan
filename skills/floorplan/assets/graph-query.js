@@ -145,8 +145,8 @@ function createGraphQuery(G) {
     const prev = new Map(starts.map((s) => [s, null]));
     const queue = [...starts];
     let goal = null;
-    while (queue.length && !goal) {
-      const x = queue.shift();
+    for (let i = 0; i < queue.length && !goal; i++) {
+      const x = queue[i];
       for (const [y, l] of adj.get(x) || []) {
         if (prev.has(y)) continue;
         prev.set(y, [x, l]);
@@ -160,7 +160,7 @@ function createGraphQuery(G) {
       const [p, l] = prev.get(x);
       hops.unshift({ from: brief(p), to: brief(x), via: l.k, ...(l.calls?.length ? { endpoints: l.calls.slice(0, 3).map(([ri]) => ri != null ? `r:${ri} ${routes[ri].m} ${routes[ri].p}` : '').filter(Boolean) } : {}) });
     }
-    return { found: true, hops: hops.slice(0, 15) };
+    return { found: true, hops: hops.slice(0, 40) };
   }
 
   function overview() {
