@@ -97,7 +97,7 @@
   }
   function render() {
     const s = steps[at], last = at === steps.length - 1;
-    const tip = last ? `Replay this tour any time from <b>Start here</b> at the top.${window.FloorplanScreens ? ' <b>Screens</b> shows everything behind any page.' : ''}` : '';
+    const tip = last ? `Replay this tour any time from <b>Start here</b> in the <b>More</b> menu.${window.FloorplanScreens ? ' <b>Screens</b> shows everything behind any page.' : ''}` : '';
     card.innerHTML = `<button class="btn icon tx" data-x title="Close (Esc)">${SC.iconI('x')}</button>
       <div class="tk"><span>Start here</span><i></i><span>${at + 1}/${steps.length}</span>${s.kicker ? `<i></i><span>${h(s.kicker)}</span>` : ''}</div>
       <div class="tt">${h(s.title)}</div>${s.note ? `<div class="tn">${h(s.note)}</div>` : ''}${tip ? `<div class="tip">${tip}</div>` : ''}
@@ -149,7 +149,7 @@
     show(0);
   }
 
-  const tourBtn = SC.addHeaderButton({ id: 'tour-btn', label: 'Start here', icon: 'home', title: 'A one-minute tour of this codebase', onClick: () => (active() ? end() : start()) });
+  const tourBtn = SC.addHeaderButton({ id: 'tour-btn', label: 'Start here', icon: 'home', more: true, title: 'A one-minute tour of this codebase', onClick: () => (active() ? end() : start()) });
   const ic = tourBtn.querySelector('svg');
   if (ic) ic.innerHTML = '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8z"/>'; // compass
   window.addEventListener('keydown', (ev) => {
