@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.17 (2026-12-27)
+
+- **Fewer false alarms in Health**, each reported upstream and checked next to the real problem it looks like:
+  - a translated "password" (`password: 'Contraseña'`) or a form field's name isn't a password (#248, #249);
+  - a Supabase table that visitors and signed-in users were both refused (`revoke all … from anon, authenticated`, default privileges included) is closed without row-level security (#246, #247);
+  - a long file written by a tool isn't one to split (#231);
+  - a webhook that fetches the event from Stripe, and a sign-in address such as `/pin-login`, aren't open endpoints (#251, #254).
+
 ## 0.11.16 (2026-12-27)
 
 - **Rust links across a workspace:** `use job_file::format::Job` now leads to the other crate's file, renamed dependencies included, and every module in `use crate::{a::X, b::Y}` is linked (upstream #194). ripgrep goes from 83 links to 171.

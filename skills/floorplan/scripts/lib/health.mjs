@@ -159,6 +159,13 @@ export function isUlid(v) {
   return ms >= Date.UTC(2016, 0, 1) && ms <= Date.now() + 5 * 365 * 864e5;
 }
 
+// The word "password" as sign-in screens write it in other languages, and the files that hold a site's translations:
+// there, a value of nothing but letters (password: 'Nueva') is what the screen says
+const PASSWORD_WORDS = new Set('contrasena clave wachtwoord passwort kennwort senha palavrapasse motdepasse mdp parola haslo losenord passord adgangskode kodeord salasana sifre heslo jelszo zaporka lozinka geslo parool slaptazodis parole fjalekalimi matkhau katasandi katalaluan пароль парола лозинка κωδικος סיסמה كلمةالمرور पासवर्ड パスワード 비밀번호 密码 密碼 รหัสผ่าน'.split(' '));
+const plainWord = (v) => v.normalize('NFD').replace(/[\u0300-\u036f\u0142]/g, (c) => (c === '\u0142' ? 'l' : '')).toLowerCase().replace(/[^\p{L}\p{M}]/gu, '');
+const TRANSLATIONS = /(?:^|\/)(?:i18n|l10n|locales?|langs?|languages?|translations?)\/|(?:^|\/)(?:en|es|fr|de|nl|pt|it|hi|ja|ko|zh|ru|pl|tr|sv|da|no|nb|nn|fi|cs|sk|hu|ro|uk|el|he|ar|fa|vi|th|id|ms|bg|hr|sr|sl|et|lv|lt|ca|eu|gl|bn|ta|ur)(?:[-_][A-Za-z]{2,4})?\.(?:json|[cm]?[jt]s|ya?ml|php)$/;
+const isTranslation = (v, file) => /^[\p{L}\p{M}'’?!.…:*-]+$/u.test(v) && (PASSWORD_WORDS.has(plainWord(v)) || TRANSLATIONS.test(file));
+
 function valueLooksReal(v, name) {
   if (/\s/.test(v) || PLACEHOLDER.test(v)) return false;
   if (protectedValue(v, name)) return false;
@@ -310,6 +317,7 @@ function findSecrets(src, f, out) {
     for (const [name, value] of pairs) {
       const n = snake(name.split('.').pop());
       if (!SECRET_NAME.test(n) || PUBLIC_NAME.test(n) || publicByDesign(value, n) || !valueLooksReal(value, n)) continue;
+      if (PASSWORD_NAME.test(n) && (isTranslation(value, f.path) || isFieldLabel(value))) continue;
       if (trackerToken(name.split('.').pop(), value, src, f.path)) continue;
       if (throwawayDb && /^(postgres|mysql|mariadb|mongo(_initdb_root)?|redis|pg|rabbitmq_default|db|database)_(root_)?(password|pass|pwd)$/.test(n)) continue;
       add(i + 1, { what: kindFromName(name), name: name.split('.').pop(), sev: 'high', hint: mask(value, PASSWORD_NAME.test(n)), generic: true });
@@ -448,7 +456,7 @@ function pyValidatedHeader(sig, body) {
 }
 
 const FIREBASE_CHECK = /\b\w+\.auth\b(?!\s*\()|HttpsError\(\s*["'](unauthenticated|permission-denied)["']|enforceAppCheck\s*:\s*true|\b\w+\.app\b\s*(==|!=|===|!==)\s*(undefined|null)|!\s*\w+\.app\b/;
-const SIGNATURE_CHECK = bounded(/hmac|signature|verify_?webhook|construct_?event|x-hub-signature|compare_digest|svix|webhooks?\.verify|jwt\.decode|oidc|id_token|authenticated|verify_\w*(token|request|push)/i);
+const SIGNATURE_CHECK = bounded(/hmac|signature|verify_?webhook|construct_?event|x-hub-signature|compare_digest|svix|\bevents\.retrieve\(|webhooks?\.verify|jwt\.decode|oidc|id_token|authenticated|verify_\w*(token|request|push)/i);
 const NEXT_GUARD = /getServerSession|\bauth\(\)|currentUser\(|getAuth\(|auth\.getUser|supabase\.auth\.get(User|Session)|getSession\(|verifyIdToken|jwt\.verify|jwtVerify|getToken\(|clerkClient|requireAuth|requireUser|withAuth|validateRequest|headers\(\)\.get\(\s*['"]authorization|status:\s*40[13]\b/;
 // A response marked to be stored and served to everyone can't hold one caller's data.
 const PUBLIC_RESPONSE = /cache-control['"]?\]?\s*[:,=]\s*[`'"f]*[^`'"\n]{0,200}\b(?:public|s-maxage)\b/i;
@@ -1681,6 +1689,18 @@ function findSql(src, f, out) {
     const open = cmd === 'insert' ? yes('with\\s+check') : cmd === 'all' ? yes('using') || yes('with\\s+check') : yes('using');
     if (open) found.push({ i: m.index, k: 'sql-open-policy', table: sqlName(m[2]), policy: m[1].replace(/^"|"$/g, ''), cmd, signedOut: roles.includes('anon') || !to });
   }
+  // who may use a table at all: a table that visitors and signed-in users were both refused is closed without RLS
+  const roleList = (t) => t.split(',').map((r) => r.replace(/"/g, '').trim().toLowerCase().split(/\s/)[0]);
+  for (const m of s.matchAll(new RegExp(String.raw`(\balter\s+default\s+privileges\s+(?:for\s+(?:role|user)\s+postgres\s+)?(?:in\s+schema\s+(${SQL_ID})\s+)?)?\b(grant|revoke)\s+(?:grant\s+option\s+for\s+)?([\w \t\n\r,]{1,200}?)\s+on\s+(?:table\s+)?(tables|all\s+tables\s+in\s+schema\s+${SQL_ID}|${SQL_NAME}(?:\s*,\s*${SQL_NAME}){0,200})\s+(?:to|from)\s+([\w \t\n\r,"]{1,300}?)\s*(?:;|$)`, 'gi'))) {
+    const on = m[3].toLowerCase() === 'grant', roles = roleList(m[6]);
+    if (!on && !/^all\b/i.test(m[4].trim())) continue; // takes away some rights, not all of them
+    const all = /^all\s+tables\s+in\s+schema\s+([\s\S]+)$/i.exec(m[5]);
+    const rec = { i: m.index, k: 'sql-access', on, roles };
+    if (/^tables$/i.test(m[5])) { if (m[1] && (!m[2] || sqlName(m[2]) === 'public.public')) found.push({ ...rec, future: true }); }
+    else if (m[1]) continue;
+    else if (all) found.push({ ...rec, schema: sqlName(all[1]).slice(7) });
+    else for (const t of m[5].split(/\s*,\s*/)) found.push({ ...rec, table: sqlName(t) });
+  }
   dynamicRls(s, found);
   for (const x of found.sort((a, b) => a.i - b.i)) { const { i, ...rest } = x; out.push({ ...rest, line: at(i) }); }
 }
@@ -1820,7 +1840,7 @@ export function findIssues(src, f) {
 // ======================= build: turn findings into issues =======================
 
 const SEV_ORDER = { high: 0, medium: 1, low: 2 };
-const PUBLIC_PATH = /(^|\/)(health|healthz|healthcheck|ping|status|ready|readyz|readiness|live|livez|liveness|version|metrics|robots\.txt|sitemap[\w.]*|favicon[\w.]*|\.well-known|login|logout|signin|pair|sign-in|signout|signup|sign-up|register|forgot[\w-]*|reset[\w-]*|verify[\w-]*|oauth\w*|callback|auth|token|refresh|static|assets|public|newsletter|contact|waitlist|unsubscribe|openapi\.json|docs|swagger[\w.]*|i|images?)(\/|$)/i;
+const PUBLIC_PATH = /(^|\/)(health|healthz|healthcheck|ping|status|ready|readyz|readiness|live|livez|liveness|version|metrics|robots\.txt|sitemap[\w.]*|favicon[\w.]*|\.well-known|login|logout|signin|pair|sign-in|signout|signup|sign-up|register|forgot[\w-]*|reset[\w-]*|verify[\w-]*|oauth\w*|callback|log-in|(?:pin|otp|sso|social|google|github|apple|magic|admin|user)[-_](?:login|log-in|signin|sign-in)|(?:login|log-in|signin|sign-in)[-_](?:with[-_][\w-]+|pin|otp|code|sso|google|github|apple|magic[\w-]*)|auth|token|refresh|static|assets|public|newsletter|contact|waitlist|unsubscribe|openapi\.json|docs|swagger[\w.]*|i|images?)(\/|$)/i;
 // A site's privacy, terms and legal pages, which every visitor may read: only reading them, and only when the whole
 // address is the page (/privacy, /legal/imprint), so /account/privacy (someone's settings) or /api/legal/cases is still checked
 const LEGAL_PAGE = /^\/(?:legal\/)?(?:privacy(?:-policy|-notice|-statement)?|terms(?:-of-(?:service|use)|-and-conditions|-conditions)?|tos|legal|imprint|impressum)\/?$/i;
@@ -2045,9 +2065,13 @@ export function buildHealth({ graph, scan, arch, root }) {
     for (const [repo, sqlFiles] of byRepo) {
       const tables = new Map(); // table -> { file, line, rls, off }
       const policies = [];
+      // Supabase lets both roles use every new table until a migration says otherwise
+      const newTables = { anon: true, authenticated: true };
+      const access = (to, x) => { for (const r of x.roles) if (r in to) to[r] = x.on; };
       for (const p of sqlFiles.sort()) for (const x of findings(p)) {
         const t = tables.get(x.table);
-        if (x.k === 'sql-table' && !t) tables.set(x.table, { file: p, line: x.line, rls: null });
+        if (x.k === 'sql-table' && !t) tables.set(x.table, { file: p, line: x.line, rls: null, access: { ...newTables } });
+        else if (x.k === 'sql-access') { if (x.future) access(newTables, x); else for (const [name, u] of x.table ? [[x.table, t]] : tables) if (u && (x.table || name.startsWith(`${x.schema}.`))) access(u.access, x); }
         else if (x.k === 'sql-rls' && t) { t.rls = x.on; t.off = x.on ? null : { file: p, line: x.line }; t.dyn = null; }
         // switched on (or off) for tables the migration doesn't name: each table it may cover becomes "can't tell"
         else if (x.k === 'sql-rls-dynamic') { for (const u of tables.values()) if (x.on ? u.rls !== true : u.rls === true) { u.rls = 'unsure'; u.dyn = { file: p, line: x.line, on: x.on }; } }
@@ -2056,8 +2080,8 @@ export function buildHealth({ graph, scan, arch, root }) {
         else if (x.k === 'sql-open-policy') policies.push({ ...x, file: p });
       }
       const short = (t) => t.replace(/^public\./, '');
-      const open = [...tables.entries()].filter(([name, t]) => name.startsWith('public.') && t.rls !== true && t.rls !== 'unsure');
-      const unsure = [...tables.entries()].filter(([name, t]) => name.startsWith('public.') && t.rls === 'unsure');
+      const open = [...tables.entries()].filter(([name, t]) => name.startsWith('public.') && t.rls !== true && t.rls !== 'unsure' && (t.access.anon || t.access.authenticated));
+      const unsure = [...tables.entries()].filter(([name, t]) => name.startsWith('public.') && t.rls === 'unsure' && (t.access.anon || t.access.authenticated));
       supabaseTables += [...tables.keys()].filter((name) => name.startsWith('public.')).length;
       if (open.length) {
         const items = [], notes = {};
@@ -2767,7 +2791,9 @@ export function buildHealth({ graph, scan, arch, root }) {
   }
 
   // ---------- very large files ----------
-  const big = graph.files.filter((f) => f.loc > 1000 && USED_LANGS.has(f.l) && !TEST_FILE.test(f.p) && !/(^|\/)(migrations|alembic|versions|fixtures?|seeds?|generated|__generated__)\//i.test(f.p) && !/\.d\.ts$/.test(f.p)).sort((a, b) => b.loc - a.loc);
+  // written by a tool, so nobody edits it or would split it: it says so at the top, or is Supabase's copy of the database's types
+  const generated = (p) => { const src = readSource(p).slice(0, 4000); return /^[^\n]{0,20}(?:\/\/|\/?\*|#|<!--|--)[^\n]{0,300}(?:@generated\b|\bdo not (?:edit|modify|change)\b|\b(?:auto-?|automatically |code )generated\b|\bgenerated (?:by|from|with|using)\b)/im.test(src) || (/^export type Json\b/m.test(src) && /^export (?:type|interface) Database\b/m.test(src)); };
+  const big = graph.files.filter((f) => f.loc > 1000 && USED_LANGS.has(f.l) && !TEST_FILE.test(f.p) && !/(^|\/)(migrations|alembic|versions|fixtures?|seeds?|generated|__generated__)\//i.test(f.p) && !/\.d\.ts$/.test(f.p) && !generated(f.p)).sort((a, b) => b.loc - a.loc);
   if (big.length) {
     const huge = big.filter((f) => f.loc >= 2000);
     issues.push({
