@@ -7,391 +7,234 @@
 
 # Floorplan
 
-**See how your app actually fits together.**
+**You planned an app and AI is building it. See what's really there.**
 
-Your AI coding tool reads your codebase and draws an interactive map of it. Every part, file and web request gets a plain-English name, and every connection between them is shown.
+Floorplan draws a map of your app in plain English: every part, screen, file and web request, and how they connect. It shows what your plan still lacks, what your AI just changed, and what a stranger could reach. You don't need to read the code.
 
-**This is the Fringles fork** of [Hayden Smith's Floorplan](https://github.com/haydenschmitty/floorplan): the same plain-English map and aesthetic, extended with the ideas people reach for in [Archify](https://github.com/tt-a1i/archify) and [Understand Anything](https://github.com/KnowifyLab/Understand-Anything) — diff impact, architecture findings, a Domain view, persona views, exports, a PR walkthrough, an Explainer page and knowledge maps. [What this fork adds](#what-this-fork-adds) · [Install this fork](#install)
-
-[![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-D97757?style=flat-square)](https://code.claude.com/docs/en/overview)
-[![Codex plugin](https://img.shields.io/badge/Codex-plugin-111?style=flat-square)](docs/codex.md)
-[![Tests](https://img.shields.io/github/actions/workflow/status/fringles-git/floorplan/test.yml?branch=main&style=flat-square&label=tests)](https://github.com/fringles-git/floorplan/actions/workflows/test.yml)
-[![Fork](https://img.shields.io/badge/fork-fringles--git-111?style=flat-square)](https://github.com/fringles-git/floorplan)
-[![Upstream](https://img.shields.io/badge/upstream-haydenschmitty%2Ffloorplan-111?style=flat-square)](https://github.com/haydenschmitty/floorplan)
 [![Version](https://img.shields.io/badge/version-0.11.34-111?style=flat-square)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111?style=flat-square)](LICENSE)
 [![Node 18+](https://img.shields.io/badge/node-%E2%89%A518-111?style=flat-square)](https://nodejs.org)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-0-111?style=flat-square)](#how-it-works)
 
-**[Try the upstream live demo](https://haydenschmitty.github.io/floorplan-demo/)** · [Watch the upstream video](https://youtu.be/NTUUzC7L_NQ) · [Install this fork](#install) · [Quick start](#quick-start) · [Compared](#floorplan-archify-or-understand-anything) · [Features](#features) · [See it in action](#see-it-in-action) · [How it works](#how-it-works) · [Docs](docs/README.md) · [FAQ](#faq)
+[Install](#install) · [First map](#your-first-map) · [What you can do](#what-you-can-do) · [What's different here](#whats-different-from-the-original) · [Docs](docs/README.md) · [FAQ](#faq)
 
 </div>
 
 <p align="center">
-  <a href="https://youtu.be/NTUUzC7L_NQ"><img src="docs/images/video.jpg" alt="Watch the walkthrough on YouTube: installing Floorplan, then a tour of the map of Brewline, a coffee subscription app" width="100%"></a>
+  <img src="docs/images/overview.png" alt="The map of Pawprint, a half-built dog-walking app: the customer website asks the main server, which uses Stripe, Postmark and a database. Each part is marked: two exist, the server is 10 of 13 files with an open endpoint, and Reminders is a dashed card, not built yet" width="100%">
 </p>
-<p align="center"><sub>▶ <a href="https://youtu.be/NTUUzC7L_NQ">Watch the upstream walkthrough</a>: installing the original Floorplan, then a tour of Brewline, a demo coffee-subscription app built across four repos. The demo and video show the upstream 0.11 map; this fork's additions are listed below.</sub></p>
-<p align="center"><b><a href="https://haydenschmitty.github.io/floorplan-demo/">Try the upstream live demo →</a></b> Explore the Brewline map in your browser, no install needed.</p>
+<p align="center"><sub>Pawprint, a small sample app, used in every picture on this page.</sub></p>
 
-## Why Floorplan?
+## Sound familiar?
 
-You built an app, probably with a lot of help from AI, and it works. But ask "what happens when someone checks out?" or "what breaks if I change this?" and the honest answer is *no idea*.
+- You wrote a PRD, your AI has been building for a week, and you can't tell **how much of it exists**.
+- Someone asks "what happens when a customer pays?" and the honest answer is **no idea**.
+- Your AI says "done", and you'd like to see **what it touched** before you believe it.
+- It works on your machine, and you wonder **who else can open those endpoints**.
 
-Floorplan gives you the diagram nobody drew. Ask Claude Code or Codex for a floorplan and a few minutes later you have a map you can explore, ask questions on, and keep up to date as you work.
-
-- **For builders:** understand the app you made, in your own words, without reading the code.
-- **For teams:** onboard someone in minutes, from the big picture down to the exact file.
-- **For working with AI:** after every change Claude or Codex makes, see exactly which parts it touched and why.
-
-## Floorplan, Archify or Understand Anything?
-
-All three turn code into something you can see, and all three are worth knowing. They answer different questions:
-
-| | **Floorplan** | **[Archify](https://github.com/tt-a1i/archify)** | **[Understand Anything](https://github.com/KnowifyLab/Understand-Anything)** |
-|---|---|---|---|
-| **The question it answers** | How does the app I built actually work, and what should I worry about? | How do I show this clearly? | How does this big codebase work, down to the functions? |
-| **Made for** | People who build with AI and don't read the code | Anyone explaining a system, a process or an idea | Developers getting to know a large codebase |
-| **What you get** | A zoomable map of your whole app: parts, files and endpoints, the screens, the requests between frontend and backend (even across repos), and outside services | A polished diagram in one of 10 types (architecture, sequence, ERD…) or a one-page explainer, from a repo or just a description | A knowledge graph of every file, function and class, with layers, a business-domain view and guided tours |
-| **Only here** | **Health check** (keys in code, open Supabase tables and Firebase rules, fakeable Stripe webhooks, endpoints anyone can use), **Recent work** (what your AI just changed, and why), blueprints from a PRD, screens matched to the requests behind them | 10 diagram types, Story video, diagrams of things that aren't code | A function-and-class graph, tree-sitter extraction, a multi-agent pipeline, cloud sharing |
-| **Runs in** | Claude Code, Codex, Cursor, Copilot, Gemini CLI, OpenCode | Claude Code, Codex, Cursor, OpenCode and more | Claude Code, Codex, Cursor, Copilot, Gemini CLI and more |
-
-**Pick Floorplan** to understand and check an app you own. **Pick Archify** to draw a diagram for a doc, a talk or a decision. **Pick Understand Anything** to study a large codebase function by function.
-
-They also work together: map your app with Floorplan, then use Archify to draw one flow for a presentation.
-
-## What this fork adds
-
-Upstream Floorplan (0.11) is the base: the map, its aesthetic, Health, screens, flows, Recent work and blueprints are Hayden Smith's work. This fork keeps that surface and bridges in the capabilities people otherwise leave Floorplan for. It is an independent reimplementation of those ideas in Floorplan's own zero-dependency style, not code copied from either project.
-
-| Bridged from | Shipped here |
-|---|---|
-| **[Archify](https://github.com/tt-a1i/archify)** — architecture diagnosis | Dependency cycles, coupling hubs and your own `layerRules` in Health, next to the security checks |
-| **Archify** — PR walkthrough | `--pr-walkthrough`: a paste-ready Markdown summary of a branch, with light and dark diagrams |
-| **Archify** — one-page explainer | `--explainer`: one offline page that walks through each flow, with source excerpts pinned to the scanned commit |
-| **Archify** — shareable output | Share cards and PNG, JPEG, WebP and SVG export; Lens (`L`), Route and Reach (`R`), Radar (`M`), two map styles (`S`) |
-| **[Understand Anything](https://github.com/KnowifyLab/Understand-Anything)** — diff impact | `--diff`: changed files and everything that imports or calls them, hop by hop, with affected screens and endpoints |
-| **Understand Anything** — domain view | A Structural / Domain switch that lays the app out by what it does, each flow a lane of ordered steps |
-| **Understand Anything** — persona UI, tours, concepts | Overview / Learn / Deep Dive views, a dependency-ordered Start here tour, patterns explained where they appear |
-| **Understand Anything** — knowledge bases | `--knowledge <folder>`: Markdown notes, an Obsidian vault or an LLM wiki as a map, broken links and orphans in Health |
-| **Understand Anything** — language and platforms | `--language fr` (es, de, ja, zh); Cursor, Copilot, Gemini CLI and OpenCode adapters beside Claude Code and Codex |
-
-What it deliberately does not become: Archify's 10 diagram types and Story video, or Understand Anything's function-level graph, tree-sitter pipeline and cloud. Floorplan stays the plain-English map of the app you own — now with the diagnosis, impact and sharing layers around it.
-
-## Features
-
-<table>
-<tr>
-<td width="50%" valign="top">
-
-**🗺️ A map at every zoom**<br>
-Start with the whole app, then double-click into a part, a group of files, a file, and its endpoints. Each view shows what it's used by and what it uses.
-
-</td>
-<td width="50%" valign="top">
-
-**💬 Plain English everywhere**<br>
-"Takes card payments at checkout", not "Stripe API wrapper". Technical terms are explained on hover, and one switch shows the developer view.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-**🔌 Real connections, across repos**<br>
-It follows imports, and matches each web request in your frontend to the server endpoint that answers it, even across separate repos.
-
-</td>
-<td valign="top">
-
-**🖥️ Start from a screen**<br>
-Pick a page you know and see everything behind it: its parts, the requests it makes, the server code, the data, and outside services.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-**🧭 Ask the map**<br>
-"How does a refund reach the customer's card?" comes back as an answer plus a mini-map of just the pieces involved, with a step-by-step walkthrough.
-
-</td>
-<td valign="top">
-
-**🩺 Health check**<br>
-Catches the classic mistakes in AI-built apps: keys in the code or sent to the browser, Supabase tables anyone can read, open Firebase rules, Stripe webhooks anyone could fake, and endpoints with no sign-in. Each comes with a ready-to-paste fix. A check, not an audit.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-**🟢 Recent work**<br>
-The cards your AI just changed light up green, each with a note on how the change serves what you asked for.
-
-</td>
-<td valign="top">
-
-**⚡ Stays current, stays yours**<br>
-Updates re-read only what changed, and an open map reloads itself. Everything runs on your machine, and nothing is committed to git.
-
-</td>
-</tr>
-</table>
-
-New in this fork (0.11.1):
-
-- **See what a change touches:** `build.mjs --diff` marks the files you changed and everything that imports or calls them, hop by hop.
-- **Architecture findings:** dependency cycles, coupling hubs and your own `layerRules` show up in Health, next to the security checks.
-- **Export and explore:** share cards and PNG, JPEG, WebP and SVG export; Lens (`L`), Route and Reach (`R`), Radar (`M`) and two map styles (`S`).
-- **Three views and a Domain view:** Overview, Learn and Deep Dive, plus a Structural / Domain switch that lays the app out by what it does. `--language fr` (es, de, ja, zh) translates the viewer.
-- **Walkthroughs:** `--pr-walkthrough` writes a paste-ready summary of a branch, and `--explainer` writes one offline page that walks through each flow.
-- **Notes as a map:** `--knowledge <folder>` maps Markdown notes, an Obsidian vault or an LLM wiki, with broken links and orphan notes in Health.
-- **More tools:** Cursor, GitHub Copilot, Gemini CLI and OpenCode use the same skill.
-
-Plus guided **flows** you can request in plain words, a one-minute **Start here** tour, **Export** to send a copy to anyone as one HTML file, a layout for **phones and tablets** with drag and pinch, search, keyboard shortcuts, and right-click actions on every card.
-
-### Also: blueprints, for apps you haven't built yet
-
-Floorplan is made for mapping code you already have. It can also start from a PRD, a spec or a description of something you want to build, and draw a **blueprint**: the same kind of map, showing every part, file, endpoint and screen you'd need and how they'd fit together. Cards are dashed to show it's a plan. Instead of a Health check you get a review of what the plan still leaves open, each part has a ready request to build it, and you can reshape the plan from the map ("also plan out refunds"). Once the code exists, the blueprint becomes a map of the real thing. See [Plan something you haven't built yet](docs/getting-started.md#plan-something-you-havent-built-yet).
-
-## See it in action
-
-Want to click around yourself? Open the [upstream live demo](https://haydenschmitty.github.io/floorplan-demo/): the real Brewline map beside a scripted conversation, in Claude Code or Codex. It shows the upstream map, not this fork's additions.
-
-<table>
-<tr>
-<td width="50%" valign="top">
-<img src="docs/images/ask.png" alt="An answer board: the gift subscription traced from the gift page to the friend's inbox, with numbered cards and a written walkthrough">
-<p><b>Ask the map.</b> A real answer, from the Claude Code CLI in 31 seconds. It traced the gift from form to inbox across two repos, and spotted two bugs along the way.</p>
-</td>
-<td width="50%" valign="top">
-<img src="docs/images/screens.png" alt="Everything behind the Gift page: its form, the requests it makes, the server code, the database, Stripe and SendGrid">
-<p><b>Start from a screen.</b> Pick any page and see everything behind it, from the button down to the database and outside services.</p>
-</td>
-</tr>
-<tr>
-<td valign="top">
-<img src="docs/images/recent.png" alt="The Recent work board for a gift subscriptions feature: what was asked, what was done, and a note on every changed card">
-<p><b>Recent work.</b> What you asked for, what changed, and why each change was needed, on one board.</p>
-</td>
-<td valign="top">
-<img src="docs/images/health.png" alt="The Health panel listing a secret key written into the code and an endpoint anyone can use, each with Show on map and a Fix button">
-<p><b>Health check.</b> A password left in the code and an endpoint anyone can call, each with a one-click fix prompt.</p>
-</td>
-</tr>
-<tr>
-<td valign="top">
-<img src="docs/images/inside.png" alt="Inside the Business rules part of the server: its files in the middle, what uses them on the left, and outside services on the right">
-<p><b>Zoom in.</b> Inside any part: what's in it, what uses it, and what it relies on. Green tags mark what just changed.</p>
-</td>
-<td valign="top">
-<img src="docs/images/flow.png" alt="A guided flow, step 4 of 6, showing the main server emailing the gift code through SendGrid">
-<p><b>Guided flows.</b> Watch a request travel through the app step by step, or ask for a new one to be traced.</p>
-</td>
-</tr>
-</table>
+Ask Claude Code or Codex for a floorplan. You get one page, opened in your browser, that helps with all four.
 
 ## Install
 
-You need [Node.js 18+](https://nodejs.org) and one of Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI or OpenCode. Floorplan runs on the plan you already have, with no API keys.
+You need [Node.js 18+](https://nodejs.org) and Claude Code or Codex. It runs on the plan you already have, with no API key.
 
-These commands install **this fork** (`fringles-git/floorplan`, marketplace `floorplan-fringles`). For Hayden Smith's original instead, add `haydenschmitty/floorplan` and install `floorplan@floorplan`. Don't install both: they ship the same `floorplan` skill.
-
-### Claude Code
-
-In the desktop app's Code tab or the CLI:
+**Claude Code**
 
 ```bash
 claude plugin marketplace add fringles-git/floorplan
 claude plugin install floorplan@floorplan-fringles
 ```
 
-Start a new session and it's ready. Installing the Claude Code CLI is recommended even if you use the desktop app, because it lets the map's Ask bar read your real code. More in [Getting started](docs/getting-started.md).
-
-### Codex
-
-Signed in with ChatGPT. No terminal needed:
-
-1. In the Codex app, open **Plugins** and choose **Add a marketplace**.
-2. For **Source**, enter `fringles-git/floorplan` and click **Add marketplace**.
-3. Find **Floorplan** and click **+** to install it.
-
-Or, from a terminal:
+**Codex**
 
 ```bash
 codex plugin marketplace add fringles-git/floorplan
 codex plugin add floorplan@floorplan-fringles
 ```
 
-Start a new chat and ask for a floorplan, or type `$floorplan`. The map's Ask bar runs on your own Codex sign-in, with no API key. More in [Floorplan in Codex](docs/codex.md).
+Then start a new session. In the Codex app you can do the same without a terminal, under **Plugins → Add a marketplace**: see [Floorplan in Codex](docs/codex.md).
 
-### Cursor, GitHub Copilot, Gemini CLI and OpenCode
+If you have the original Floorplan installed, remove it first. Both ship a skill called `floorplan`.
 
-They read the same skill, from this repository, with nothing to build or install. Floorplan adds one small manifest for each, and none has hooks, servers or downloads.
+<details>
+<summary><b>Cursor, GitHub Copilot, Gemini CLI and OpenCode</b></summary>
+
+These read the same skill from this repository. They were written from each platform's documentation and **haven't been run on the platforms themselves** yet.
 
 | Platform | How |
 | --- | --- |
-| **Cursor** | Clone this repository and open it in Cursor, or add `https://github.com/fringles-git/floorplan` under **Cursor Settings → Plugins** (it reads `.cursor-plugin/plugin.json`). |
-| **VS Code + GitHub Copilot** | Clone and open the folder (it reads `.copilot-plugin/plugin.json`). For Copilot CLI: `copilot plugin install fringles-git/floorplan`. |
-| **Gemini CLI** | `gemini extensions install https://github.com/fringles-git/floorplan` (it reads `gemini-extension.json`). |
-| **OpenCode** | Copy `skills/floorplan` into `.opencode/skills/`. Steps in [`.opencode/INSTALL.md`](.opencode/INSTALL.md). |
+| **Cursor** | Add `https://github.com/fringles-git/floorplan` under **Cursor Settings → Plugins**, or clone this repository and open it. |
+| **GitHub Copilot** | Copilot CLI: `copilot plugin install fringles-git/floorplan`. VS Code: clone and open the folder. |
+| **Gemini CLI** | `gemini extensions install https://github.com/fringles-git/floorplan` |
+| **OpenCode** | Copy `skills/floorplan` into `.opencode/skills/`: [steps](.opencode/INSTALL.md). |
 
-These four were written from each platform's skill format and have not been run on the platforms themselves, so if one doesn't pick the skill up, [open an issue](https://github.com/fringles-git/floorplan/issues).
+</details>
 
-## Quick start
+## Your first map
 
-1. Open your project in Claude Code or Codex. For a frontend and backend in separate repos, open the folder that holds both.
-2. Ask:
-   > Make me a floorplan of this app.
+**You have code.** Open the project (for a frontend and a backend in separate repos, the folder that holds both) and ask:
 
-   (In Codex you can also type `$floorplan`.)
-3. Explore. The map opens on its own, starting with a short tour.
+> Make me a floorplan of this app.
 
-When you've done more work, ask:
-
-> Update the floorplan.
-
-Only what changed is re-read, and what you just worked on lights up under **Recent work**.
-
-**No code yet?** Floorplan can plan an app from a PRD or spec instead. Share the document and ask:
+**You only have an idea or a PRD.** Open an empty folder, share the document and ask:
 
 > Here's my PRD. Make me a floorplan of what we'd need to build.
 
-You get a [blueprint](#also-blueprints-for-apps-you-havent-built-yet) of the planned system, clearly marked as a plan.
+After more work, say **"Update the floorplan."** Only what changed is read again, and an open map reloads itself.
 
-**A folder of notes instead of code?** Point Floorplan at an Obsidian vault, an LLM wiki or a docs folder:
+## What you can do
 
-```sh
-node <skill>/scripts/build.mjs --knowledge path/to/notes
-```
+### See how far the build is from the plan
 
-The same map opens, drawn from your Markdown: each note is a file, `[[wikilinks]]` and relative `.md` links are the connections, and notes group by their frontmatter `category`, then their folder, then by how they link. Health lists links to notes that don't exist and notes nothing links to. The notes are only read, and the map goes in `path/to/notes/floorplan/`.
+<img src="docs/images/plan-gap.png" alt="The Blueprint side of Pawprint's server, with the Progress list beside it: 17 of 21 planned files and 6 of 11 planned endpoints exist. On the map, the endpoints part is marked Open and 4 of 7, one file is in another place, and one isn't in the plan" width="100%">
 
-### Things to try
+A map drawn from your PRD is a **blueprint**: every part, screen, file and endpoint the app would need. Once there's code, **Blueprint** and **Real app** are two sides of the same map. The cards stay where they are, so switching shows the same building filling in.
 
-| Ask Claude Code or Codex | Ask the map |
+Every card says where it stands: it exists, it's partly there, it ended up in another place, it isn't built yet, or nobody planned it. **Open** marks an endpoint your plan keeps for some people that looks open to anyone. **Progress** lists it all beside the map, and **Request what's missing** prepares a request for your AI with only what a part still lacks.
+
+It compares names and addresses. It tells you something exists, not that it works.
+
+### Follow one screen, or one request, all the way down
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/images/screens.png" alt="Everything behind the booking page: the request it makes, the server code, card payments, emails, saved bookings, Stripe and Postmark">
+<p><b>Start from a screen.</b> Pick a page and see what's behind it, down to the database and outside services.</p>
+</td>
+<td width="50%" valign="top">
+<img src="docs/images/flow.png" alt="A guided flow, step 1 of 5: the booking page asks the booking endpoints">
+<p><b>Play a flow.</b> Step through "booking a walk", or ask for a new one in your own words.</p>
+</td>
+</tr>
+</table>
+
+**How does this reach…?** finds the shortest chain between any two things. The **Ask** bar answers questions like "what breaks if I change the users table?" from your real code, with a small map of the pieces involved.
+
+### Catch what AI-built apps get wrong
+
+<img src="docs/images/health.png" alt="The Health panel for Pawprint: one important finding, anyone could change data through the booking endpoints, with the list of what was checked" width="100%">
+
+**Health** looks for keys left in the code or sent to the browser, Supabase tables and Firebase rules open to anyone, Stripe webhooks anyone could fake, and endpoints with no sign-in. It says what it checked and what it couldn't, and each finding comes with a ready request to fix it. Beside it, architecture findings point out parts that depend on each other in circles and breaches of layer rules you set. It's a quick check, not a security audit.
+
+### See what your AI just did
+
+**Recent work** lights up the cards that changed, with a note on why. For a change you haven't committed, or a whole branch, ask what it touches: the map marks the changed files and everything that uses them, hop by hop.
+
+### Hand it to someone else
+
+| Ask for | You get |
 |---|---|
-| "Make me a floorplan of this app" | "What happens when someone places an order?" |
-| "Update the floorplan" | "Where do we talk to Stripe?" |
-| "Fix the important issues from the floorplan's Health check" | "If I change the users table, what breaks?" |
-| "Add a flow showing how a new user signs up" | "Which files handle login?" |
-| "Rewrite the floorplan for developers" | "What did we change for refunds?" |
-| "Export the floorplan so I can send it to the team" | |
+| "Export the floorplan" | the interactive map as one HTML file |
+| "Make a page that explains this app" | one page that walks through each flow, with excerpts of the code |
+| "Explain this branch" | a pull request summary to paste, with diagrams |
+| "Draw the architecture", "a sequence diagram" or "the database tables" | a one-page diagram; tables come from SQL, Prisma, Drizzle, TypeORM, SQLAlchemy or Django |
+
+The map's own **Export** button also saves pictures (PNG, JPEG, WebP, SVG). An exported map leaves out your folder path, your plan's progress and your database tables.
+
+<details>
+<summary><b>More: views, languages, notes, a plainer map</b></summary>
+
+- **Three levels of detail:** Overview, Learn (terms explained as you go) and Deep Dive.
+- **A Domain view** that lays the app out by what it does for people instead of how it's built.
+- **Your language:** the viewer's controls in English, French, Spanish, German, Japanese or Chinese (`--language fr`).
+- **A plainer map:** names only, fewer lines, no dots, no ask bar, under **Settings → Map**.
+- **A folder of notes instead of code:** an Obsidian vault, an LLM wiki or a docs folder becomes a map, with broken links and orphan notes listed (`--knowledge <folder>`).
+- **Phones and tablets**, search that finds `getUserById` from `user by id`, and keyboard shortcuts.
+
+Everything is in [Using the map](docs/using-the-map.md).
+
+</details>
+
+## What's different from the original
+
+This project started from [Hayden Smith's Floorplan](https://github.com/haydenschmitty/floorplan) 0.11.0. The map itself, Health, Screens, flows, Recent work and blueprints began there, and they're still the base. Added or changed here since:
+
+| | |
+|---|---|
+| **Plan and code** | Blueprint and Real app as two sides of one map, a status on every card, and mapping an app that's only half built |
+| **Health** | Sign-in checks judged by what they do, not by their name. Go and Spring endpoints covered, each method of a file judged on its own, many false alarms fixed |
+| **What it reads** | Endpoints in SvelteKit, Nuxt, Symfony, Vercel functions, chained Express routes and Go route groups; links across Rust workspaces; database tables |
+| **A calmer map** | Readable at first sight, five things in the top bar, one View menu, one Settings page, endpoints in columns by method |
+| **Understanding a change** | What a branch touches, architecture findings, "How does this reach…?" |
+| **Sharing** | Pictures, an explainer page, a pull request walkthrough, three kinds of diagram |
+| **Reliability** | A refresh re-reads only changed files, and a map is written whole or not at all |
+
+Every release is in the [changelog](CHANGELOG.md), and what's next is in the [roadmap](docs/roadmap.md).
+
+**Looking for something else?** [Archify](https://github.com/tt-a1i/archify) draws polished diagrams of anything, not only code. [Understand Anything](https://github.com/KnowifyLab/Understand-Anything) maps a large codebase down to its functions, for developers. Several ideas here came from both; the code didn't.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    code["Your codebase<br/>one repo or several"] --> scan["Scan<br/>files, imports, routes, requests"]
-    scan --> agent["Claude or Codex<br/>names the parts, describes every file"]
-    agent --> build["Build<br/>map, health, screens, recent work"]
-    build --> map["floorplan/index.html<br/>opens in your browser"]
-    map -. "update the floorplan" .-> scan
+    prd["Your PRD"] --> plan["Plan<br/>parts, files, endpoints"]
+    code["Your code<br/>one repo or several"] --> scan["Scan<br/>files, links, endpoints"]
+    scan --> agent["Claude or Codex<br/>names and describes"]
+    plan --> build["Build<br/>map, health, plan and code"]
+    agent --> build
+    build --> map["floorplan/index.html"]
 ```
 
-Scripts do the mechanical work: finding repos, parsing code in a dozen languages, matching web requests to endpoints, laying out the map. They're plain Node with no dependencies. Claude or Codex does the part only a reader can: deciding what the parts of your app *are*, and saying so plainly. Details in [How it works](docs/how-it-works.md).
+Plain Node scripts do the mechanical work, with no dependencies: reading the code, matching each web request to the endpoint that answers it, laying out the map. Claude or Codex does what needs a reader: deciding what the parts of your app are and saying so simply. More in [How it works](docs/how-it-works.md).
 
-**Languages:** TypeScript, JavaScript, Python, Go, Rust, Java, Kotlin, Scala, Swift, C#, PHP, plus Vue, Svelte and Astro files and Shopify themes (Liquid), with lighter support for others.<br>
-**Endpoints:** Express, Fastify, Koa, Hono, NestJS, Next.js, SvelteKit, Nuxt, Firebase Cloud Functions, Supabase Edge Functions, Vercel Functions (`api/`), Flask, FastAPI, Django, Go's net/http, Gin, Echo, Fiber, chi and gorilla/mux, Actix, Axum, Spring, ASP.NET Core, Laravel (with Wayfinder calls), Symfony (`#[Route]` and route config), Serverless Framework (`serverless.yml`), `Bun.serve` routes, and route tables keyed by method and path (`"GET /api/orders": listOrders`) in JavaScript and Python, or listed as `{ method, path, handle }` in JavaScript.<br>
+<details>
+<summary><b>Languages and frameworks it reads</b></summary>
+
+**Languages:** TypeScript, JavaScript, Python, Go, Rust, Java, Kotlin, Scala, Swift, C#, PHP, Vue, Svelte, Astro and Shopify themes (Liquid), with lighter support for others.
+
+**Endpoints:** Express, Fastify, Koa, Hono, NestJS, Next.js, SvelteKit, Nuxt, Firebase Cloud Functions, Supabase Edge Functions, Vercel Functions, Flask, FastAPI, Django, Go's net/http, Gin, Echo, Fiber, chi, gorilla/mux, Actix, Axum, Spring, ASP.NET Core, Laravel, Symfony, Serverless Framework, `Bun.serve` and route tables.
+
 **Screens:** Next.js, React Router, Vue, SvelteKit, Remix, Nuxt, Astro, Expo, Angular, TanStack, Shopify themes, Inertia.
 
-## What it adds to your project
+</details>
 
-A `floorplan/` folder holding the map. In Claude Code, if you say yes, it also adds a short section to `CLAUDE.local.md` so future sessions know the map is there. **Neither is committed:** the folder ignores itself in git, and `CLAUDE.local.md` goes in your clone's private ignore list. In Codex, only the `floorplan/` folder is added. Your `.gitignore` and other tracked files are never touched. See [What's in your project](docs/project-files.md).
+## Your code and your privacy
 
-## Privacy
+- Everything runs on your computer. The map's server answers only your own machine, and the map works offline.
+- Your AI reads the code through your own account, as it already does. Questions on the map can read your code but not change it.
+- Health never stores or shows a secret's value, only where it is.
+- It writes a `floorplan/` folder that keeps itself out of git and, in Claude Code if you say yes, a short note in `CLAUDE.local.md`. Your code and `.gitignore` are never touched.
+- No analytics. One thing can leave your computer: the map may ask if you'd like an email about **Floorplan Cloud**. That's the original project's waitlist, not ours. Nothing is sent unless you sign up, and then your email and "just me" or "with my team" go to Hayden Smith's service.
 
-- The scan, the map and its small local server all run on your computer. The server only accepts connections from your own machine.
-- No dependencies or install scripts, and the map works offline: its layout engine and fonts are built in.
-- Questions on the map go to your own account, through the Claude Code CLI or Codex, which can read your code but not change it.
-- The Health check never stores or shows secret values, only where they are.
-- No analytics or tracking. The map may ask once whether you'd like an email when Floorplan Cloud launches. That waitlist is the upstream project's: nothing is sent unless you sign up, and then only your email and "just me" or "with my team", to Hayden Smith's waitlist service.
-
-More in [Privacy and security](docs/privacy-and-security.md). Wondering whether a plugin is safe to install? [Is it safe to install?](docs/is-it-safe.md) lists everything Floorplan does on your computer, how a test checks that on every change, and how to verify your copy.
-
-## Documentation
-
-| | |
-|---|---|
-| [Getting started](docs/getting-started.md) | Install, first map, updating, planning from a PRD, removing |
-| [Floorplan in Codex](docs/codex.md) | Installing and using it in Codex |
-| [Using the map](docs/using-the-map.md) | Every button, view, shortcut and menu |
-| [How it works](docs/how-it-works.md) | The pipeline, connection matching, refreshes |
-| [What's in your project](docs/project-files.md) | Every file Floorplan creates, and how to edit it |
-| [Privacy and security](docs/privacy-and-security.md) | What runs where, and what leaves your machine |
-| [Is it safe to install?](docs/is-it-safe.md) | No hooks, MCP servers, dependencies or downloads; every program it runs; checking your installed copy |
-| [Troubleshooting](docs/troubleshooting.md) | Common problems and fixes |
-| [Running without an agent session](docs/unattended.md) | In CI, in scripts or from your own tooling, with any model |
-| [Developing Floorplan](docs/development.md) | Repo layout, local installs, releases |
+[Is it safe to install?](docs/is-it-safe.md) lists every program it runs and how to check your copy. [Privacy and security](docs/privacy-and-security.md) has the rest.
 
 ## FAQ
 
 <details>
-<summary><b>Is it safe to install?</b></summary>
-
-Floorplan has no hooks, no MCP servers and no dependencies, downloads nothing, and never runs code from the internet. Its only outside request is the opt-in waitlist. A test checks all of that on every change, and every release lists a fingerprint of each file so you can confirm your installed copy is the real thing. Everything is in [Is it safe to install?](docs/is-it-safe.md).
-</details>
-
-<details>
-<summary><b>Does my code leave my computer?</b></summary>
-
-Only the way Claude Code and Codex always work: the AI reads the files it needs to describe your app, through your own account. The map itself is a local file and its server only listens on your machine. If you choose to open the map in the Claude app instead, Claude uploads the map (names, descriptions and structure, not your source code) to your private claude.ai account, and asks first. The one thing Floorplan itself ever sends is your email, and only if you sign up for the [Floorplan Cloud waitlist](docs/privacy-and-security.md#floorplan-cloud-waitlist).
-</details>
-
-<details>
 <summary><b>How long does it take, and what does it cost?</b></summary>
 
-A first map takes a few minutes for a small app and longer for a big one, because every file and endpoint gets described. It uses your Claude or ChatGPT plan like any other task. Big projects are split across parallel helpers. Updates re-read only what changed, so they're quick and cheap.
+A few minutes for a small app and longer for a big one, because every file and endpoint gets described. It uses your Claude or ChatGPT plan like any other task. Updates read only what changed.
 </details>
 
 <details>
-<summary><b>Do I need a CLI for the Ask bar?</b></summary>
+<summary><b>The comparison says something is missing, but I built it.</b></summary>
 
-No. The map works without one. The Ask bar answers through the Claude Code CLI or Codex, which can read your real code. Codex's desktop app already includes what it needs. With Claude, without the CLI you can ask from the Claude app instead, using the map alone.
+If you built it since the last update, say "update the floorplan". Otherwise it's probably under another name or address: ask your AI to change `floorplan/plan.json` to match.
 </details>
 
 <details>
-<summary><b>Will it change or commit my files?</b></summary>
+<summary><b>Can I rename things on the map?</b></summary>
 
-It only writes its own `floorplan/` folder (and, in Claude Code if you say yes, a section in `CLAUDE.local.md`), and neither is committed. It never changes your code, your `.gitignore` or your `CLAUDE.md`.
+Yes. Ask ("rename 'Main server' to 'Shop API' on the floorplan") or edit the files in `floorplan/` yourself. Your edits are kept on every update.
 </details>
 
 <details>
-<summary><b>The names it picked aren't how we talk about it. Can I change them?</b></summary>
+<summary><b>Does it work with several repos, or a monorepo?</b></summary>
 
-Yes. Just ask ("rename 'Main server' to 'Shop API' on the floorplan"), or edit `floorplan/architecture.json` and `floorplan/descriptions/` yourself. Your edits are kept on every update.
+Yes. Point it at a monorepo, part of one, or a folder that holds several repos. It finds each one and connects them.
 </details>
 
 <details>
-<summary><b>Does it work with Codex as well as Claude Code?</b></summary>
+<summary><b>Do I need the Claude Code CLI?</b></summary>
 
-Yes. It's the same plugin, the same map and the same Health check. Each app runs it on your own plan: Claude Code on your Claude account, Codex on your ChatGPT sign-in. A map made in one opens fine with the other. See [Floorplan in Codex](docs/codex.md).
-</details>
-
-<details>
-<summary><b>Can I use it before I've written any code?</b></summary>
-
-Yes, though mapping existing code is what it's mainly for. Share a PRD, a spec or a description of your app and ask for a floorplan, and you get a blueprint: a map of what you'd need to build, marked as a plan, with a review of the decisions still open. You can change it from the map, then switch to a map of the real code once it's built. See [Plan something you haven't built yet](docs/getting-started.md#plan-something-you-havent-built-yet).
-</details>
-
-<details>
-<summary><b>Does it work on monorepos and multi-repo setups?</b></summary>
-
-Yes. Point it at a monorepo, a subfolder of one, or a plain folder that holds several repos side by side. It finds every repo and connects them.
-</details>
-
-<details>
-<summary><b>How is this different from Archify or Understand Anything?</b></summary>
-
-Archify draws diagrams of anything, and Understand Anything builds a developer's knowledge graph of a codebase. Floorplan maps the app you built, in plain English, and tells you what's risky and what your AI just changed. See [Floorplan, Archify or Understand Anything?](#floorplan-archify-or-understand-anything)
+Not for the map. The Ask bar uses the Claude Code CLI or Codex to read your code; the Codex app already includes what it needs. See [Troubleshooting](docs/troubleshooting.md).
 </details>
 
 ## Contributing
 
-Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and [Developing Floorplan](docs/development.md).
+Pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [Developing Floorplan](docs/development.md).
 
-## License
+## License and credit
 
-[MIT](LICENSE) © 2026 [Hayden Smith](https://github.com/haydenschmitty)
-
-This fork is maintained by Brandon Lazarre ([@fringles-git](https://github.com/fringles-git)), who added the diff overlay, architecture findings, exports, map tools, personas and tours, the Domain view, `--language`, the PR walkthrough and Explainer, the Cursor, Copilot, Gemini CLI and OpenCode adapters, and `--knowledge` notes maps. The original work and the license stay Hayden Smith's. Ideas bridged from [Archify](https://github.com/tt-a1i/archify) and [Understand Anything](https://github.com/KnowifyLab/Understand-Anything) are credited in [What this fork adds](#what-this-fork-adds).
+[MIT](LICENSE). Floorplan was created by [Hayden Smith](https://github.com/haydenschmitty), © 2026. This version is maintained by [Fringles](https://github.com/fringles-git).

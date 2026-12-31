@@ -60,13 +60,37 @@ Next time, only read what is newer than this.
 | 33 | CHANGE | P1 | feat | Readable first view: loose cards in rows, bigger words when zoomed out, a heading that folds, a lighter top bar and ask bar, smaller zoom steps | asked while using it on Cocoon | tested | merged, our PR #57 |
 | 34 | CHANGE | P1 | feat | Name and description in the breadcrumb instead of over the map; More menu with settings for a plainer map, shortcuts, what's new and about | asked while using it on Cocoon | tested | merged, our PR #58 |
 | 35 | CHANGE | P2 | feat | Export menu: the interactive copy first, naming what can go in it; an empty health check greyed out instead of missing | the choices couldn't be found on Cocoon | tested | merged, our PR #59 |
-| 36 | ADD | P1 | feat | Blueprint / Real app switch: what the plan has that the code doesn't, and the reverse | our request | tested | built, 0.11.31 |
-| 37 | CHANGE | P1 | fix | Mapping a half-built app with `--from-code` stopped on flows that point at planned files | found while building #36 | tested | built, 0.11.31 |
-| 38 | CHANGE | P1 | feat | Blueprint / Real app as two lenses on one map, status on every card, a Progress list beside it | our request | tested | built, 0.11.32 |
-| 39 | CHANGE | P1 | feat | A lighter header, one View menu, one Settings page, a legend on the map | our request | tested | built, 0.11.33 |
+| 36 | ADD | P1 | feat | Blueprint / Real app switch: what the plan has that the code doesn't, and the reverse | our request | tested | merged, our PR #60 |
+| 37 | CHANGE | P1 | fix | Mapping a half-built app with `--from-code` stopped on flows that point at planned files | found while building #36 | tested | merged, our PR #60 |
+| 38 | CHANGE | P1 | feat | Blueprint / Real app as two lenses on one map, status on every card, a Progress list beside it | our request | tested | merged, our PR #62 |
+| 39 | CHANGE | P1 | feat | A lighter header, one View menu, one Settings page, a legend on the map | our request | tested | merged, our PR #63 |
+| 40 | CHANGE | P1 | docs | README rewritten around what this version does, with our own screenshots | our request | tested | built, our PR #61 |
 | 22 | ADD | P3 | feat | Prisma models in the ERD | our roadmap | tested | merged, our PR #53 |
 
-**CI:** GitHub Actions has been disabled for the repo since about 2026-12-25. Since #38, PRs are merged on local Windows tests alone, with the owner's OK until it's back. When it's back, run the suite on `main` first.
+**CI:** GitHub paused workflows on this fork after 2026-12-20: its Actions page says they aren't being run "due to the scale of GitHub Actions usage" and that a maintainer can re-enable them there. It isn't a fault in the workflow files. Since #38, PRs are merged on local Windows tests alone, with the owner's OK until it's back. When it's back, run the suite on `main` first.
+
+## Launching on our own
+
+Going from a fork to our own project. Nothing here is done yet. **It starts with the name**: the repository, the install commands, the skill, the logo and the demo all carry it.
+
+| # | Step | Who | Done when |
+|---|---|---|---|
+| L1 | **Choose a name.** The MIT licence covers the code; it says nothing about the name or the logo, so don't assume "Floorplan" can come along. It also clashes today: both plugins install a skill called `floorplan`. Short, easy to say, free on GitHub and npm, and no similar developer tool in a web and trademark search | owner | a name is written here |
+| L2 | **Take the Floorplan Cloud waitlist out.** `ui/50-cloud.js` and `serve.mjs` send sign-ups to Hayden Smith's service. Our users shouldn't be asked to join someone else's list. Needs no name, so it can go first | us | the only outside request is gone, and `is-it-safe.md`, the privacy page, the README and the tests say so |
+| L3 | **Own look:** logo, icons (three `icon.png`, `favicon.png`, `logo.png`) and accent colour | owner picks, us | no upstream artwork left |
+| L4 | **Rename** the plugin, skill, marketplace, manifests, docs and page titles. Keep reading existing `floorplan/` folders, so nobody loses a map | us, after L1 | an old map opens and refreshes under the new name |
+| L5 | **New repository, full history.** Create an empty one and push `main` and the tags to it | owner creates, us | it isn't marked as a fork, and `git log` still shows every author |
+| L6 | **Licence and credit:** keep "Copyright (c) 2026 Hayden Smith" and the MIT text, add our own line under it, keep the credit in the README | us | both lines are in `LICENSE` |
+| L7 | **Working basics:** CI that really runs, Issues switched on (they're off today, so every "open an issue" link is dead), private security reports, our own homepage (today it's the original's demo) | owner for settings, us | a green run on the new `main`, and a test issue |
+| L8 | **Our own demo and a one-minute video:** the Pawprint sample as a page to click through. Story: a PRD, a half-built app, the gap, one click to build what's missing | us, owner records | the README links both |
+| L9 | **Five people try it** on their own app, at least two of whom don't read code. Fix what stops them | owner | five first maps without help |
+| L10 | **Release and tell people:** plugin directories first, then Show HN, Reddit and X, leading with the plan against the real app. The fork's README points to the new home | owner posts, us | the announcement is out |
+
+**Why a new repository instead of GitHub's "leave the fork network"?** Both keep the commits. [Leaving the network](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/detaching-a-fork) drops issues, pull requests and stars, and changes the repository people installed from. With a new one, the fork stays up with its pull requests, and existing installs keep working until people move.
+
+**Version:** 0.11.x says "built on the original's 0.11". Under a new name that stops meaning anything, so the proposal is to launch as 1.0.0. The owner decides; until then, patches only.
+
+**After the split** we no longer promise to match the original. Its fixes are still worth reading and taking, with credit.
 
 ## Deferred
 
