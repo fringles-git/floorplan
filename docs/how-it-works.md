@@ -127,6 +127,8 @@ While `plan.json` is there, every build sets it against the code (`lib/plan-gap.
 - **Endpoints** match by method and address, whatever the changing parts are called (`/orders/:id` is `/orders/{orderId}`). A file whose planned endpoints aren't all found is *partly there*.
 - **Access**: on a map of the code, an endpoint planned for some people that Health finds open is marked.
 
+The build keeps both sides in `graph.json`: the map's own files, endpoints and connections as always, and the other side's under `gap.other`, with the ids the map already uses, so one thing is one card. Refreshes, Health, Ask and exports read only the map's own side. In the browser, the switch swaps which side's connections are drawn; the layout is made from both sides together, which is why parts don't move.
+
 It looks at names and addresses, never at what the code does, so a file that exists may still be unfinished, and something built under another name shows as not built.
 
 ## Without an agent session

@@ -24,8 +24,11 @@ test('the saved settings are read safely, and the plainest map changes every one
   const { LOOK, PLAIN, readLook } = vm.runInNewContext(`${code}\n;({ LOOK, PLAIN, readLook })`);
   const same = (a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b));
   for (const bad of [null, undefined, 'x', 7, [], {}, { cards: 'huge', lines: '<b>' }]) same(readLook(bad), LOOK);
-  same(readLook(PLAIN), PLAIN);
-  for (const k of Object.keys(LOOK)) assert.notEqual(LOOK[k], PLAIN[k], k);
+  // what the plan and the real app show of each other isn't about how plain the map is
+  const ghosts = { missing: true, extras: true };
+  same(readLook(PLAIN), { ...PLAIN, ...ghosts });
+  same(readLook({ missing: false, extras: false }), { ...LOOK, missing: false, extras: false });
+  for (const k of Object.keys(LOOK).filter((x) => !(x in ghosts))) assert.notEqual(LOOK[k], PLAIN[k], k);
 });
 
 test('the name and description are in the breadcrumb, not over the map a second time', () => {

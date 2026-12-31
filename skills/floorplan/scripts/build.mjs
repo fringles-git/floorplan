@@ -15,7 +15,7 @@ import { fallbackFileName, fallbackRouteName, routeKey, jargonIn } from './lib/n
 import { buildHealth, withDismissed, dismissalFor, maskSecrets } from './lib/health.mjs';
 import { scriptJson, scriptCode, withPolicy, editorTemplate } from '../assets/page-safety.mjs';
 import { buildPlanHealth, planToScan } from './lib/blueprint.mjs';
-import { comparePlan, summarizeGap } from './lib/plan-gap.mjs';
+import { comparePlan, joinSides, summarizeGap } from './lib/plan-gap.mjs';
 import { buildScreens } from './lib/screens.mjs';
 import { writeClaudeMd } from './lib/claudemd.mjs';
 import { detectAgent } from './lib/agent.mjs';
@@ -181,7 +181,7 @@ if (scan.blueprint) {
     else {
       for (const f of planned.files) scrubFields(f, ['name', 'desc'], 'plan.json', `files["${f.path}"]`);
       for (const r of planned.routes) scrubFields(r, ['name', 'desc', 'who', 'publicBecause'], 'plan.json', `${r.method} ${r.path}`);
-      scrubFields(planned.blueprint, ['source'], 'plan.json', '');
+      scrubFields(planned.blueprint, ['source', 'stack', 'assumptions'], 'plan.json', '');
       otherSide = planned;
     }
   } catch (e) { warn(`plan.json is not valid JSON, so the code isn't compared with it: ${e.message}`); }
@@ -366,59 +366,63 @@ const resolveEndpoint = (ref, where) => {
 };
 
 // ---------- links ----------
-const links = new Map(); // key -> link
-const addLink = (a, b, k, extra = {}) => {
-  if (!a || !b || a === b) return;
-  const key = `${a}|${b}|${k}`;
-  let l = links.get(key);
-  if (!l) { l = { a, b, k, w: 0 }; links.set(key, l); }
-  l.w += extra.w || 1;
-  if (extra.names?.length) l.names = [...new Set([...(l.names || []), ...extra.names])].slice(0, 40);
-  if (extra.label) { l.labels = l.labels || []; if (!l.labels.includes(extra.label) && l.labels.length < 40) l.labels.push(extra.label); }
-  if (extra.inferred) l.inferred = true;
-  if (extra.desc) l.desc = extra.desc;
-  if (extra.route !== undefined) { l.calls = l.calls || []; if (l.calls.length < 80) l.calls.push([extra.route, extra.callLine || 0]); }
-};
-
-// ---------- routes ----------
-const routeIdx = new Map();
-const routesIn = scan.routes.filter((r) => includedSet.has(r.file));
-routesIn.forEach((r, i) => routeIdx.set(`${r.file}|${r.method}|${r.path}`, i));
-
-for (const e of scan.edges) if (includedSet.has(e.from) && includedSet.has(e.to)) addLink(`f:${e.from}`, `f:${e.to}`, 'import', { w: e.count || 1, names: e.names });
-for (const h of scan.http) if (includedSet.has(h.from) && includedSet.has(h.to)) addLink(`f:${h.from}`, `f:${h.to}`, 'http', { label: `${h.method} ${h.path}`, inferred: true, route: routeIdx.get(`${h.to}|${h.method}|${h.path}`), callLine: h.line });
-
 // externals: packages / hosts claimed by nodes
 const extIds = scan.externals.map((e) => e.id);
 const pkgMatchers = nodes.filter((n) => n?.id && isStrArr(n.packages) && n.packages.length).map((n) => ({ id: n.id, globs: globsAt(n.packages, `${nodeWhere(n)}.packages`, (p) => (p.includes(':') ? p : `*:${p}`)), hits: 0 }));
 const hostMatchers = nodes.filter((n) => n?.id && isStrArr(n.hosts) && n.hosts.length).map((n) => ({ id: n.id, globs: globsAt(n.hosts, `${nodeWhere(n)}.hosts`, (h) => h.toLowerCase()), hits: 0 }));
-for (const e of scan.extEdges) {
-  if (!includedSet.has(e.from)) continue;
-  const m = pkgMatchers.find((pm) => pm.globs.some((g) => g.test(e.pkg)));
-  if (m) { m.hits++; addLink(`f:${e.from}`, `n:${m.id}`, 'import', { w: e.count, names: [e.pkg.split(':')[1]] }); }
+/**
+ * The connections among a scan's files, its endpoints and the parts. `has` holds the files on the map, `routeList` its
+ * endpoints in order. Used for the map itself, and quietly (no errors, warnings or counts) for the other side of a plan.
+ */
+function collectLinks(src, has, routeList, { quiet = false } = {}) {
+  const links = new Map(); // key -> link
+  const addLink = (a, b, k, extra = {}) => {
+    if (!a || !b || a === b) return;
+    const key = `${a}|${b}|${k}`;
+    let l = links.get(key);
+    if (!l) { l = { a, b, k, w: 0 }; links.set(key, l); }
+    l.w += extra.w || 1;
+    if (extra.names?.length) l.names = [...new Set([...(l.names || []), ...extra.names])].slice(0, 40);
+    if (extra.label) { l.labels = l.labels || []; if (!l.labels.includes(extra.label) && l.labels.length < 40) l.labels.push(extra.label); }
+    if (extra.inferred) l.inferred = true;
+    if (extra.desc) l.desc = extra.desc;
+    if (extra.route !== undefined) { l.calls = l.calls || []; if (l.calls.length < 80) l.calls.push([extra.route, extra.callLine || 0]); }
+  };
+  const hit = (m) => { if (m && !quiet) m.hits++; return m; };
+  const routeIdx = new Map(routeList.map((r, i) => [`${r.file}|${r.method}|${r.path}`, i]));
+  for (const e of src.edges) if (has.has(e.from) && has.has(e.to)) addLink(`f:${e.from}`, `f:${e.to}`, 'import', { w: e.count || 1, names: e.names });
+  for (const h of src.http) if (has.has(h.from) && has.has(h.to)) addLink(`f:${h.from}`, `f:${h.to}`, 'http', { label: `${h.method} ${h.path}`, inferred: true, route: routeIdx.get(`${h.to}|${h.method}|${h.path}`), callLine: h.line });
+  for (const e of src.extEdges) {
+    if (!has.has(e.from)) continue;
+    const m = hit(pkgMatchers.find((pm) => pm.globs.some((g) => g.test(e.pkg))));
+    if (m) addLink(`f:${e.from}`, `n:${m.id}`, 'import', { w: e.count, names: [e.pkg.split(':')[1]] });
+  }
+  for (const h of src.hosts) {
+    if (!has.has(h.from)) continue;
+    const m = hit(hostMatchers.find((hm) => hm.globs.some((g) => g.test(h.host))));
+    if (m) addLink(`f:${h.from}`, `n:${m.id}`, 'http', { label: h.host, inferred: true });
+  }
+  // a blueprint's planned links from files to outside services and data stores (plan.json "services"/"data")
+  for (const e of src.nodeLinks || []) {
+    if (!has.has(e.from)) continue;
+    if (!byId.has(e.to)) { if (!quiet) err(`plan.json: "${e.from}" names "${e.to}" in its ${e.kind === 'data' ? 'data' : 'services'}, which is not a node id in architecture.json${didYouMean(e.to, ids)}`); continue; }
+    addLink(`f:${e.from}`, `n:${e.to}`, EDGE_KINDS.includes(e.kind) ? e.kind : 'call', { label: e.label });
+  }
+  archEdges.forEach((e, i) => {
+    const where = `edges[${i}]`;
+    if (!quiet && !EDGE_KINDS.includes(e?.kind)) err(`${where}.kind "${e?.kind}" must be one of ${EDGE_KINDS.join(', ')}${didYouMean(String(e?.kind), EDGE_KINDS)}`);
+    const at = (ref, field) => (quiet ? quietRef(ref, has) : resolveEndpoint(ref, `${where}.${field}`));
+    const a = at(e?.from, 'from'), b = at(e?.to, 'to');
+    if (a && b && EDGE_KINDS.includes(e.kind)) addLink(a, b, e.kind, { label: e.label, desc: e.description, w: 1 });
+  });
+  return links;
 }
-for (const h of scan.hosts) {
-  if (!includedSet.has(h.from)) continue;
-  const m = hostMatchers.find((hm) => hm.globs.some((g) => g.test(h.host)));
-  if (m) { m.hits++; addLink(`f:${h.from}`, `n:${m.id}`, 'http', { label: h.host, inferred: true }); }
-}
+/** A reference in architecture.json as an id, or null: no error when it isn't there. */
+const quietRef = (ref, has) => { if (!isStr(ref)) return null; if (byId.has(ref)) return `n:${ref}`; const p = ref.replace(/^file:/, ''); return has.has(p) ? `f:${p}` : null; };
+const routesIn = scan.routes.filter((r) => includedSet.has(r.file));
+const links = collectLinks(scan, includedSet, routesIn);
 for (const pm of pkgMatchers) if (!pm.hits) warn(`node "${pm.id}" packages match nothing imported. Known: ${extIds.slice(0, 8).join(', ')}…`);
 for (const hm of hostMatchers) if (!hm.hits) warn(`node "${hm.id}" hosts match no host called from code`);
-
-// a blueprint's planned links from files to outside services and data stores (plan.json "services"/"data")
-for (const e of scan.nodeLinks || []) {
-  if (!includedSet.has(e.from)) continue;
-  if (!byId.has(e.to)) { err(`plan.json: "${e.from}" names "${e.to}" in its ${e.kind === 'data' ? 'data' : 'services'}, which is not a node id in architecture.json${didYouMean(e.to, ids)}`); continue; }
-  addLink(`f:${e.from}`, `n:${e.to}`, EDGE_KINDS.includes(e.kind) ? e.kind : 'call', { label: e.label });
-}
-
-archEdges.forEach((e, i) => {
-  const where = `edges[${i}]`;
-  if (!EDGE_KINDS.includes(e?.kind)) err(`${where}.kind "${e?.kind}" must be one of ${EDGE_KINDS.join(', ')}${didYouMean(String(e?.kind), EDGE_KINDS)}`);
-  const a = resolveEndpoint(e?.from, `${where}.from`);
-  const b = resolveEndpoint(e?.to, `${where}.to`);
-  if (a && b && EDGE_KINDS.includes(e.kind)) addLink(a, b, e.kind, { label: e.label, desc: e.description, w: 1 });
-});
 
 // ---------- flows + annotations ----------
 const outFlows = [];
@@ -810,28 +814,65 @@ if (graph.health?.issues && fs.existsSync(dismissedFile)) {
     graph.health = withDismissed(graph.health, list);
     for (const w of secretWarnings()) { warn(w); report.push(`! ${w}`); } } catch (e) { warn(`health-dismissed.json is not valid JSON: ${e.message}`); }
 }
-// the plan and the code side by side, after Health so an endpoint it found open can be held against the plan
-if (otherSide) try {
-  const open = new Set();
-  // a check of the project's own that Health only doesn't recognise (custom-guard) isn't an open endpoint
-  for (const i of scan.blueprint ? [] : graph.health?.issues || []) {
-    if (i.kind !== 'unprotected-endpoint' || /^custom-guard:/.test(i.id) || dismissalFor(i, graph.health.dismissed)) continue;
-    for (const ref of i.items || []) if (ref.startsWith('r:')) { const r = graph.routes[+ref.slice(2)]; if (r) open.add(`${r.m} ${r.p}`); }
+// the plan and the code as two sides of one map, after Health so an endpoint it found open can be held against the plan
+if (otherSide) try { graph.gap = twoSides(); } catch (e) { warn(`comparing the plan with the code failed: ${e.message}`); }
+function twoSides() {
+  const side = scan.blueprint ? 'plan' : 'code', plan = scan.blueprint ? scan : otherSide, code = scan.blueprint ? otherSide : scan;
+  const onMap = (f) => include.includes(f.category) && !ignoreGlobs.some((g) => g.test(f.path));
+  const partOf = (p) => owner.get(p) || claim(p).best?.id || 'unassigned';
+  // the other side as a graph of its own, read the way the map's own side is
+  const otherFiles = otherSide.files.filter(onMap), has = new Set(otherFiles.map((f) => f.path));
+  const otherRoutes = otherSide.routes.filter((r) => has.has(r.file));
+  if (scan.blueprint) for (const f of otherFiles) { scrubFields(f, ['doc'], f.path, 'comment'); for (const s of f.symbols || []) scrubFields(s, ['doc'], f.path, s.name); }
+  const other = {
+    meta: graph.meta, project: graph.project, nodes: graph.nodes, flows: [],
+    files: otherFiles.map((f) => ({ p: f.path, n: partOf(f.path), r: f.repo, l: f.lang || f.category, loc: f.loc, name: f.name || fallbackFileName(f.path), d: f.desc || f.doc || '', ...(f.symbols ? { s: f.symbols.map((s) => [s.name, s.kind, s.line, s.default ? 1 : 0, s.doc || '']) } : {}) })),
+    routes: otherRoutes.map((r) => ({ f: r.file, m: r.method, p: r.path, l: r.line, h: r.handler || null, name: r.name || fallbackRouteName(r), d: r.desc || r.doc || '', ...(r.access ? { access: r.access } : {}), ...(r.who ? { who: r.who } : {}), ...(r.publicBecause ? { publicBecause: r.publicBecause } : {}) })),
+    links: [...collectLinks(otherSide, has, otherRoutes, { quiet: true }).values()],
+  };
+  try { other.screens = buildScreens({ graph: other, scan: otherSide, arch, root }); } catch (e) { warn(`screen detection failed for the ${scan.blueprint ? 'code' : 'plan'}: ${e.message}`); other.screens = []; }
+  // endpoints Health found open in the code, whichever side the map is drawn from
+  const open = new Set(), codeGraph = scan.blueprint ? other : graph;
+  let health = graph.health;
+  if (scan.blueprint) try { health = buildHealth({ graph: other, scan: otherSide, arch, root }); } catch (e) { warn(`checking the code's endpoints failed: ${e.message}`); health = null; }
+  for (const i of health?.issues || []) {
+    // a check of the project's own that Health only doesn't recognise (custom-guard) isn't an open endpoint
+    if (i.kind !== 'unprotected-endpoint' || /^custom-guard:/.test(i.id) || dismissalFor(i, scan.blueprint ? [] : health.dismissed)) continue;
+    for (const ref of i.items || []) if (ref.startsWith('r:')) { const r = codeGraph.routes[+ref.slice(2)]; if (r) open.add(`${r.m} ${r.p}`); }
   }
-  graph.gap = comparePlan({
-    plan: scan.blueprint ? scan : otherSide, code: scan.blueprint ? otherSide : scan, side: scan.blueprint ? 'plan' : 'code',
-    ownerOf: (p) => owner.get(p) || claim(p).best?.id || 'unassigned',
-    ids: new Map([...graph.files.map((f) => [f.p, `f:${f.p}`]), ...graph.routes.map((r, i) => [`${r.m} ${r.p}`, `r:${i}`])]),
-    isCode: (f) => include.includes(f.category) && !ignoreGlobs.some((g) => g.test(f.path)),
-    open,
-  });
-} catch (e) { warn(`comparing the plan with the code failed: ${e.message}`); }
+  const { gap, placeOf, pairOf } = comparePlan({ plan, code, side, ownerOf: partOf, isCode: onMap, open });
+  // a card reads the same in both lenses: the code's side borrows the plan's words where it has none of its own
+  if (scan.blueprint) {
+    const planned = new Map(graph.files.map((f) => [f.p, f]));
+    for (const [p, at] of placeOf) { const f = other.files.find((x) => x.p === at), o = planned.get(p); if (f && o) Object.assign(f, { name: o.name, d: o.d }); }
+    for (const [e, c] of pairOf) { const r = other.routes.find((x) => x.f === c.file && x.m === c.method && x.p === c.path); if (r) Object.assign(r, { name: e.name || r.name, d: e.desc || r.d }); }
+  }
+  if (!scan.blueprint) gap.plan = { source: plan.blueprint.source, stack: plan.blueprint.stack, assumptions: plan.blueprint.assumptions };
+  gap.other = joinSides({ gap, placeOf, pairOf, host: graph, other, side });
+  // files on the other side that no part claims need somewhere to stand; the map's own parts stay as they are
+  if (other.files.some((f) => f.n === 'unassigned') && !graph.nodes.some((n) => n.id === 'unassigned')) gap.nodes = [{ id: 'unassigned', parent: null, label: 'Unassigned', kind: 'misc', summary: `Files in the ${scan.blueprint ? 'code' : 'plan'} that no part claims. Add globs in architecture.json to place them.`, details: '', tags: [], paths: [], packages: [], hosts: [], stats: { files: 0, loc: 0, langs: {}, repos: [] } }];
+  // flows and the tour written for the plan, whole: on the map, a step not built yet has a card to stand on
+  if (!scan.blueprint) {
+    const cards = new Set([...graph.files.map((f) => f.p), ...gap.other.files.map((f) => f.p)]);
+    const at = (ref) => quietRef(isStr(ref) && placeOf.has(ref) && cards.has(placeOf.get(ref)) ? placeOf.get(ref) : ref, cards);
+    const whole = (steps) => steps.map((s) => ({ ...s, ref: at(s?.node) })).filter((s) => s.ref);
+    gap.flows = flows.map((fl) => ({ id: fl.id, title: fl.title, description: fl.description || '', steps: whole(fl.steps).map((s) => ({ ref: s.ref, note: s.note || '' })) })).filter((fl) => fl.steps.length >= 2);
+    if (Array.isArray(arch.tour)) gap.tour = whole(arch.tour).map((s) => ({ ref: s.ref, title: isStr(s.title) ? s.title : '', note: isStr(s.note) ? s.note : '' }));
+  }
+  return gap;
+}
 fs.mkdirSync(outDir, { recursive: true });
 const trackedWarning = keepOutOfGit(outDir);
 const configWritten = language.save();
 // Everything below is collected first, then written together (lib/atomic-write.mjs), so a failure leaves the last good map.
 // The graph must satisfy its own contract (lib/graph-check.mjs) before any file is touched.
-const graphProblems = checkGraph(graph);
+let graphProblems = checkGraph(graph);
+// the comparison is an extra: if it doesn't add up, the map is written without it
+if (graph.gap && graphProblems.length) {
+  const { gap, ...own } = graph, without = checkGraph(own);
+  if (without.length < graphProblems.length) { delete graph.gap; const text = `the plan and the code couldn't be set side by side, so the map leaves the comparison out: ${graphProblems.find((p) => !without.includes(p))}`; warn(text); report.push(`! ${text}`); }
+  graphProblems = without;
+}
 if (graphProblems.length) {
   const lines = [`✗ graph.json failed its contract check; the last good map is left as it was:`, ...graphProblems.slice(0, 20).map((p) => `  - ${p}`)];
   if (graphProblems.length > 20) lines.push(`  … and ${graphProblems.length - 20} more`);

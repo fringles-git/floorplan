@@ -82,10 +82,10 @@ body:not(.no-panel) #domains { padding-right: calc(var(--panel-w, 340px) + 36px)
     if (on === shown()) return sync();
     // the selection and place on the structural map stay in the address, so both views keep them
     const p = params();
-    if (on) { p.set('d', '1'); p.delete('g'); } else p.delete('d'); // one view over the map at a time (47-plan-gap.js)
+    if (on) { p.set('d', '1'); } else p.delete('d');
     const s = p.toString();
     history.pushState(null, '', s ? '#' + s : location.pathname + location.search);
-    dispatchEvent(new Event('floorplan:view'));
+    sync();
   }
   function jump(ref) {
     let to = ref;
@@ -98,7 +98,6 @@ body:not(.no-panel) #domains { padding-right: calc(var(--panel-w, 340px) + 36px)
   root.addEventListener('click', (ev) => { const b = ev.target.closest('.dv-step'); if (b) jump(b.dataset.ref); });
   addEventListener('popstate', sync);
   addEventListener('hashchange', sync);
-  addEventListener('floorplan:view', sync);
   SC.on('panel', sync);
   SC.on('render', sync);
   // keys that move the structural map do nothing while it is covered; / and P keep working

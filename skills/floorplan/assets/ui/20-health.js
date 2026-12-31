@@ -291,6 +291,8 @@
     </div>${sections || '<div class="sec"><div class="hc-calm">No dependency cycles, threshold-level coupling hotspots, or layer-rule violations were found.</div></div>'}`;
   }
   function panelHtml() {
+    // a plan has no imports to follow, so there are no architecture findings to show, or to call clean
+    if (!SC.graph.health?.architecture) return healthListHtml();
     return `<div class="sec hc-tabs" role="tablist">
       <button type="button" class="${activeTab === 'health' ? 'on' : ''}" role="tab" aria-selected="${activeTab === 'health'}" data-hc-tab="health">Health</button>
       <button type="button" class="${activeTab === 'architecture' ? 'on' : ''}" role="tab" aria-selected="${activeTab === 'architecture'}" data-hc-tab="architecture">Architecture <span class="c">${architectureIssues.length}</span></button>

@@ -194,6 +194,7 @@ body.no-ask #ask:not(.asking):not(:has(.chip, #ask-sheet:not([hidden]), #ask-inp
 .card { width: 100%; height: 100%; border-radius: var(--r-card); background: var(--surface); padding: 16px 18px; display: flex; flex-direction: column; gap: 7px; overflow: hidden; position: relative;
   box-shadow: var(--shadow-card); transition: background .25s var(--ease), box-shadow .25s var(--ease), transform .3s var(--ease);
   animation: cardIn .55s var(--ease) both; animation-delay: var(--d, 0ms); }
+svg.still .card { animation: none; }
 @keyframes cardIn { from { opacity: 0; transform: translateY(8px) scale(.985); } }
 .card > * { flex-shrink: 0; }
 .node:hover .card { background: var(--surface-hover); transform: translateY(-2px); box-shadow: 0 1px 0 rgba(var(--ink), .05) inset, var(--shadow-lift); }
@@ -211,6 +212,7 @@ body.no-ask #ask:not(.asking):not(:has(.chip, #ask-sheet:not([hidden]), #ask-inp
 .foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 23px; }
 .foot .meta { align-self: center; }
 svg.lod-low .foot .meta { visibility: hidden; }
+svg.lod-low .foot .meta:has(+ .foot-badges .gap-b) { width: 0; padding: 0; overflow: hidden; }
 .title.mono { font-family: var(--mono); font-size: 13px; font-weight: 500; }
 .meta { font-size: 11.5px; color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; background: rgba(var(--ink), .05); border-radius: 999px; padding: 2px 8px; }
 .desc { color: var(--text-2); font-size: 13px; line-height: 19px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 2); overflow: hidden; max-height: calc(var(--lines, 2) * 19px); }
@@ -233,6 +235,19 @@ body.no-recent .rw { display: none; }
 body.no-recent .card.recent, body.no-recent .card.recent-in { box-shadow: var(--shadow-card); }
 svg.lod-low .rw { font-size: 18px; padding: 6px 12px; }
 .diff-depth { flex: none; color: var(--k-http); background: color-mix(in srgb, var(--k-http) 14%, transparent); border-radius: 999px; padding: 4px 7px; font-size: 10px; font-weight: 650; line-height: 1; }
+/* the plan and the real app: what exists is solid, what doesn't yet is a dashed ghost */
+.gap-b { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 5px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1.2; white-space: nowrap; color: var(--text-2); background: rgba(var(--ink), .07); }
+.gap-b svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.gap-b.built, .gap-b.moved { color: var(--k-data); background: color-mix(in srgb, var(--k-data) 13%, transparent); }
+.gap-b.partial, .gap-b.open { color: var(--warn-text); background: var(--warn-bg); }
+.card.gap-missing { background: color-mix(in srgb, var(--surface) 45%, transparent); box-shadow: none; }
+.card[class*="gap-"]::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.card.gap-missing::before { border: 2px dashed rgba(var(--ink), .3); }
+.card.gap-partial::before { border: 2px solid color-mix(in srgb, var(--k-queue) 70%, transparent); }
+.card.gap-extra::before { border: 2.5px dotted rgba(var(--ink), .42); }
+.card.gap-missing .ico { opacity: .7; }
+.node.gap-dim { opacity: .22; transition: opacity .2s var(--ease); }
+svg.lod-mid .gap-b { font-size: 14px; } svg.lod-low .gap-b { font-size: 18px; padding: 5px 12px 5px 8px; } svg.lod-low .gap-b svg { width: 19px; height: 19px; }
 .foot-badges { display: inline-flex; align-items: center; gap: 5px; }
 .arch-count { flex: none; display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; color: var(--on-sev-text); background: var(--sev-medium); font-size: 9px; font-weight: 700; line-height: 1; }
 body.no-diff .diff-depth { display: none; }
@@ -730,7 +745,8 @@ const AGENT = AGENT_ID === 'codex'
 const Cap = (t) => t[0].toUpperCase() + t.slice(1);
 if (!G) { document.body.innerHTML = '<p style="padding:2rem">No data. Run build.mjs.</p>'; return; }
 // a blueprint: planned from a PRD, so its files don't exist yet (no line counts, nothing to open in an editor)
-const PLAN = !!G.meta.blueprint;
+const BLUEPRINT = !!G.meta.blueprint;
+let PLAN = BLUEPRINT; // whether the map shows a plan right now: with a plan and code, the lens decides (see "two lenses")
 const NOTES = !!G.meta.knowledge; // a folder of Markdown notes: the panel counts notes, headings and links, not files, lines and endpoints
 // an exported copy (serve.mjs --export, or the Export button): read-only, for people without Claude or Codex
 const EXPORTED = G.meta.exported || null;
@@ -781,9 +797,9 @@ const store = (() => {
     get persistent() { return persistent; },
   };
 })();
-const LOOK = { cards: 'full', lines: 'all', dots: true, ask: true };
+const LOOK = { cards: 'full', lines: 'all', dots: true, ask: true, missing: true, extras: true };
 const PLAIN = { cards: 'min', lines: 'hover', dots: false, ask: false };
-const readLook = (x) => ({ cards: x?.cards === 'min' ? 'min' : 'full', lines: ['hover', 'none'].includes(x?.lines) ? x.lines : 'all', dots: x?.dots !== false, ask: x?.ask !== false });
+const readLook = (x) => ({ cards: x?.cards === 'min' ? 'min' : 'full', lines: ['hover', 'none'].includes(x?.lines) ? x.lines : 'all', dots: x?.dots !== false, ask: x?.ask !== false, missing: x?.missing !== false, extras: x?.extras !== false });
 let look = readLook(store.get('look', null));
 function selectText(el) { try { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } catch {} }
 // the older way to copy, for browsers that refuse the clipboard API (an embedding page has to allow it) or lack it
@@ -889,50 +905,120 @@ const iconI = (k) => `<svg class="i" aria-hidden="true" viewBox="0 0 24 24">${P[
 const symIcon = (kind) => (['class', 'interface', 'protocol', 'actor', 'struct', 'type', 'enum', 'record', 'trait', 'object'].includes(kind) ? 'class' : 'function');
 
 // ======================= model =======================
+if (G.gap?.nodes) G.nodes = [...G.nodes, ...G.gap.nodes.filter((n) => !G.nodes.some((x) => x.id === n.id))]; // a place for files no part claims
 const nodes = new Map(G.nodes.map((n) => [n.id, n]));
-const files = new Map(G.files.map((f) => [f.p, f]));
-const routes = G.routes || [];
+const files = new Map();
+const routes = (G.routes ||= []).slice(); // the endpoints by number; refilled when the lens changes
+
+// ---------- two lenses ----------
+// With a plan and code (G.gap), the map has two sides: the plan and the real app. Both show the same cards, under the
+// same ids; what only one side has stands on the other as a ghost. A lens picks whose connections are drawn, which part
+// a file sits in, and whose words are shown. Without a plan there is one side and nothing here changes it.
+const GAP = G.gap?.other ? G.gap : null;
+const flipLens = (l) => (l === 'plan' ? 'code' : 'plan');
+const HOST = { files: G.files, routes: routes.map((r, i) => ({ ...r, i })), links: G.links, screens: G.screens, counts: { ...G.meta.counts, endpoints: routes.length } };
+const SIDES = GAP ? { [GAP.side]: HOST, [flipLens(GAP.side)]: { ...GAP.other, counts: { ...GAP.other.counts, endpoints: GAP.other.routes.length } } } : { host: HOST };
+let lens = GAP ? GAP.side : 'host';
+if (GAP) { if (GAP.flows) G.flows = [...GAP.flows, ...G.flows.filter((f) => f.custom)]; if (GAP.tour) G.tour = GAP.tour; }
+/** Everything on one side, and what only the other side has as ghosts. */
+const MODELS = Object.fromEntries(Object.entries(SIDES).map(([name, own]) => {
+  const other = SIDES[flipLens(name)];
+  const has = new Set(own.files.map((f) => f.p)), eps = new Map(own.routes.map((r) => [r.i, r]));
+  const ghosts = other ? other.files.filter((f) => !has.has(f.p)).map((f) => ({ ...f, loc: 0, s: undefined, ghost: true })) : [];
+  for (const r of other?.routes || []) if (!eps.has(r.i)) eps.set(r.i, { ...r, ghost: true });
+  return [name, { ...own, files: [...own.files, ...ghosts], routes: [...eps.keys()].sort((a, b) => a - b).map((i) => eps.get(i)) }];
+}));
+const GAP_WORDS = { built: 'Exists', partial: 'Partly there', moved: 'In another place', missing: 'Not built yet', extra: 'Not in the plan' };
+const gapRows = new Map(); // a file's or endpoint's id -> its row in the comparison
+for (const part of GAP?.parts || []) for (const f of part.files) { if (f.ref) gapRows.set(f.ref, { ...f, part: part.id }); for (const e of f.eps || []) if (e.ref) gapRows.set(e.ref, { ...e, part: part.id, file: f.ref }); }
+for (const f of GAP?.extra.files || []) if (f.ref) gapRows.set(f.ref, { ...f, s: 'extra', part: f.n });
+for (const e of GAP?.extra.endpoints || []) if (e.ref && !gapRows.has(e.ref)) gapRows.set(e.ref, { ...e, s: 'extra' });
+/** A part's or folder's rows added up: { s, files, eps, extra, open }. Outside services have none: there's nothing of ours to build. */
+function addUp(ids) {
+  const t = { files: { planned: 0, there: 0, partial: 0, moved: 0, missing: 0 }, eps: { planned: 0, there: 0 }, extra: 0, open: 0 };
+  for (const id of ids) {
+    const x = gapRows.get(id);
+    if (!x) continue;
+    if (x.s === 'extra') { t.extra++; continue; }
+    t.files.planned++; if (x.s !== 'missing') t.files.there++; if (t.files[x.s] !== undefined) t.files[x.s]++;
+    for (const e of x.eps || []) { t.eps.planned++; if (e.s !== 'missing') t.eps.there++; if (e.open) t.open++; }
+  }
+  t.s = !t.files.planned ? (t.extra ? 'extra' : null) : !t.files.there ? 'missing' : t.files.missing || t.files.partial ? 'partial' : 'built';
+  return t;
+}
+const partIds = new Map(); // part -> the ids inside it: planned files where the plan puts them, the rest where the code does
+if (GAP) { const up = new Map(G.nodes.map((n) => [n.id, n.parent])); for (const [id, x] of gapRows) if (id.startsWith('f:')) for (let n = x.part; n; n = up.get(n)) { if (!partIds.has(n)) partIds.set(n, []); partIds.get(n).push(id); } }
+const partGap = new Map([...partIds].map(([n, ids]) => [n, addUp(ids)]));
+/** Where something stands between the plan and the code, or null when there's nothing to say. */
+function gapOf(item) {
+  if (!GAP || !item) return null;
+  if (item.startsWith('m:')) item = 'f:' + item.slice(2);
+  if (item.startsWith('n:')) return partGap.get(item.slice(2)) || null;
+  if (item.startsWith('d:')) { const d = dirs.get(item); const t = d && addUp(d.files.map((f) => 'f:' + f.p)); return t?.s ? t : null; }
+  return gapRows.get(item) || null;
+}
+/** Ghosts can be turned off, one setting per lens. */
+const gapHidden = (item) => (lens === 'code' && !look.missing ? gapOf(item)?.s === 'missing' : lens === 'plan' && !look.extras ? gapOf(item)?.s === 'extra' : false);
+/** Shown for comparison only: it isn't part of the side the map is turned to. */
+const isGhost = (item) => gapOf(item)?.s === (lens === 'code' ? 'missing' : 'extra');
+const realPath = (f) => f.at || f.p; // a file both sides have is known by the path this map was drawn with
+
 const parentOf = new Map();
 const kids = new Map();
 const addChild = (p, item) => { parentOf.set(item, p); if (!kids.has(p)) kids.set(p, []); kids.get(p).push(item); };
 const dirs = new Map();
 
-for (const n of G.nodes) addChild(n.parent ? 'n:' + n.parent : 'root', 'n:' + n.id);
-const filesByNode = new Map();
-for (const f of G.files) { if (!filesByNode.has(f.n)) filesByNode.set(f.n, []); filesByNode.get(f.n).push(f); }
+const filesByNode = new Map(), routesByFile = new Map(), chainCache = new Map(), lensStats = new Map();
 const GROUP_AT = 24;
-for (const [nid, list] of filesByNode) {
-  const parent = 'n:' + nid;
-  if (list.length <= GROUP_AT) { list.forEach((f) => addChild(parent, 'f:' + f.p)); continue; }
-  const dirsOf = list.map((f) => dirname(f.p).split('/'));
-  let common = dirsOf[0].slice();
-  for (const d of dirsOf) { let i = 0; while (i < common.length && d[i] === common[i]) i++; common = common.slice(0, i); }
-  const groups = new Map();
-  list.forEach((f, i) => {
-    const seg = dirsOf[i][common.length];
-    const key = seg === undefined ? '' : [...common, seg].join('/');
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(f);
-  });
-  for (const [key, fs] of groups) {
-    if (!key || fs.length < 2) { fs.forEach((f) => addChild(parent, 'f:' + f.p)); continue; }
-    const did = `d:${nid}|${key}`;
-    dirs.set(did, { node: nid, path: key, files: fs });
-    addChild(parent, did);
-    fs.forEach((f) => addChild(did, 'f:' + f.p));
+/** Fills the maps above from one side. They keep being the same Maps, so whoever holds one sees the new side. */
+function useModel(name) {
+  const M = MODELS[name];
+  lens = name;
+  PLAN = GAP ? name === 'plan' : BLUEPRINT;
+  for (const m of [files, parentOf, kids, dirs, filesByNode, routesByFile, chainCache, lensStats]) m.clear();
+  G.files = M.files; G.links = M.links; G.screens = M.screens; G.meta.counts = M.counts;
+  for (const f of G.files) files.set(f.p, f);
+  G.routes = routes; routes.length = 0; for (const r of M.routes) routes.push(r);
+  for (const n of G.nodes) addChild(n.parent ? 'n:' + n.parent : 'root', 'n:' + n.id);
+  for (const f of G.files) { if (!filesByNode.has(f.n)) filesByNode.set(f.n, []); filesByNode.get(f.n).push(f); }
+  for (const [nid, list] of filesByNode) {
+    const parent = 'n:' + nid;
+    if (list.length <= GROUP_AT) { list.forEach((f) => addChild(parent, 'f:' + f.p)); continue; }
+    const dirsOf = list.map((f) => dirname(f.p).split('/'));
+    let common = dirsOf[0].slice();
+    for (const d of dirsOf) { let i = 0; while (i < common.length && d[i] === common[i]) i++; common = common.slice(0, i); }
+    const groups = new Map();
+    list.forEach((f, i) => {
+      const seg = dirsOf[i][common.length];
+      const key = seg === undefined ? '' : [...common, seg].join('/');
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(f);
+    });
+    for (const [key, fs] of groups) {
+      if (!key || fs.length < 2) { fs.forEach((f) => addChild(parent, 'f:' + f.p)); continue; }
+      const did = `d:${nid}|${key}`;
+      dirs.set(did, { node: nid, path: key, files: fs });
+      addChild(parent, did);
+      fs.forEach((f) => addChild(did, 'f:' + f.p));
+    }
+  }
+  // inside a file: its endpoints, then the exports that aren't route handlers
+  routes.forEach((r, i) => { if (!routesByFile.has(r.f)) routesByFile.set(r.f, []); routesByFile.get(r.f).push(i); });
+  for (const f of G.files) {
+    const rs = routesByFile.get(f.p) || [];
+    const handlers = new Set(rs.map((i) => routes[i].h));
+    rs.forEach((i) => addChild('f:' + f.p, 'r:' + i));
+    (f.s || []).forEach((s, i) => { if (!handlers.has(s[0])) addChild('f:' + f.p, `s:${f.p}#${i}`); });
+  }
+  if (GAP) for (const f of G.files) if (!f.ghost) for (const x of chain('f:' + f.p)) {
+    if (!x.startsWith('n:')) continue;
+    const t = lensStats.get(x) || { files: 0, loc: 0, langs: {} };
+    t.files++; t.loc += f.loc || 0; if (f.l) t.langs[f.l] = (t.langs[f.l] || 0) + (f.loc || 0);
+    lensStats.set(x, t);
   }
 }
-// inside a file: its endpoints, then the exports that aren't route handlers
-const routesByFile = new Map();
-routes.forEach((r, i) => { if (!routesByFile.has(r.f)) routesByFile.set(r.f, []); routesByFile.get(r.f).push(i); });
-for (const f of G.files) {
-  const rs = routesByFile.get(f.p) || [];
-  const handlers = new Set(rs.map((i) => routes[i].h));
-  rs.forEach((i) => addChild('f:' + f.p, 'r:' + i));
-  (f.s || []).forEach((s, i) => { if (!handlers.has(s[0])) addChild('f:' + f.p, `s:${f.p}#${i}`); });
-}
+useModel(lens);
 
-const chainCache = new Map();
 function chain(item) {
   if (chainCache.has(item)) return chainCache.get(item);
   const out = [item];
@@ -947,7 +1033,8 @@ const recentTasks = G.recent?.tasks || [];
 const recentBy = new Map();
 for (const it of G.recent?.items || []) { if (!parentOf.has(it.id)) continue; if (!recentBy.has(it.id)) recentBy.set(it.id, []); recentBy.get(it.id).push(it); }
 const recentIn = new Map();
-for (const id of recentBy.keys()) for (const a of chain(id).slice(1)) if (a !== 'root') { if (!recentIn.has(a)) recentIn.set(a, []); recentIn.get(a).push(id); }
+const rollRecent = () => { recentIn.clear(); for (const id of recentBy.keys()) for (const a of chain(id).slice(1)) if (a !== 'root') { if (!recentIn.has(a)) recentIn.set(a, []); recentIn.get(a).push(id); } };
+rollRecent();
 const architectureIssues = [
   ...(G.health?.architecture?.cycles || []),
   ...(G.health?.architecture?.hotspots || []),
@@ -1006,8 +1093,8 @@ function info(item) {
   const t = item.slice(0, 2);
   if (t === 'n:') { const n = nodes.get(item.slice(2)); return { type: 'node', name: n.label, desc: n.summary, kind: n.kind, n }; }
   if (t === 'd:') { const d = dirs.get(item); return { type: 'dir', name: humanize(d.path.split('/').pop()), desc: `${plural(d.files.length, 'file')} in ${d.path}/`, kind: 'dir', d, path: d.path + '/' }; }
-  if (t === 'f:') { const f = files.get(item.slice(2)); return { type: 'file', name: f.name, desc: f.d, kind: 'file', f, path: f.p }; }
-  if (t === 'm:') { const f = files.get(item.slice(2)); return { type: 'module', name: f.name, desc: f.d, kind: 'module', f, path: f.p }; }
+  if (t === 'f:') { const f = files.get(item.slice(2)); return { type: 'file', name: f.name, desc: f.d, kind: 'file', f, path: realPath(f) }; }
+  if (t === 'm:') { const f = files.get(item.slice(2)); return { type: 'module', name: f.name, desc: f.d, kind: 'module', f, path: realPath(f) }; }
   if (t === 'r:') { const r = routes[+item.slice(2)]; return { type: 'route', name: r.name, desc: r.d, kind: 'route', r, f: files.get(r.f), path: `${r.m} ${r.p}` }; }
   if (t === 's:') { const { f, s } = symOf(item); return { type: 'symbol', name: s[0], desc: s[4] || '', kind: symIcon(s[1]), symKind: s[1], f, s, path: `${f.p}:${s[2]}` }; }
   return { type: 'unknown', name: item, desc: '', kind: 'misc' };
@@ -1015,7 +1102,7 @@ function info(item) {
 const connEntity = (id) => id.replace(/^x:(in|out):/, '');
 const nameOf = (item) => info(item.startsWith('x:') ? connEntity(item) : item).name;
 // in plain mode a file opens only when it has endpoints to show (its exports are developer detail)
-const visibleKids = (item) => (kids.get(item) || []).filter((k) => (technical() || !k.startsWith('s:')) && !(persona === 'overview' && k.startsWith('r:')));
+const visibleKids = (item) => (kids.get(item) || []).filter((k) => (technical() || !k.startsWith('s:')) && !(persona === 'overview' && k.startsWith('r:')) && !(GAP && gapHidden(k)));
 const drillable = (item) => /^(n:|d:|f:)/.test(item) && visibleKids(item).length > 0;
 const methodVar = (m) => `var(--m-${m in METHODS ? m : 'ANY'})`;
 /** What an outside service or a data store is for, so it gets its own icon and tint; other parts keep their kind. */
@@ -1040,8 +1127,8 @@ const iconKey = (i) => i.type === 'node' ? categoryOf(i.n) : i.type === 'symbol'
 
 function statsOf(item) {
   const i = info(item);
-  if (i.type === 'node') return i.n.stats;
-  if (i.type === 'dir') return { files: i.d.files.length, loc: i.d.files.reduce((s, f) => s + f.loc, 0) };
+  if (i.type === 'node') return GAP ? lensStats.get(item) || { files: 0, loc: 0, langs: {} } : i.n.stats;
+  if (i.type === 'dir') return { files: i.d.files.filter((f) => !f.ghost).length, loc: i.d.files.reduce((s, f) => s + f.loc, 0) };
   if (i.type === 'file' || i.type === 'module') return { files: 1, loc: i.f.loc };
   return null;
 }
@@ -1114,8 +1201,31 @@ const answerNote = (item) => {
   return i < 0 || !state.answer.items[i].note ? null : { n: i + 1, text: state.answer.items[i].note };
 };
 
+/** What a container shows. With two lenses, `layout` holds both sides' cards and connections, so a part stands in the same place in each. */
 function buildView(container) {
   if (container === 'q:answer') return buildAnswerView();
+  const view = buildSide(container);
+  if (!GAP) return view;
+  const now = lens;
+  useModel(flipLens(now));
+  const far = container === 'root' || parentOf.has(container) ? buildSide(container) : null;
+  useModel(now);
+  if (!far) return view;
+  // always the plan first, whichever lens is on: the layout engine follows the order it is given
+  const sides = now === 'plan' ? [view, far] : [far, view];
+  const here = new Set(view.visible), connectors = new Map(), edges = new Map();
+  for (const v of sides) for (const c of v.connectors) connectors.set(c.id, c);
+  const stands = (id) => here.has(id) || connectors.has(id);
+  for (const v of sides) for (const e of v.edges) {
+    const key = `${e.a}>${e.b}>${e.k}`;
+    if (stands(e.a) && stands(e.b) && !edges.has(key)) edges.set(key, { id: 'e' + edges.size, a: e.a, b: e.b, k: e.k, w: e.w });
+  }
+  for (const e of view.edges) e.id = edges.get(`${e.a}>${e.b}>${e.k}`).id;
+  const order = [...new Set(sides.flatMap((v) => v.visible))].filter((id) => here.has(id));
+  view.layout = { container, visible: order, connectors: [...connectors.values()], edges: [...edges.values()] };
+  return view;
+}
+function buildSide(container) {
   const isFile = container.startsWith('f:');
   const visible = visibleKids(container).slice();
   if (isFile) visible.unshift('m:' + container.slice(2));
@@ -1191,8 +1301,25 @@ function cardFoot(item) {
   const diffPill = depth === null ? '' : `<span class="diff-depth" title="Blast radius depth ${depth}">D${depth}</span>`;
   const archCount = architectureCount(item);
   const archPill = archCount ? `<span class="arch-count" title="${archCount} architecture finding${archCount === 1 ? '' : 's'}">!${archCount > 9 ? '9+' : archCount}</span>` : '';
-  const badges = [diffPill, archPill, pill].filter(Boolean).join('');
+  const badges = [diffPill, archPill, gapPill(item), pill].filter(Boolean).join('');
   return size || badges ? `<div class="foot">${size ? `<span class="meta">${size}</span>` : '<span></span>'}<span class="foot-badges">${badges}</span></div>` : '';
+}
+const GAP_ICONS = {
+  built: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>', partial: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5h4"/>',
+  moved: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8M13 9l3 3-3 3"/>', missing: '<circle cx="12" cy="12" r="9" stroke-dasharray="3 4"/>',
+  extra: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>', open: '<path d="M12 4 3 20h18zM12 10v4M12 17v.5"/>',
+};
+const gapIcon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${GAP_ICONS[k]}</svg>`;
+const say = (t) => window.FloorplanI18n?.t(t) ?? t;
+/** A card's place between the plan and the code, in words and with an icon, never by colour alone. */
+function gapPill(item) {
+  const g = gapOf(item);
+  if (!g?.s) return '';
+  const many = item.startsWith('n:') || item.startsWith('d:');
+  const words = many && g.s === 'partial' ? say('{n} of {total}').replace('{n}', g.files.there).replace('{total}', g.files.planned) : say(GAP_WORDS[g.s]);
+  const title = many && g.files.planned ? `${g.files.there} of ${plural(g.files.planned, 'planned file')} exist` : g.at ? `Planned in ${g.p}, now in ${g.at}` : GAP_WORDS[g.s];
+  const open = many ? g.open : g.open || (g.eps || []).some((e) => e.open);
+  return `${open ? `<span class="gap-b open" title="The plan keeps this for some people, but it looks open to anyone">${gapIcon('open')}${h(say('Open'))}</span>` : ''}<span class="gap-b ${g.s}" title="${h(title)}">${gapIcon(g.s)}${h(words)}</span>`;
 }
 /** Extra height a card needs beyond its base size: a footer, and a title long enough to wrap. */
 function cardExtraH(item) {
@@ -1231,6 +1358,8 @@ function cardHTML(item) {
   }
   const note = answerNote(item);
   const noteHTML = note ? `<div class="anote"><b>${note.n}</b><span>${h(note.text)}</span></div>` : '';
+  const gs = gapOf(item)?.s;
+  if (gs) cls += ` gap-${gs}`;
   if (recentOf(item)) cls += ' recent';
   else if (recentIn.get(item.startsWith('m:') ? 'f:' + item.slice(2) : item)) cls += ' recent-in';
   const depth = diffDepth(item);
@@ -1452,7 +1581,7 @@ async function render(opts = {}) {
   const view = buildView(state.container);
   const loading = setTimeout(() => $('#loading').classList.add('on'), 160);
   let res;
-  try { res = await layout(view); }
+  try { res = await layout(view.layout || view); }
   catch (e) { console.error(e); clearTimeout(loading); $('#loading').classList.remove('on'); $('#empty').hidden = false; $('#empty').textContent = 'Layout failed: ' + e.message; return; }
   clearTimeout(loading);
   $('#loading').classList.remove('on');
@@ -1480,7 +1609,7 @@ function draw(view, res) {
   state.edgeEls = new Map(); state.chipEls = new Map();
   for (const re of res.edges || []) {
     const e = edgeById.get(re.id), s = re.sections?.[0];
-    if (!s) continue;
+    if (!s || !e) continue; // a connection only the other lens has keeps its room, undrawn
     const pts = [s.startPoint, ...(s.bendPoints || []), s.endPoint];
     const d = roundedPath(pts, 14);
     const g = el('g', {
@@ -1507,11 +1636,14 @@ function draw(view, res) {
   // cards rise in left-to-right, a few ms apart
   const order = res.children.slice().sort((a, b) => a.x - b.x || a.y - b.y);
   const delay = new Map(order.map((c, i) => [c.id, Math.min(i * 18, 360)]));
+  const shown = new Set([...view.visible, ...view.connectors.map((c) => c.id)]);
   for (const c of res.children) {
+    if (!shown.has(c.id)) continue;
     const hit = diffDepth(c.id) !== null;
     const g = el('g', {
       class: `node${hit ? ' diff-hit' : ''}`,
       'data-map-item': c.id,
+      'data-ghost': isGhost(c.id) ? '' : null,
       transform: `translate(${c.x},${c.y})`,
     }, gNodes);
     const fo = el('foreignObject', { x: -GUTTER, y: -GUTTER, width: c.width + GUTTER * 2, height: c.height + GUTTER * 2 }, g);
@@ -1542,8 +1674,9 @@ function drawColumns(g, view, res) {
   }
   if (!view.connectors?.length || state.container === 'root' || state.container === 'q:answer') return;
   const span = (cs) => cs.length ? [Math.min(...cs.map((c) => c.x)), Math.max(...cs.map((c) => c.x + c.width))] : null;
-  const ins = res.children.filter((c) => c.id.startsWith('x:in:'));
-  const outs = res.children.filter((c) => c.id.startsWith('x:out:'));
+  const drawn = new Set(view.connectors.map((c) => c.id));
+  const ins = res.children.filter((c) => c.id.startsWith('x:in:') && drawn.has(c.id));
+  const outs = res.children.filter((c) => c.id.startsWith('x:out:') && drawn.has(c.id));
   const mid = res.children.filter((c) => !c.id.startsWith('x:'));
   const y = Math.min(...res.children.map((c) => c.y)) - 26;
   const cols = [[span(ins), 'Used by'], [span(mid), `Inside ${info(state.container).name}`], [span(outs), 'Uses']];
@@ -1685,7 +1818,8 @@ function freeArea() {
   const panelW = open && !sheet ? $('#panel').offsetWidth + 32 : 0;
   const top = ($('header').offsetHeight || 64) + 12;
   const bottom = open && sheet ? $('#panel').offsetHeight + 24 : $('#ask').offsetHeight + 36;
-  return { x: 16, y: top, w: Math.max(200, r.width - panelW - 32), h: Math.max(140, r.height - top - bottom) };
+  const drawer = $('#progress'), left = drawer && !drawer.hidden && !sheet ? drawer.offsetWidth + 16 : 0; // the progress list, on the left
+  return { x: 16 + left, y: top, w: Math.max(200, r.width - panelW - left - 32), h: Math.max(140, r.height - top - bottom) };
 }
 function fit(animate) {
   const b = state.bounds; if (!b) return;
@@ -1768,11 +1902,11 @@ $('#z-fit').onclick = () => fit(true);
 // ======================= how plain the map is (More > Settings) =======================
 /** Change one or more of the settings in LOOK; remembered on this device. */
 function setLook(change) {
-  const cards = look.cards;
+  const cards = look.cards, ghosts = `${look.missing}${look.extras}`;
   look = readLook({ ...look, ...change });
   store.set('look', look);
   applyLook();
-  if (look.cards !== cards) render(); else fit(true);
+  if (look.cards !== cards || ghosts !== `${look.missing}${look.extras}`) { if (!parentOf.has(state.container) && !/^(root|q:)/.test(state.container)) state.container = 'root'; render(); } else fit(true);
 }
 function applyLook() {
   svg.classList.toggle('cards-min', look.cards === 'min');
@@ -1794,17 +1928,30 @@ function setHash(container, sel) {
   for (const key of ['tour', 'ask']) if (kept.get(key) !== null) p.set(key, kept.get(key));
   if (container !== 'root') p.set('v', container);
   if (sel && typeof sel === 'string') p.set('s', sel);
+  if (GAP && lens !== GAP.side) p.set('lens', lens);
   const s = p.toString();
   try { if (location.hash.slice(1) !== s) history.pushState(null, '', s ? '#' + s : location.pathname + location.search); } catch {}
 }
 function readHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   let v = p.get('v') || 'root', s = p.get('s');
+  const side = GAP ? (['plan', 'code'].includes(p.get('lens')) ? p.get('lens') : GAP.side) : lens; // before the ids are checked
+  if (side !== lens) showSide(side);
   if (v !== 'root' && !parentOf.has(v)) v = 'root';
   if (s && !parentOf.has(s) && !s.startsWith('x:') && !s.startsWith('m:')) s = null;
   return { v, s };
 }
-window.addEventListener('popstate', () => { const { v, s } = readHash(); go(v, { select: s, push: false }); });
+/** Turns the map to the plan or the real app. The place, the selection and the zoom stay. */
+function setLens(to) {
+  if (!GAP || to === lens || !SIDES[to]) return;
+  showSide(to);
+  if (state.container !== 'q:answer') setHash(state.container, state.selected);
+  svg.classList.add('still'); // the cards are already there: they change, they don't come in again
+  render({ keepTransform: true }).then(() => setTimeout(() => svg.classList.remove('still'), 600));
+  renderPanel();
+}
+function showSide(to) { useModel(to); rollRecent(); document.body.dataset.lens = to; emit('lens', to); }
+window.addEventListener('popstate', () => { const was = lens, { v, s } = readHash(); go(v, { select: s, push: false, force: was !== lens }); });
 
 async function go(container, { select: sel = null, push = true, zoomFrom = null, after, force = false } = {}) {
   hideTip();
@@ -1835,6 +1982,7 @@ function open(item) {
 function up() { if (state.container === 'root') return; closeSheet(); const from = state.container; go(parentOf.get(from) || 'root', { select: from }); }
 function reveal(item) {
   if (item === 'root') return go('root');
+  if (GAP && gapHidden(item)) { setLook(lens === 'code' ? { missing: true } : { extras: true }); toast('Showing it: this kind of card was turned off in Settings.'); }
   const container = parentOf.get(item) || 'root';
   go(container, { select: item, after: () => { const g = state.chipEls.get(item); if (g) { g.classList.remove('flash'); void g.getBBox(); g.classList.add('flash'); centerOn(item); } } });
 }
@@ -2024,7 +2172,7 @@ function renderPanel() {
   // extensions add sections: 'overview' on the codebase panel, 'item' on a selected/opened item
   const where = sel && typeof sel === 'object' ? null : sel ? 'item' : state.container === 'root' ? 'overview' : state.container === 'q:answer' ? null : 'item';
   const target = sel && typeof sel === 'string' ? (sel.startsWith('x:') ? connEntity(sel) : sel.startsWith('m:') ? 'f:' + sel.slice(2) : sel) : state.container;
-  const extOut = [];
+  const extOut = [], second = html.indexOf('<div class="sec"', 1); // where the header section ends
   if (custom.panel) { html = custom.panel.html; extOut.push(...(custom.panel.bind ? [{ bind: custom.panel.bind, whole: true }] : [])); }
   else if (where) for (const fn of ext.sections[where]) {
     try {
@@ -2034,8 +2182,7 @@ function renderPanel() {
       extOut.push(o);
       const block = `<div data-ext="${extOut.length - 1}">${o.html || ''}</div>`;
       // { top: true }: right after the panel's header section instead of at the end
-      const second = o.top ? html.indexOf('<div class="sec"', 1) : -1;
-      html = second > 0 ? html.slice(0, second) + block + html.slice(second) : html + block;
+      html = o.top && second > 0 ? html.slice(0, second) + block + html.slice(second) : html + block;
     } catch (e) { console.error('floorplan extension', e); }
   }
   panel.innerHTML = html || '';
@@ -2081,9 +2228,9 @@ function systemsSection(tops) {
 function overviewPanel() {
   const p = G.project;
   const tops = kids.get('root') || [];
-  const undescribed = G.files.filter((f) => f.auto).length + routes.filter((r) => r.auto).length;
+  const undescribed = G.files.filter((f) => f.auto && !f.ghost).length + routes.filter((r) => r.auto && !r.ghost).length;
   return `<div class="sec"><div class="ph"><span class="ico" style="--c:var(--accent)">${icon('feature')}</span><span class="kind">${PLAN ? 'Blueprint' : NOTES ? 'Notes' : 'Codebase'}</span></div><h2 class="pt">${h(p.name)}</h2>${p.summary ? `<p class="pd">${h(p.summary)}</p>` : ''}
-      <div class="stats" style="margin-top:14px"><div><b>${fmt(G.meta.counts.files)}</b><span>${PLAN ? 'planned files' : NOTES ? 'notes' : 'files'}</span></div>${PLAN ? `<div><b>${fmt((G.screens || []).length)}</b><span>screens</span></div>` : NOTES ? `<div><b>${fmt(G.files.reduce((n, f) => n + (f.s || []).length, 0))}</b><span>headings</span></div>` : `<div><b>${fmt(G.meta.counts.loc)}</b><span>lines</span></div>`}${NOTES ? `<div><b>${fmt(G.meta.knowledge.links || 0)}</b><span>links</span></div>` : `<div><b>${fmt(routes.length)}</b><span>endpoints</span></div>`}</div>
+      <div class="stats" style="margin-top:14px"><div><b>${fmt(G.meta.counts.files)}</b><span>${PLAN ? 'planned files' : NOTES ? 'notes' : 'files'}</span></div>${PLAN ? `<div><b>${fmt((G.screens || []).length)}</b><span>screens</span></div>` : NOTES ? `<div><b>${fmt(G.files.reduce((n, f) => n + (f.s || []).length, 0))}</b><span>headings</span></div>` : `<div><b>${fmt(G.meta.counts.loc)}</b><span>lines</span></div>`}${NOTES ? `<div><b>${fmt(G.meta.knowledge.links || 0)}</b><span>links</span></div>` : `<div><b>${fmt(G.meta.counts.endpoints)}</b><span>endpoints</span></div>`}</div>
       ${undescribed ? `<div class="callout">${undescribed} files and endpoints still use generated names. Run the skill again to describe them.</div>` : ''}</div>
     ${systemsSection(tops)}
     ${listSec('Guided flows', G.flows.map((f) => `<a class="row" data-flow="${hk(f.id)}"><span class="dot" style="background:var(--accent)"></span><span class="rt"><div class="rn">${h(f.title)}</div>${f.description ? `<div class="rd">${h(f.description)}</div>` : ''}</span><span class="rc">${f.steps.length} steps</span></a>`))}
@@ -2124,10 +2271,10 @@ function itemPanel(item, viaConnector) {
     if (actions.length) html += `<div class="actions">${actions.join('')}</div>`;
     html += '</div>';
     if (s?.files) {
-      const langs = Object.entries(n?.stats.langs || {}).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      const langs = Object.entries((GAP ? s.langs : n?.stats.langs) || {}).sort((a, b) => b[1] - a[1]).slice(0, 5);
       const tot = langs.reduce((a, [, v]) => a + v, 0) || 1;
       const palette = ['#a78bfa', '#38bdf8', '#34d399', '#fbbf24', '#f472b6'];
-      const nr = routes.filter((r) => chain('f:' + r.f).includes(item)).length;
+      const nr = routes.filter((r) => !r.ghost && chain('f:' + r.f).includes(item)).length;
       html += `<div class="sec"><div class="stats"><div><b>${fmt(s.files)}</b><span>${PLAN ? 'planned files' : NOTES ? 'notes' : 'files'}</span></div>${PLAN || NOTES ? '' : `<div><b>${fmt(s.loc)}</b><span>lines</span></div>`}${NOTES ? '' : `<div><b>${nr}</b><span>endpoints</span></div>`}</div>
         ${langs.length && !PLAN ? `<div class="bar">${langs.map(([, v], k) => `<span style="flex:${v};background:${palette[k]}"></span>`).join('')}</div><div class="legend-row">${langs.map(([l, v], k) => `<span><span class="dot" style="background:${palette[k]}"></span>${h(l)} ${Math.round((v / tot) * 100)}%</span>`).join('')}</div>` : ''}</div>`;
     }
@@ -2138,10 +2285,10 @@ function itemPanel(item, viaConnector) {
     const fl = (i.d ? i.d.files : G.files.filter((f) => chain('f:' + f.p).includes(item))).slice().sort((a, b) => b.loc - a.loc);
     html += listSec(PLAN ? 'Planned files' : 'Files', fl.map((f) => rowFor('f:' + f.p, PLAN ? '' : fmt(f.loc))), fl.length, 25);
   } else if (i.type === 'file' || i.type === 'module') {
-    const f = i.f, fid = 'f:' + f.p, url = editorUrl(f.p);
+    const f = i.f, fid = 'f:' + f.p, url = f.ghost ? null : editorUrl(realPath(f));
     if (f.note) html += `<div class="callout">${h(f.note)}</div>`;
     if (f.tooLarge) html += `<div class="callout">Too big for Floorplan to read, so what it uses, its endpoints and any secrets in it weren’t checked. Ask Claude or Codex to update the floorplan with a bigger file limit to include it.</div>`;
-    html += pathBox(f.p);
+    html += pathBox(realPath(f));
     if (url) actions.push(`<a class="btn soft" href="${hk(url)}">${iconI('open')}Open in editor</a>`);
     if (actions.length) html += `<div class="actions">${actions.join('')}</div>`;
     const owner = nodes.get(f.n);
@@ -2155,12 +2302,12 @@ function itemPanel(item, viaConnector) {
     const handlers = new Set((routesByFile.get(f.p) || []).map((ri) => routes[ri].h));
     if (technical()) html += listSec('Exports', (f.s || []).map((s, k) => [s, k]).filter(([s]) => !handlers.has(s[0])).map(([s, k]) => `<a class="row" ${parentOf.has(`s:${f.p}#${k}`) ? `data-go="s:${hk(f.p)}#${k}"` : ''}><span class="dot" style="background:var(--n-symbol)"></span><span class="rt"><div class="rn" style="font-family:var(--mono);font-size:12px">${h(s[0])}</div>${s[4] ? `<div class="rd">${h(s[4])}</div>` : ''}</span><span class="rc">${h(s[1])} · L${s[2]}</span></a>`), undefined, 60);
   } else if (i.type === 'route') {
-    const r = i.r, url = editorUrl(r.f, r.l);
+    const r = i.r, url = r.ghost || !i.f ? null : editorUrl(realPath(i.f), r.l);
     html += pathBox(`${r.m} ${r.p}`);
     if (url) actions.push(`<a class="btn soft" href="${hk(url)}">${iconI('open')}Open handler</a>`);
     html += `<div class="actions">${actions.join('')}</div></div>`;
     html += `<div class="sec"><h3>Handled by</h3><div class="list">${rowFor('f:' + r.f, r.h ? h(r.h) + '()' : '')}</div></div>`;
-    const ri = routes.indexOf(r);
+    const ri = +item.slice(2);
     const callers = new Map();
     for (const l of G.links) { const n = (l.calls || []).filter(([x]) => x === ri).length; if (n) callers.set(l.a, (callers.get(l.a) || 0) + n); }
     html += callers.size ? listSec('Called from', [...callers.entries()].map(([a, n]) => rowFor(a, plural(n, 'call'), 'var(--k-http)')))
@@ -2684,7 +2831,7 @@ function cancelAsk() {
 // as recent work. What changed is kept across that reload in sessionStorage, with an Undo.
 const CHANGE_KEY = 'floorplan-change';
 // a server whose engine can't be held to the plan's format says change: false
-const canChange = () => PLAN && askState.engine === 'cli' && window.FLOORPLAN_SERVER?.change !== false;
+const canChange = () => BLUEPRINT && askState.engine === 'cli' && window.FLOORPLAN_SERVER?.change !== false;
 function setAskMode(m) {
   askState.mode = canChange() && m === 'change' ? 'change' : 'ask';
   $('#ask-mode')?.querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b.dataset.m === askState.mode); b.setAttribute('aria-pressed', String(b.dataset.m === askState.mode)); });
@@ -3049,6 +3196,10 @@ window.Floorplan = Object.freeze({
   // html helpers
   h, hk, revealHidden, icon, iconI, fmt, plural, md,
   // navigation
+  // the plan and the real app: null and 'host' on a map without a plan
+  gap: GAP, lens: () => lens, setLens, gapOf, gapWords: GAP_WORDS, gapIcon,
+  /** Runs fn with the map's data turned to one side, then turns it back. For reading only. */
+  onSide(side, fn) { const now = lens; if (!GAP || side === now) return fn(); useModel(side); try { return fn(); } finally { useModel(now); } },
   go, reveal, select, open, up, fit, render: (o) => render({ keepTransform: true, ...o }), refreshPanel: () => renderPanel(),
   showBoard, playFlow, startFlow, stopFlow: () => { if (state.flow) stopFlow(); },
   freeArea: () => freeArea(),
@@ -3057,7 +3208,7 @@ window.Floorplan = Object.freeze({
     const area = freeArea();
     setT({ ...state.t, x: area.x + area.w / 2 - x * state.t.k, y: area.y + area.h / 2 - y * state.t.k }, false);
   },
-  closeMenus: () => { closeMenu(); fm.classList.remove('open'); legendEl.classList.remove('open'); setMore(false); showAbout(false); },
+  closeSheet, closeMenus: () => { closeMenu(); fm.classList.remove('open'); legendEl.classList.remove('open'); setMore(false); showAbout(false); },
   // asking
   addAskContext, ask: (text) => { closeSheet(); askInput.value = text; submitAsk(); }, askEngine: () => askState.engine,
   // a blueprint's Change mode: whether it's available here, and putting a request in the Ask bar to finish and send
@@ -3107,11 +3258,12 @@ window.Floorplan = Object.freeze({
   applyPersona();
 }
 
+document.body.dataset.lens = lens;
 const init = readHash();
 state.container = init.v; state.selected = init.s;
 if (init.s && isPhone()) { document.body.classList.remove('no-panel'); $('#btn-panel').setAttribute('aria-expanded', 'true'); } // a shared link to a box opens its details
 const fontsReady = document.fonts?.ready ? Promise.race([document.fonts.ready, new Promise((ok) => setTimeout(ok, 1500))]) : Promise.resolve();
-fontsReady.then(() => render({ after: () => { renderPanel(); emit('ready', {}); if (PLAN && window.FLOORPLAN_SERVER) showChangeResult(); } }));
+fontsReady.then(() => render({ after: () => { renderPanel(); emit('ready', {}); if (BLUEPRINT && window.FLOORPLAN_SERVER) showChangeResult(); } }));
 })();
 </script>
 <!--__UI_EXTENSIONS__-->
