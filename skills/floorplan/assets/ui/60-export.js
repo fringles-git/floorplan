@@ -16,6 +16,9 @@
     label: 'Export',
     icon: 'export',
     more: true,
+    group: 'do',
+    order: 0,
+    key: 'E',
     title: 'Export this map (E)',
     onClick: () => (menu.hidden ? openMenu() : closeMenu(true)),
   });
@@ -257,6 +260,12 @@ svg.fp-export [data-share-route-match] .trace, svg.fp-export [data-share-reach-m
     viewport.style.removeProperty('transform');
     viewport.classList.remove('anim');
     clone.querySelectorAll('.flowfx, animate, animateMotion, set').forEach((element) => element.remove());
+    // how far along the plan is stays on this computer: a picture has no status marks, and no cards from the other side
+    const ghosts = new Set([...clone.querySelectorAll('.node[data-ghost]')].map((node) => node.getAttribute('data-map-item')));
+    clone.querySelectorAll('.gap-b, .node[data-ghost]').forEach((element) => element.remove());
+    if (ghosts.size) clone.querySelectorAll('.edge[data-map-from]').forEach((edge) => { if (ghosts.has(edge.getAttribute('data-map-from')) || ghosts.has(edge.getAttribute('data-map-to'))) edge.remove(); });
+    clone.querySelectorAll('.gap-dim').forEach((node) => node.classList.remove('gap-dim'));
+    clone.querySelectorAll('[class*="gap-"]').forEach((card) => card.classList.remove(...[...card.classList].filter((name) => name.startsWith('gap-'))));
     clone.setAttribute('xmlns', SVG_NS);
     clone.setAttribute('viewBox', `0 0 ${bounds.w} ${bounds.h}`);
     clone.setAttribute('width', String(size.width));

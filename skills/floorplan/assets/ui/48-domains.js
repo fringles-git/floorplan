@@ -11,15 +11,6 @@
 
   const style = document.createElement('style');
   style.textContent = `
-#view-toggle { display: flex; margin: 0; padding: 3px; min-width: 0; border: 1px solid var(--hair); border-radius: 999px; background: rgba(var(--ink), .04); }
-#view-toggle legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-#view-toggle label { position: relative; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; font-size: 12.5px; color: var(--text-2); cursor: pointer; user-select: none; transition: background .15s var(--ease), color .15s var(--ease); }
-#view-toggle label:hover { color: var(--text); background: rgba(var(--ink), .06); }
-#view-toggle label:has(input:checked) { color: var(--text); background: rgba(var(--ink), .11); }
-#view-toggle label:has(input:focus-visible) { outline: 2px solid var(--k-http); outline-offset: 1px; }
-#view-toggle input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-#view-toggle .i { width: 15px; height: 15px; }
-@media (max-width: 1280px) { #view-toggle label span { display: none; } #view-toggle label { padding: 6px 8px; } }
 #domains { position: fixed; inset: 0; z-index: 4; overflow: auto; overscroll-behavior: contain; background: var(--bg); padding: 84px 20px 120px; }
 body:not(.no-panel) #domains { padding-right: calc(var(--panel-w, 340px) + 36px); }
 #domains[hidden] { display: none; }
@@ -47,17 +38,6 @@ body:not(.no-panel) #domains { padding-right: calc(var(--panel-w, 340px) + 36px)
 `;
   document.head.appendChild(style);
 
-  const ICONS = {
-    structural: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="6" rx="2"/><rect x="14" y="14" width="7" height="6" rx="2"/><path d="M10 7h4a3 3 0 0 1 3 3v4"/></svg>',
-    domain: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16M9 4v4M15 10v4M11 16v4"/></svg>',
-  };
-  const toggle = document.createElement('fieldset');
-  toggle.id = 'view-toggle';
-  toggle.innerHTML = '<legend>Map view</legend>' + [['structural', 'Structural'], ['domain', 'Domain']].map(([id, name]) =>
-    `<label title="${name}"><input type="radio" name="floorplan-view" value="${id}" aria-label="${h(t(name))}">${ICONS[id]}<span>${name}</span></label>`).join('');
-  const host = document.querySelector('header .hr');
-  host.insertBefore(toggle, host.firstChild);
-
   const root = document.createElement('main');
   root.id = 'domains';
   root.hidden = true;
@@ -71,10 +51,11 @@ body:not(.no-panel) #domains { padding-right: calc(var(--panel-w, 340px) + 36px)
 
   const params = () => new URLSearchParams(location.hash.slice(1));
   const shown = () => params().get('d') === '1';
+  let last = null;
   function sync() {
     const on = shown();
     root.hidden = !on;
-    for (const input of toggle.querySelectorAll('input')) input.checked = input.value === (on ? 'domain' : 'structural');
+    if (last !== on) { last = on; dispatchEvent(new Event('floorplan:prefs')); }
     const sel = SC.state.selected;
     for (const b of root.querySelectorAll('.dv-step')) b.toggleAttribute('aria-current', b.dataset.ref === sel);
   }
@@ -82,10 +63,10 @@ body:not(.no-panel) #domains { padding-right: calc(var(--panel-w, 340px) + 36px)
     if (on === shown()) return sync();
     // the selection and place on the structural map stay in the address, so both views keep them
     const p = params();
-    if (on) { p.set('d', '1'); p.delete('g'); } else p.delete('d'); // one view over the map at a time (47-plan-gap.js)
+    if (on) { p.set('d', '1'); } else p.delete('d');
     const s = p.toString();
     history.pushState(null, '', s ? '#' + s : location.pathname + location.search);
-    dispatchEvent(new Event('floorplan:view'));
+    sync();
   }
   function jump(ref) {
     let to = ref;
@@ -94,25 +75,21 @@ body:not(.no-panel) #domains { padding-right: calc(var(--panel-w, 340px) + 36px)
     SC.reveal(to); // writes a new address without d=1, which closes this view
     sync();
   }
-  toggle.addEventListener('change', (ev) => setView(ev.target.value === 'domain'));
+  // chosen in the View menu and on the Settings page (65-settings.js), and remembered
+  window.FloorplanDomains = { get: () => (shown() ? 'domain' : 'structural'), set: (v) => { SC.store.set('layout', v); setView(v === 'domain'); } };
   root.addEventListener('click', (ev) => { const b = ev.target.closest('.dv-step'); if (b) jump(b.dataset.ref); });
   addEventListener('popstate', sync);
   addEventListener('hashchange', sync);
-  addEventListener('floorplan:view', sync);
   SC.on('panel', sync);
   SC.on('render', sync);
   // keys that move the structural map do nothing while it is covered; / and P keep working
   addEventListener('keydown', (ev) => {
-    // the viewer ignores keys typed into inputs, and the toggle is made of two: pass search and details on
-    if (ev.target.name === 'floorplan-view' && ['/', 'p', 'P'].includes(ev.key) && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
-      ev.stopImmediatePropagation(); ev.preventDefault();
-      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ev.key, bubbles: true, cancelable: true }));
-      return;
-    }
     if (root.hidden || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (SC.isTyping(ev.target) || ev.target.closest?.('#palette, #modal')) return;
     if (ev.key === 'Escape') { ev.stopImmediatePropagation(); setView(false); return; }
     if (['Backspace', 'f', 'F', '+', '=', '-', 'Enter', 'ArrowLeft', 'ArrowRight'].includes(ev.key)) ev.stopImmediatePropagation();
   }, true);
+  // someone who chose Domain gets it again, unless the address already says where to go
+  if (SC.store.get('layout', 'structural') === 'domain' && !/(^|&)(v|s|d)=/.test(location.hash.slice(1))) { const p = params(); p.set('d', '1'); history.replaceState(null, '', '#' + p); }
   sync();
 })();

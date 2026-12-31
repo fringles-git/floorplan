@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.11.34 (2026-12-31)
+
+- Fixed: on a file card marked both **Open** and **Partly there**, the second mark was cut off.
+- Fixed: opening **Progress** drew a focus box around its title.
+
+## 0.11.33 (2026-12-31)
+
+- **A lighter top bar.** Search, the Blueprint / Real app switch, Health, **View** and **More**. Nothing else, and buttons keep their words at every size: on a narrow screen View, then Health, move into More instead.
+- **View** is one menu for how the map looks right now: Structural or Domain, View as, cards, connection lines and highlights.
+- **One Settings page** with everything you can set: Appearance, Map, Panels and About. View and Settings change the same choices, so they always agree. The page has its own address, so Back closes it. Structural or Domain is now remembered.
+- **More** holds what you use now and then: Flows, Screens, Recent work, the lens, tracer and radar, Export, Start here, Settings, shortcuts and What's new. The keys still work. The theme is under Settings, Appearance, or press **T**.
+- **A Legend on the map**, bottom left: which connections to show, and what each plan status means.
+- The details panel opens and closes from a tab on its own edge. The zoom buttons stay on the map on phones too.
+- **What's new is in the map**, and starts at the version you have. It used to leave for GitHub without saying so, and could show an older list. Links that do leave say so.
+- Cards always count files. A part with smaller parts inside counted those instead, so two cards couldn't be compared. Lines of code are in Deep Dive.
+- With names only, cards keep the icon that says where they stand in the plan.
+
+## 0.11.32 (2026-12-31)
+
+- **Blueprint and Real app are now one map seen two ways.** The switch used to open a full-screen list over the map. Now both sides are the map, and parts stay where they are when you switch, so you see the same building filling in.
+  - **Every card says where it stands:** exists, partly there, in another place, not built yet, or not in the plan. What isn't built yet is a dashed card on the real app; what nobody planned is a dotted card on the blueprint. Each can be turned off in Settings.
+  - **Open endpoints** the plan keeps for some people are marked on their card, their file and their part, on both sides.
+  - **The details panel** starts with the same answer, with the planned and the real path, and **Request what's missing**. It was called "Build what's missing", but it prepares a request to copy; it doesn't build.
+- **Progress**, a list beside the map, replaces the full-screen page. Open it from the count at the bottom left. Click a row to go to its card, or pick a kind to dim everything else. Files and endpoints are counted apart, under the same systems as the map, and the outside services left out are named.
+- Fixed: clicking an endpoint in the comparison no longer switches sides. The side is in the address, so Back and shared links keep it.
+- Fixed: on a blueprint, Review no longer has an Architecture tab saying nothing was found. A plan has no imports, so nothing had been checked.
+- Exported copies and pictures still leave the comparison out.
+
 ## 0.11.31 (2026-12-31)
 
 - **Blueprint / Real app: see how far the build is from the plan.** A project with a plan (`floorplan/plan.json`, drawn from your PRD) gets a switch in the top bar. It lists every planned part with its files and endpoints: there, partly there, in another place, or not built yet. It also lists what was built without being planned. It works on the blueprint and on the map of the real code.

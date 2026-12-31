@@ -6,8 +6,9 @@
   if (!SC) return;
   const G = SC.graph;
   // pages that only bounce you elsewhere have nothing behind them worth a board
-  const screens = (G.screens || []).filter((s) => s && s.url && Array.isArray(s.behind) && s.behind.length && !(s.behind.length < 2 && /redirect/i.test(`${s.name} ${s.description}`)));
-  if (!screens.length) return;
+  const shownScreens = () => (G.screens || []).filter((s) => s && s.url && Array.isArray(s.behind) && s.behind.length && !(s.behind.length < 2 && /redirect/i.test(`${s.name} ${s.description}`)));
+  const screens = shownScreens(); // refilled when the lens changes: the plan's screens, or the real app's
+  if (!screens.length && !SC.gap?.other.screens.length) return;
   const { h, hk } = SC;
 
   const style = document.createElement('style');
@@ -29,16 +30,19 @@
   const topLabel = new Map(G.nodes.filter((n) => !n.parent).map((n) => [n.id, n.label]));
   const appName = (id) => topLabel.get(id) || (id === 'unassigned' ? 'Other' : id);
   const byApp = new Map();
-  for (const s of screens) { if (!byApp.has(s.app)) byApp.set(s.app, []); byApp.get(s.app).push(s); }
   const byFile = new Map();
-  for (const s of screens) { if (!byFile.has(s.file)) byFile.set(s.file, []); byFile.get(s.file).push(s); }
   // which screens each card shows up behind (for "Shown on these screens" in the details panel)
   const usedBy = new Map();
-  for (const s of screens) for (const b of s.behind) {
-    if (b.kind === 'screen' || b.id === 'f:' + s.file) continue;
-    if (!usedBy.has(b.id)) usedBy.set(b.id, []);
-    usedBy.get(b.id).push(s);
+  function sortOut() {
+    for (const m of [byApp, byFile, usedBy]) m.clear();
+    const add = (m, k, s) => { if (!m.has(k)) m.set(k, []); m.get(k).push(s); };
+    for (const s of screens) {
+      add(byApp, s.app, s); add(byFile, s.file, s);
+      for (const b of s.behind) if (b.kind !== 'screen' && b.id !== 'f:' + s.file) add(usedBy, b.id, s);
+    }
   }
+  sortOut();
+  SC.on('lens', () => { screens.splice(0, screens.length, ...shownScreens()); sortOut(); closeMenu(); });
 
   function showScreen(s) {
     closeMenu();
@@ -55,7 +59,7 @@
   menu.className = 'menu glass';
   document.body.appendChild(menu);
   let btn = null;
-  const many = screens.length > 8;
+  const many = () => screens.length > 8;
 
   function renderList(q = '') {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -75,7 +79,7 @@
     list.querySelector('.sc-r')?.classList.add('on');
   }
   function renderMenu() {
-    menu.innerHTML = `${many ? '<div class="sc-f"><input id="sc-q" placeholder="Find a screen…" spellcheck="false" autocomplete="off"></div>' : ''}<div class="sc-l"></div>`;
+    menu.innerHTML = `${many() ? '<div class="sc-f"><input id="sc-q" placeholder="Find a screen…" spellcheck="false" autocomplete="off"></div>' : ''}<div class="sc-l"></div>`;
     renderList('');
     const input = menu.querySelector('#sc-q');
     if (!input) return;
@@ -100,7 +104,7 @@
     menu.querySelector('#sc-q')?.focus();
   }
   function place() {
-    const r = btn.getBoundingClientRect();
+    const r = document.getElementById('more-btn').getBoundingClientRect(); // its own row is in the More menu
     const w = Math.min(340, innerWidth - 16); // never wider than the screen
     menu.style.top = r.bottom + 8 + 'px';
     menu.style.width = w + 'px';
@@ -109,7 +113,7 @@
   function closeMenu() { menu.classList.remove('open'); }
   const isOpen = () => menu.classList.contains('open');
 
-  btn = SC.addHeaderButton({ id: 'screens-btn', label: 'Screens', icon: 'ui', title: 'Pick a screen of the app to see everything behind it', onClick: () => (isOpen() ? closeMenu() : openMenu()) });
+  btn = SC.addHeaderButton({ id: 'screens-btn', label: 'Screens', icon: 'ui', more: true, group: 'go', order: 1, title: 'Pick a screen of the app to see everything behind it', onClick: () => (isOpen() ? closeMenu() : openMenu()) });
   window.addEventListener('pointerdown', (ev) => { if (isOpen() && !menu.contains(ev.target) && !btn.contains(ev.target)) closeMenu(); }, true);
   window.addEventListener('keydown', (ev) => {
     if (!isOpen()) return;

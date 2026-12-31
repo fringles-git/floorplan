@@ -113,12 +113,11 @@ test('a shared copy carries the generated tour only when flows are included', ()
 
 const asset = (p) => fs.readFileSync(path.join(SKILL, 'assets', p), 'utf8');
 
-test('the Filters menu offers the three views as radio buttons, in place of the old switch', () => {
-  const html = asset('viewer.html');
+test('View as offers the three views as radio buttons, in the View menu and on the Settings page', () => {
+  const html = asset('viewer.html'), settings = asset('ui/65-settings.js');
   for (const [id, name] of [['overview', 'Overview'], ['learn', 'Learn'], ['deep', 'Deep Dive']]) assert.ok(html.includes(`['${id}', '${name}',`), name);
-  assert.match(html, /<input type="radio" name="floorplan-persona"/);
-  assert.match(html, /<legend>View as<\/legend>/);
-  assert.doesNotMatch(html, /Show technical detail<\/span>/);
+  assert.match(settings, /id: 'persona', page: 'map', view: 'View as', name: 'View as'[^\n]*choices: SC\.personas/);
+  assert.match(settings, /<input type="radio" name="\$\{at\}-\$\{p\.id\}"/);
   assert.match(html, /store\.set\('persona', persona\)/);
 });
 

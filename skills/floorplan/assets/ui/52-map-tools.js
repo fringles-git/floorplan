@@ -29,15 +29,7 @@
 :root[data-map-style="signal"] { --grid: color-mix(in srgb, var(--k-http) 12%, var(--bg)); }
 svg[data-map-style="signal"] .edge .trace { stroke-opacity: .82; }
 svg[data-map-style="signal"] .card:not(.connector) { border: 1px solid color-mix(in srgb, var(--k-http) 28%, transparent); }
-#map-tools-menu { position: fixed; z-index: 36; top: calc(var(--hh, 64px) + 4px); right: 12px; width: min(300px, calc(100vw - 24px)); padding: 8px; border-radius: 16px; }
-#map-tools-menu[hidden], #map-lens[hidden], #map-tracer[hidden], #map-radar[hidden] { display: none; }
-#map-tools-menu .mt-group { padding: 6px 0; border-top: 1px solid var(--hair); }
-#map-tools-menu .mt-title { display: block; padding: 4px 10px 6px; color: var(--text-3); font-size: 10px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; }
-#map-tools-menu button, .mt-panel button { border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
-#map-tools-menu button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 38px; padding: 7px 10px; border-radius: 10px; text-align: left; }
-#map-tools-menu button:hover, #map-tools-menu button:focus-visible, .mt-panel button:hover, .mt-panel button:focus-visible { background: rgba(var(--ink), .07); outline: none; }
-#map-tools-menu button[aria-checked="true"] { color: var(--k-http); }
-#map-tools-menu kbd { color: var(--text-3); font: 10px var(--mono); }
+#map-lens[hidden], #map-tracer[hidden], #map-radar[hidden] { display: none; }
 .mt-panel { position: fixed; z-index: 34; top: calc(var(--hh, 64px) + 12px); right: 16px; width: min(340px, calc(100vw - 32px)); max-height: min(70vh, 620px); overflow: auto; padding: 12px; border-radius: var(--r-panel); }
 .mt-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 2px 2px 10px; border-bottom: 1px solid var(--hair); }
 .mt-head strong { display: block; font-size: 13px; font-weight: 600; }
@@ -73,12 +65,11 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
 #map-radar .radar-viewport { fill: color-mix(in srgb, var(--k-http) 12%, transparent); stroke: var(--k-http); stroke-width: 2; vector-effect: non-scaling-stroke; cursor: move; }
 #map-radar .radar-foot { display: flex; align-items: center; justify-content: space-between; padding: 7px 2px 0; color: var(--text-3); font-size: 10.5px; }
 @media (max-width: 700px) {
-  #map-tools-menu { left: 8px; right: 8px; width: auto; top: calc(var(--hh, 56px) + 4px); }
   .mt-panel { left: 8px; right: 8px; width: auto; top: calc(var(--hh, 56px) + 8px); max-height: 56vh; }
   #map-radar { left: 8px; bottom: 82px; width: min(180px, calc(100vw - 16px)); }
   #map-radar svg { height: 102px; }
 }
-@media (prefers-reduced-motion: reduce) { .mt-panel, #map-tools-menu, .mt-panel * { animation: none !important; transition: none !important; } }`;
+@media (prefers-reduced-motion: reduce) { .mt-panel, .mt-panel * { animation: none !important; transition: none !important; } }`;
   const styleTag = document.createElement('style');
   styleTag.textContent = styleText;
   document.head.appendChild(styleTag);
@@ -93,9 +84,7 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
     }
     for (const [key, value] of Object.entries(styleVars[name])) root.style.setProperty(key, value);
     if (persist) SC.store.set('mapStyle', name);
-    const current = document.querySelector('#map-tools-menu [data-style-option][aria-checked="true"]');
-    current?.setAttribute('aria-checked', 'false');
-    document.querySelector(`#map-tools-menu [data-style-option="${name}"]`)?.setAttribute('aria-checked', 'true');
+    dispatchEvent(new Event('floorplan:prefs'));
     document.getElementById('map-tools-status').textContent = `Visual style: ${STYLE_LABELS[name]}.`;
     return name;
   }
@@ -107,34 +96,11 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
     SC.toast(`Style: ${STYLE_LABELS[next]}`);
   }
 
-  const trigger = SC.addHeaderButton({
-    id: 'btn-explore',
-    label: 'Explore',
-    icon: 'spark',
-    title: 'Lens, tracing, radar and styles',
-    onClick: () => (menu.hidden ? openMenu() : closeMenu(true)),
-  });
-  trigger.setAttribute('aria-haspopup', 'menu');
-  trigger.setAttribute('aria-controls', 'map-tools-menu');
-  trigger.setAttribute('aria-expanded', 'false');
-  trigger.setAttribute('aria-keyshortcuts', 'L R M S');
-
-  const menu = document.createElement('div');
-  menu.id = 'map-tools-menu';
-  menu.className = 'menu glass';
-  menu.setAttribute('role', 'menu');
-  menu.setAttribute('aria-label', 'Map exploration');
-  menu.hidden = true;
-  menu.innerHTML = `
-    <div class="mt-group"><span class="mt-title">Explore the map</span>
-      <button type="button" role="menuitem" data-open-lens>Semantic Lens <kbd>L</kbd></button>
-      <button type="button" role="menuitem" data-open-tracer>Route / Reach tracer <kbd>R</kbd></button>
-      <button type="button" role="menuitem" data-toggle-radar>Semantic Radar <kbd>M</kbd></button>
-    </div>
-    <div class="mt-group"><span class="mt-title">Visual style · cycle with S</span>
-      ${STYLE_NAMES.map((name) => `<button type="button" role="menuitemradio" data-style-option="${name}" aria-checked="false">${STYLE_LABELS[name]}</button>`).join('')}
-    </div>`;
-  document.body.appendChild(menu);
+  // three rows in the More menu; the map's style is on the Settings page
+  const tool = (id, label, icon, key, order, onClick) => { const b = SC.addHeaderButton({ id, label, svg: icon, key, more: true, group: 'explore', order, onClick }); b.setAttribute('aria-keyshortcuts', key); return b; };
+  tool('tool-lens', 'Semantic Lens', '<circle cx="10" cy="10" r="6"/><path d="m20 20-5.6-5.6M10 7v6M7 10h6"/>', 'L', 0, () => togglePanel(lensPanel));
+  tool('tool-tracer', 'Route / Reach tracer', '<circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h6a4 4 0 0 0 0-8h-2a4 4 0 0 1 0-6h6"/>', 'R', 1, () => togglePanel(tracerPanel));
+  tool('tool-radar', 'Semantic Radar', '<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="6" height="5" rx="1"/>', 'M', 2, () => toggleRadar());
 
   const status = document.createElement('div');
   status.id = 'map-tools-status';
@@ -195,31 +161,20 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
   radarViewport.setAttribute('rx', '4');
   radarSvg.append(radarEdges, radarNodes, radarViewport);
 
-  function openMenu() {
-    SC.closeMenus();
-    closeExportMenu();
-    menu.hidden = false;
-    menu.classList.add('open'); // .menu is display: none until .open
-    trigger.setAttribute('aria-expanded', 'true');
-    menu.querySelector('button')?.focus();
-  }
-  function closeMenu(restore = false) {
-    menu.hidden = true;
-    menu.classList.remove('open');
-    trigger.setAttribute('aria-expanded', 'false');
-    if (restore) trigger.focus();
-  }
   function closeExplorerPanels() {
     lensPanel.hidden = true;
     tracerPanel.hidden = true;
-    closeMenu();
+  }
+  function toggleRadar() {
+    closeExportMenu();
+    radarPanel.hidden = !radarPanel.hidden;
+    syncRadar();
   }
   function closeExportMenu() {
     const exportButton = document.getElementById('btn-export');
     if (exportButton?.getAttribute('aria-expanded') === 'true') exportButton.click();
   }
   function togglePanel(panel) {
-    closeMenu();
     closeExportMenu();
     if (panel === lensPanel) {
       tracerPanel.hidden = true;
@@ -451,32 +406,6 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
     sync();
   });
 
-  menu.addEventListener('click', (event) => {
-    const item = event.target.closest('button');
-    if (!item) return;
-    if (item.hasAttribute('data-open-lens')) togglePanel(lensPanel);
-    else if (item.hasAttribute('data-open-tracer')) togglePanel(tracerPanel);
-    else if (item.hasAttribute('data-toggle-radar')) {
-      closeMenu();
-      closeExportMenu();
-      radarPanel.hidden = !radarPanel.hidden;
-      syncRadar();
-    } else if (item.dataset.styleOption) {
-      applyStyle(item.dataset.styleOption);
-      closeMenu(true);
-    }
-  });
-  menu.addEventListener('keydown', (event) => {
-    const items = [...menu.querySelectorAll('button:not(:disabled)')];
-    const index = items.indexOf(document.activeElement);
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      items[(index + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
-      event.preventDefault();
-    } else if (event.key === 'Home' || event.key === 'End') {
-      items[event.key === 'Home' ? 0 : items.length - 1]?.focus();
-      event.preventDefault();
-    }
-  });
 
   svg.addEventListener('click', (event) => {
     if (state.routeMode !== 'route' || tracerPanel.hidden) return;
@@ -527,18 +456,12 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
 
   document.addEventListener('pointerdown', (event) => {
     const pickingRoute = state.routeMode === 'route' && !tracerPanel.hidden && event.target.closest('#svg');
-    if (!menu.hidden && !menu.contains(event.target) && !trigger.contains(event.target)) closeMenu();
-    if (!lensPanel.hidden && !lensPanel.contains(event.target) && !trigger.contains(event.target)) {
-      if (!event.target.closest('[data-open-lens]')) lensPanel.hidden = true;
-    }
-    if (!tracerPanel.hidden && !tracerPanel.contains(event.target) && !trigger.contains(event.target) && !pickingRoute) {
-      if (!event.target.closest('[data-open-tracer]')) tracerPanel.hidden = true;
-    }
+    if (!lensPanel.hidden && !lensPanel.contains(event.target) && !event.target.closest('#tool-lens, #more-btn')) lensPanel.hidden = true;
+    if (!tracerPanel.hidden && !tracerPanel.contains(event.target) && !event.target.closest('#tool-tracer, #more-btn') && !pickingRoute) tracerPanel.hidden = true;
   }, true);
   window.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && (!menu.hidden || !lensPanel.hidden || !tracerPanel.hidden || !radarPanel.hidden)) {
-      if (!menu.hidden) closeMenu(true);
-      else if (!lensPanel.hidden) lensPanel.hidden = true;
+    if (event.key === 'Escape' && (!lensPanel.hidden || !tracerPanel.hidden || !radarPanel.hidden)) {
+      if (!lensPanel.hidden) lensPanel.hidden = true;
       else if (!tracerPanel.hidden) tracerPanel.hidden = true;
       else radarPanel.hidden = true;
       event.preventDefault();
@@ -553,13 +476,10 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
     else if (key === 'r') { event.preventDefault(); togglePanel(tracerPanel); }
     else if (key === 'm') {
       event.preventDefault();
-      closeMenu();
-      closeExportMenu();
-      radarPanel.hidden = !radarPanel.hidden;
-      syncRadar();
+      toggleRadar();
     }
     else if (key === 's') { event.preventDefault(); cycleStyle(); }
-    else if (key === 't') { event.preventDefault(); document.getElementById('theme-toggle')?.click(); }
+    else if (key === 't') { event.preventDefault(); window.FloorplanThemeNext?.(); }
   }, true);
 
   SC.on('render', () => {
@@ -589,7 +509,8 @@ svg.map-tools-active .node.mt-dim .arch-count { opacity: 1 !important; }
     closePanels() {
       closeExplorerPanels();
       radarPanel.hidden = true;
-      trigger.setAttribute('aria-expanded', 'false');
     },
+    style: () => document.documentElement.getAttribute('data-map-style') || 'signal',
+    setStyle: (name) => applyStyle(name),
   });
 })();

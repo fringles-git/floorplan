@@ -4,14 +4,16 @@
 // ready prompt to build just that part, following the plan. Talks to the viewer only through window.Floorplan.
 (() => {
   const SC = window.Floorplan;
-  const BP = SC && SC.graph.meta.blueprint;
+  const BP = SC && (SC.graph.meta.blueprint || SC.gap?.plan);
   if (!BP) return;
+  const GAP = !!SC.gap; // the plan has its code beside it: cards and the panel say where each part stands (47-plan-gap.js)
+  const onPlan = () => !GAP || SC.lens() === 'plan';
   const { h } = SC;
   const Cap = (t) => t[0].toUpperCase() + t.slice(1);
   const A = SC.agent || { name: 'Claude', app: 'Claude Code' };
   const G = SC.graph;
 
-  document.documentElement.classList.add('blueprint');
+  if (!GAP) document.documentElement.classList.add('blueprint');
   const style = document.createElement('style');
   style.textContent = `
     /* planned, not built: a dashed outline on every card */
@@ -25,7 +27,7 @@
   // a "Blueprint" pill beside the breadcrumb
   const addPill = () => {
     const k = document.querySelector('header .hl');
-    if (!k || k.querySelector('.bp-pill')) return;
+    if (GAP || !k || k.querySelector('.bp-pill')) return; // the switch already says which side this is
     k.insertAdjacentHTML('beforeend', '<span class="bp-pill" title="Planned, not built yet: every card is a part the system would need.">Blueprint</span>');
   };
   SC.on('render', addPill);
@@ -36,16 +38,16 @@
   const whoMay = (r) => !r.access ? 'who may use it isn’t decided yet: ask me'
     : `for ${r.access === 'signed-in' && r.who ? r.who : ACCESS[r.access] || r.access}${r.publicBecause ? `, because ${r.publicBecause.replace(/\.$/, '')}` : ''}`;
 
-  SC.addPanelSection('overview', () => ({
+  SC.addPanelSection('overview', () => (onPlan() ? {
     html: `<div class="sec"><h3>Blueprint</h3>
-      <p class="pd">Planned${BP.source ? ` from <b>${h(BP.source)}</b>` : ''}, not built yet. Every dashed card is a part the system would need.${SC.exported ? '' : ` Pick one and choose <b>Build this with ${h(A.name)}</b> to start on it.`}</p>
+      <p class="pd">Planned${BP.source ? ` from <b>${h(BP.source)}</b>` : ''}${GAP ? '. Solid cards exist; dashed ones are still to build.' : `, not built yet. Every dashed card is a part the system would need.${SC.exported ? '' : ` Pick one and choose <b>Build this with ${h(A.name)}</b> to start on it.`}`}</p>
       ${BP.stack?.length ? `<div class="tags" style="margin-top:10px">${BP.stack.map((s) => `<span class="tag">${h(s)}</span>`).join('')}</div>` : ''}
       ${BP.assumptions?.length ? `<h3 style="margin-top:14px">Assumptions</h3><ul class="bp-list">${BP.assumptions.map((a) => `<li>${h(a)}</li>`).join('')}</ul>` : ''}
     </div>`,
-  }));
+  } : ''));
 
   /** The planned files inside an item (a part, a folder or one file). */
-  const filesIn = (id) => G.files.filter((f) => id === 'f:' + f.p || SC.chain('f:' + f.p).includes(id));
+  const filesIn = (id) => G.files.filter((f) => !f.ghost).filter((f) => id === 'f:' + f.p || SC.chain('f:' + f.p).includes(id));
   function buildPrompt(id) {
     const i = SC.info(id);
     const fl = filesIn(id);
@@ -74,17 +76,19 @@
     ].filter((x) => x !== '').join('\n');
   }
 
+  window.FloorplanBuildPrompt = buildPrompt;
   SC.addPanelSection('item', (id) => {
+    if (!onPlan()) return '';
     if (!id || typeof id !== 'string') return '';
     // an endpoint: who the plan lets use it
     if (id.startsWith('r:')) {
       const r = SC.routes[+id.slice(2)];
-      if (!r) return '';
+      if (!r || r.ghost) return '';
       const text = !r.access ? `Not decided yet.${SC.graph.health ? ' The design review lists it.' : ''}` : `${Cap(r.access === 'signed-in' && r.who ? r.who : ACCESS[r.access] || r.access)}.${r.publicBecause ? ` Open on purpose: ${r.publicBecause}` : ''}`;
       return `<div class="sec"><h3>Who may use it</h3><p class="pd">${h(text)}</p></div>`;
     }
     const i = SC.info(id);
-    if (SC.exported || !i || (i.type === 'node' && i.n.kind === 'external') || !filesIn(id).length) return '';
+    if (GAP || SC.exported || !i || (i.type === 'node' && i.n.kind === 'external') || !filesIn(id).length) return '';
     return {
       html: `<div class="sec"><h3>Build it</h3><p class="pd">A ready request for ${h(A.app)} to build ${i.type === 'file' ? 'this file' : 'this part'} the way the plan describes.</p>
         <div class="actions"><button class="btn soft" data-bp-build>${SC.iconI('spark')}Build this with ${h(A.name)}</button></div></div>`,

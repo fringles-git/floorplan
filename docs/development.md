@@ -33,7 +33,7 @@ skills/floorplan/
     lib/           extraction, import resolution, Nuxt auto-imports, route matching, Health, screens, which agent is running, helpers
   assets/
     viewer.html    the map (template the build fills in)
-    ui/            viewer extensions: Theme button, blueprints, the plan next to the code, glossary, Health, recent work, Architecture panel, screens, tour, waitlist card
+    ui/            viewer extensions: theme, View menu and Settings page, blueprints, the plan next to the code, glossary, Health, recent work, Architecture panel, screens, tour, waitlist card
     graph-query.js shared map lookups (viewer, query.mjs, Ask instructions)
     serve.mjs      copied into each project's floorplan/ folder; answers through Claude Code or Codex
     page-safety.mjs  the one way data and code go into a page's <script> blocks, and its Content-Security-Policy
@@ -42,6 +42,7 @@ skills/floorplan/
     logo.png, favicon.png
     vendor/        bundled layout engine (elkjs) and fonts, with their licenses
 tests/                 regression tests and the sample projects they map
+tools/whats-new.mjs    writes the last releases of CHANGELOG.md into the map's Settings > About page
 tools/checksums.mjs    writes CHECKSUMS.txt for a release, and checks an installed copy against it
 CHECKSUMS.txt          SHA-256 of every file the plugin runs from, as of the last release
 docs/                  these guides
@@ -121,7 +122,8 @@ The tests use Node's built-in test runner, so there's nothing to install (`npm t
 | `firebase.test.mjs` | Firebase Cloud Functions: callables and onRequest functions as endpoints, the website's calls to them, Screens, Health, background functions (React + Firebase sample in `fixtures/`) |
 | `serverless.test.mjs` | Serverless Framework: endpoints from `http` and `httpApi` events in `serverless.yml` and the files it includes with `${file(...)}`, short and long forms, each placed in its handler's file (through a re-export, or into the function a wrapper hands the request to), the website's requests reaching them, Health reading authorizers, API keys and checks handed to a wrapper (not a handler whose own name sounds like one), each address of a handler judged on its own, background functions in the summary, and YAML with CloudFormation tags, variables, anchors, junk, stray brackets and very long lines read quickly without failing, and sample configs in test folders and configs too big to read left out (sample in `fixtures/`) |
 | `blueprint.test.mjs` | a map planned from a PRD before any code exists: plan.json errors, endpoints and calls, Screens, the design review, refreshing and switching to the real code (sample PRD in `fixtures/`) |
-| `plan-gap.test.mjs` | the plan next to the code: the same answer from a blueprint and from a map of the code, moved files, endpoints left open, mapping a half-built app, and copies to share leaving it out |
+| `settings.test.mjs` | the one list of preferences behind View and Settings, what stays in the top bar, and What's new matching the changelog and the version |
+| `plan-gap.test.mjs` | the plan next to the code: the same answer from a blueprint and from a map of the code, moved files, endpoints left open, both sides under shared ids, mapping a half-built app, and copies and pictures leaving it out |
 | `blueprint-change.test.mjs` | changing a blueprint from the map: the agent's updated plan is checked, saved and highlighted, retried once when it fails the checks, and undone (stand-in CLI in `fixtures/fake-cli/`) |
 | `byte-order-mark.test.mjs` | JSON files that start with a byte order mark (as Windows PowerShell writes them) build, refresh, describe, plan and export like any other, while one that isn't JSON after it is still a named error |
 | `not-mapped.test.mjs` | the scan and the build say which kinds of file aren't on the map and how to add them, following `include` and counting `ignore`, and say nothing when everything is mapped |
@@ -213,8 +215,9 @@ An engine must be read-only in a way its CLI enforces, not only because the prom
    ```
 2. Add one to the last number of `version` (0.11.2 becomes 0.11.3), however big the change: this fork starts from upstream's 0.11.0 and stays on 0.11.x. Write it in `.claude-plugin/`, `.codex-plugin/`, `.copilot-plugin/` and `.cursor-plugin/plugin.json`, `gemini-extension.json`, and the version badge in `README.md`.
 3. Rename `## Unreleased` in `CHANGELOG.md` to `## X.Y.Z (YYYY-MM-DD)`.
-4. Write the release's fingerprints, after the version bump:
+4. Write the map's own What's new, then the release's fingerprints, after the version bump:
    ```bash
+   node tools/whats-new.mjs
    node tools/checksums.mjs
    ```
 5. Commit as `Floorplan X.Y.Z: <one-line headline>` and push `main`.

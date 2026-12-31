@@ -37,8 +37,9 @@ test('one press of + or − is a small step, the same on the buttons and the key
   assert.equal(viewer.match(/zoomBy\(1 \/ ZOOM_STEP\)/g).length, 2);
 });
 
-test('Theme, Start here and Export are rows in the More menu; the rest stay in the bar', () => {
-  for (const f of ['05-theme.js', '40-tour.js', '60-export.js']) assert.match(asset('ui', f), /addHeaderButton\(\{[^}]*\bmore: (?:true|'keep')/, f);
-  for (const f of ['20-health.js', '25-recent.js', '52-map-tools.js']) assert.doesNotMatch(asset('ui', f), /\bmore: true/, f);
+test('the bar holds Health, View and More; everything used now and then is a row in More', () => {
+  for (const f of ['25-recent.js', '30-screens.js', '40-tour.js', '52-map-tools.js', '60-export.js', '65-settings.js', '70-more.js']) assert.match(asset('ui', f), /addHeaderButton\(\{[^}]*\bmore: true/, f);
+  assert.doesNotMatch(asset('ui', '20-health.js'), /\bmore: true/);
+  assert.doesNotMatch(asset('ui', '05-theme.js'), /addHeaderButton/); // on the Settings page
   assert.match(viewer, /id="more-btn" title="More" aria-label="More" aria-expanded="false" aria-controls="more-menu"/);
 });

@@ -151,7 +151,7 @@ test('#tour=0 in the address keeps the tour from starting on its own, and is kep
   const run = (hash, container, sel) => {
     const pushed = [];
     const ctx = { location: { hash, pathname: '/floorplan/index.html', search: '' }, history: { pushState: (s, t, u) => pushed.push(u) }, URLSearchParams };
-    vm.runInNewContext(piece('function setHash(container, sel) {') + '\nsetHash(c, s);', Object.assign(ctx, { c: container, s: sel }));
+    vm.runInNewContext(piece('function setHash(container, sel) {') + '\nsetHash(c, s);', Object.assign(ctx, { c: container, s: sel, GAP: null, lens: 'host' }));
     return pushed[0];
   };
   assert.equal(run('#tour=0', 'n:api', 'f:shop-api/server.js'), '#tour=0&v=n%3Aapi&s=f%3Ashop-api%2Fserver.js', 'tour=0 stays when going inside a card');
@@ -203,7 +203,7 @@ test('ask=host stays in the address as people move around the map, like tour=0',
   const run = (hash, container, sel) => {
     const pushed = [];
     const ctx = { location: { hash, pathname: '/map.html', search: '' }, history: { pushState: (s, t, u) => pushed.push(u) }, URLSearchParams };
-    vm.runInNewContext(piece('function setHash(container, sel) {') + '\nsetHash(c, s);', Object.assign(ctx, { c: container, s: sel }));
+    vm.runInNewContext(piece('function setHash(container, sel) {') + '\nsetHash(c, s);', Object.assign(ctx, { c: container, s: sel, GAP: null, lens: 'host' }));
     return pushed[0];
   };
   assert.equal(run('#ask=host', 'n:api', null), '#ask=host&v=n%3Aapi');

@@ -11,7 +11,7 @@
 
 Floorplan draws a map of your app in plain English: every part, screen, file and web request, and how they connect. It shows what your plan still lacks, what your AI just changed, and what a stranger could reach. You don't need to read the code.
 
-[![Version](https://img.shields.io/badge/version-0.11.31-111?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.11.34-111?style=flat-square)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111?style=flat-square)](LICENSE)
 [![Node 18+](https://img.shields.io/badge/node-%E2%89%A518-111?style=flat-square)](https://nodejs.org)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-0-111?style=flat-square)](#how-it-works)
@@ -21,7 +21,7 @@ Floorplan draws a map of your app in plain English: every part, screen, file and
 </div>
 
 <p align="center">
-  <img src="docs/images/overview.png" alt="The map of Pawprint, a sample dog-walking app: the customer website asks the main server, which uses Postmark, Stripe and a database" width="100%">
+  <img src="docs/images/overview.png" alt="The map of Pawprint, a half-built dog-walking app: the customer website asks the main server, which uses Stripe, Postmark and a database. Each part is marked: two exist, the server is 10 of 13 files with an open endpoint, and Reminders is a dashed card, not built yet" width="100%">
 </p>
 <p align="center"><sub>Pawprint, a small sample app, used in every picture on this page.</sub></p>
 
@@ -86,9 +86,11 @@ After more work, say **"Update the floorplan."** Only what changed is read again
 
 ### See how far the build is from the plan
 
-<img src="docs/images/plan-gap.png" alt="The comparison for Pawprint: 17 of 21 planned files and 6 of 11 planned endpoints exist, 3 things were built without being planned, and each missing endpoint is listed under its part" width="100%">
+<img src="docs/images/plan-gap.png" alt="The Blueprint side of Pawprint's server, with the Progress list beside it: 17 of 21 planned files and 6 of 11 planned endpoints exist. On the map, the endpoints part is marked Open and 4 of 7, one file is in another place, and one isn't in the plan" width="100%">
 
-A map drawn from your PRD is a **blueprint**: every part, screen, file and endpoint the app would need. As the code arrives, the **Blueprint / Real app** switch shows what exists, what's partly there, what ended up in another place and what nobody planned. **Build what's missing** copies a request for only the pieces a part still lacks.
+A map drawn from your PRD is a **blueprint**: every part, screen, file and endpoint the app would need. Once there's code, **Blueprint** and **Real app** are two sides of the same map. The cards stay where they are, so switching shows the same building filling in.
+
+Every card says where it stands: it exists, it's partly there, it ended up in another place, it isn't built yet, or nobody planned it. **Open** marks an endpoint your plan keeps for some people that looks open to anyone. **Progress** lists it all beside the map, and **Request what's missing** prepares a request for your AI with only what a part still lacks.
 
 It compares names and addresses. It tells you something exists, not that it works.
 
@@ -101,7 +103,7 @@ It compares names and addresses. It tells you something exists, not that it work
 <p><b>Start from a screen.</b> Pick a page and see what's behind it, down to the database and outside services.</p>
 </td>
 <td width="50%" valign="top">
-<img src="docs/images/flow.png" alt="A guided flow, step 1 of 4: the booking page asks the booking endpoints">
+<img src="docs/images/flow.png" alt="A guided flow, step 1 of 5: the booking page asks the booking endpoints">
 <p><b>Play a flow.</b> Step through "booking a walk", or ask for a new one in your own words.</p>
 </td>
 </tr>
@@ -136,7 +138,7 @@ The map's own **Export** button also saves pictures (PNG, JPEG, WebP, SVG). An e
 - **Three levels of detail:** Overview, Learn (terms explained as you go) and Deep Dive.
 - **A Domain view** that lays the app out by what it does for people instead of how it's built.
 - **Your language:** the viewer's controls in English, French, Spanish, German, Japanese or Chinese (`--language fr`).
-- **A plainer map:** names only, fewer lines, no dots, no ask bar, under **More → Settings**.
+- **A plainer map:** names only, fewer lines, no dots, no ask bar, under **Settings → Map**.
 - **A folder of notes instead of code:** an Obsidian vault, an LLM wiki or a docs folder becomes a map, with broken links and orphan notes listed (`--knowledge <folder>`).
 - **Phones and tablets**, search that finds `getUserById` from `user by id`, and keyboard shortcuts.
 
@@ -150,10 +152,10 @@ This project started from [Hayden Smith's Floorplan](https://github.com/haydensc
 
 | | |
 |---|---|
-| **Plan and code** | The Blueprint / Real app switch, and mapping an app that's only half built |
+| **Plan and code** | Blueprint and Real app as two sides of one map, a status on every card, and mapping an app that's only half built |
 | **Health** | Sign-in checks judged by what they do, not by their name. Go and Spring endpoints covered, each method of a file judged on its own, many false alarms fixed |
 | **What it reads** | Endpoints in SvelteKit, Nuxt, Symfony, Vercel functions, chained Express routes and Go route groups; links across Rust workspaces; database tables |
-| **A calmer map** | Readable at first sight, endpoints in columns by method, a lighter top bar, settings for a plainer map |
+| **A calmer map** | Readable at first sight, five things in the top bar, one View menu, one Settings page, endpoints in columns by method |
 | **Understanding a change** | What a branch touches, architecture findings, "How does this reach…?" |
 | **Sharing** | Pictures, an explainer page, a pull request walkthrough, three kinds of diagram |
 | **Reliability** | A refresh re-reads only changed files, and a map is written whole or not at all |

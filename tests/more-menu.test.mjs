@@ -24,8 +24,11 @@ test('the saved settings are read safely, and the plainest map changes every one
   const { LOOK, PLAIN, readLook } = vm.runInNewContext(`${code}\n;({ LOOK, PLAIN, readLook })`);
   const same = (a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b));
   for (const bad of [null, undefined, 'x', 7, [], {}, { cards: 'huge', lines: '<b>' }]) same(readLook(bad), LOOK);
-  same(readLook(PLAIN), PLAIN);
-  for (const k of Object.keys(LOOK)) assert.notEqual(LOOK[k], PLAIN[k], k);
+  // what the plan and the real app show of each other isn't about how plain the map is
+  const ghosts = { missing: true, extras: true };
+  same(readLook(PLAIN), { ...PLAIN, ...ghosts });
+  same(readLook({ missing: false, extras: false }), { ...LOOK, missing: false, extras: false });
+  for (const k of Object.keys(LOOK).filter((x) => !(x in ghosts))) assert.notEqual(LOOK[k], PLAIN[k], k);
 });
 
 test('the name and description are in the breadcrumb, not over the map a second time', () => {
@@ -35,8 +38,12 @@ test('the name and description are in the breadcrumb, not over the map a second 
   assert.match(viewer, /<h1 class="sr" id="view-name">/);
 });
 
-test('the More menu has settings, shortcuts, what is new and about, and its links open safely', () => {
-  for (const label of ['Settings', 'Keyboard shortcuts', 'What’s new', 'About Floorplan']) assert.ok(more.includes(`'${label}'`), label);
-  assert.match(more, /target="_blank" rel="noopener"/);
-  assert.match(more, /haydenschmitty\/floorplan/);
+test('settings, shortcuts, what is new and about are in the More menu, and links out say so and open safely', () => {
+  const settings = asset('ui', '65-settings.js');
+  for (const label of ['Settings', 'What’s new', 'About Floorplan']) assert.ok(settings.includes(`'${label}'`), label);
+  assert.ok(more.includes("'Keyboard shortcuts'"));
+  assert.match(settings, /target="_blank" rel="noopener"/);
+  for (const link of ['Source code on GitHub', 'The original on GitHub', 'Every release, on GitHub']) assert.ok(settings.includes(link), link);
+  assert.match(settings, /haydenschmitty\/floorplan/);
+  assert.doesNotMatch(settings, /openWindow/); // What's new is on the page
 });

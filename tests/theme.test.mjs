@@ -87,14 +87,12 @@ test('an unknown saved value is ignored, and blocked storage still works for thi
   assert.equal(b.theme.get(), 'light');
 });
 
-test('the Theme button is in the built page with a plain label, a 44 px target and a visible focus ring', () => {
+test('the theme is chosen on the Settings page or with T, and a change is read out', () => {
   assert.match(html, /\/\* ui\/05-theme\.js \*\//);
-  assert.ok(html.includes('Theme: ${NAME[c]}. Press for ${WORD[NEXT[c]]}.'));
-  assert.ok(html.includes("auto: 'Auto (follows your device)'"));
-  assert.ok(html.includes("aria-keyshortcuts', 'T'"));
-  assert.match(html, /#theme-toggle \{[^}]*width: 44px; height: 44px;/);
-  assert.match(html, /#theme-toggle:focus-visible \{ outline: 2px solid/);
-  assert.match(html, /prefers-reduced-motion: reduce\) \{ #theme-toggle/);
+  assert.match(html, /choices: \[\['auto', 'Auto'\], \['light', 'Light'\], \['dark', 'Dark'\]\], get: \(\) => Theme\.get\(\)/);
+  assert.match(html, /key === 't'\) \{ event\.preventDefault\(\); window\.FloorplanThemeNext\?\.\(\); \}/);
+  assert.match(html, /status\.setAttribute\('role', 'status'\)/);
+  assert.match(html, /\.st-seg label:has\(:focus-visible\)[^{]*\{ outline: 2px solid/);
 });
 
 test('in Light, text on the red and amber Health chip is readable (4.5:1 or better)', () => {

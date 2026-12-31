@@ -13,9 +13,11 @@ The map is a board of cards connected by lines. Each card is a part of your app:
 | fit everything on screen | **F**, or the frame button bottom-left |
 | find anything | **/** or **Ctrl/⌘ K**, then type a name, file or URL |
 | see details | click a card; the panel on the right fills in |
-| show or hide the panel | **P**, or the panel button top-right |
+| show or hide the panel | **P**, or the tab on the panel's left edge |
 | read what the part you're in is for | **H**, or click its name (with the arrow) in the breadcrumb |
-| change the theme or settings, take the tour, export, see the shortcuts or what's new | the **More** button (three dots) top-right |
+| change how the map looks | **View** in the top bar |
+| open flows, screens or recent work, take the tour, export, change settings | **More** (three dots) top-right |
+| see what the lines and marks mean | **Legend**, bottom-left |
 | close a menu, stop a flow, clear a selection | **Esc** |
 
 Cards with no connection are laid out in rows to suit your screen. The details on cards simplify as you zoom out: the words get bigger, then the descriptions drop away, so the map stays readable from far away.
@@ -24,18 +26,22 @@ Cards with no connection are laid out in rows to suit your screen. The details o
 
 - **Drag** with one finger to pan, and **pinch** with two to zoom.
 - **Tap a card** to see its details in a sheet at the bottom. **Open** in the sheet goes inside the card. Tapping empty space, going in or up, or **Esc** puts the sheet away.
-- The top bar wraps onto two rows and its buttons show only their icons. On a phone the zoom buttons sit in the top row, and the breadcrumb shows only where you are; tap it to read the description.
+- The top bar wraps onto two rows. What doesn't fit moves into **More**: View first, then Health (a dot on More says something needs attention). On a phone the breadcrumb shows only where you are; tap it to read the description.
 
 Nothing changes with a mouse in a window 1000 px wide or wider. Phone and tablet support was built by [@menachem-kurkus](https://github.com/menachem-kurkus).
 
-## A plainer map
+## View and Settings
 
-**More** > **Settings** changes how much the map shows. **Plainest map** sets all four at once, and **Back to normal** undoes it. Your choices are remembered on this device.
+**View** changes how the map looks right now: its layout, how much detail it shows, its cards, its lines and what is highlighted. **More → Settings** has the same choices and the rest, on one page:
 
-- **Cards:** detailed, or names only, which makes them smaller so more of the map fits.
-- **Connection lines:** always, only for the card you point at or select, or hidden. To hide one kind of connection, use the filter button instead.
-- **Dotted background:** on or off.
-- **Ask bar:** shown or hidden. It comes back when you choose **Ask about this**.
+| Page | What's there |
+|---|---|
+| **Appearance** | theme, map style, dotted background |
+| **Map** | layout, View as, cards, connection lines, and what the blueprint and the real app show of each other |
+| **Panels** | details panel, Ask bar, highlights |
+| **About** | the version, what's new, and where Floorplan comes from |
+
+**Plainest map** (names only, lines on hover, no dots, no Ask bar) and **Back to normal** are under **Map**. Choices are remembered on this device, and Back or **Esc** returns to the map.
 
 ## Cards
 
@@ -102,9 +108,9 @@ Appears when Claude or Codex has just changed things. It lays the changed cards 
 Build with `--diff` to compare staged and unstaged changes with `HEAD`, or use `--base <ref>` to compare with another git ref. The map highlights changed cards at depth 0, direct callers at depth 1, and indirect callers at higher depths; unaffected cards are dimmed. The ignored `floorplan/diff-overlay.json` records affected files, screens and endpoints separately from **Recent work**.
 
 ### Explore the map
-Open **Explore** or use **L** for the Semantic Lens. One selected part kind highlights all its incoming and outgoing connections; two kinds show only direct connections between those kinds. Press **R** to trace a shortest directed path by clicking its start and end cards, or use **Upstream**/**Downstream** to follow the authored links from a selected card. To ask about two things that aren't on the same screen, right-click a card and choose **How does this reach…?**, then search for the other one: the shortest chain plays step by step. These are static map relationships, not runtime traces or impact claims. With a route or reach active, the Export menu offers the matching Route or Reach Share Card.
+The **Semantic Lens**, **Route / Reach tracer** and **Semantic Radar** are in **More**. Use **L** for the lens. One selected part kind highlights all its incoming and outgoing connections; two kinds show only direct connections between those kinds. Press **R** to trace a shortest directed path by clicking its start and end cards, or use **Upstream**/**Downstream** to follow the authored links from a selected card. To ask about two things that aren't on the same screen, right-click a card and choose **How does this reach…?**, then search for the other one: the shortest chain plays step by step. These are static map relationships, not runtime traces or impact claims. With a route or reach active, the Export menu offers the matching Route or Reach Share Card.
 
-Press **M** for the Semantic Radar: click its overview to jump, drag the viewport box to pan, or select a small card to navigate directly. **S** cycles between the Signal (default) and Classic visual styles; **T** cycles the theme: Auto (follows your device), Light and Dark. Both choices are saved in this browser.
+Press **M** for the Semantic Radar: click its overview to jump, drag the viewport box to pan, or select a small card to navigate directly. **S** cycles between the Signal (default) and Classic visual styles; **T** cycles the theme: Auto (follows your device), Light and Dark. Both are also under **Settings → Appearance**, and are saved in this browser.
 
 ### Screens
 Every page of your app that Floorplan detected. Pick one to see everything behind it: its components, the requests it makes, the server code that answers them, the data they touch, and outside services.
@@ -129,18 +135,18 @@ Guided walkthroughs of the app's main jobs, like "Checkout" or "Sign up". A flow
 
 **Request a new flow** lets you describe one in plain words ("how does a refund get back to the customer's card?"), and Claude or Codex traces it through the code. Flows you request are saved with the map.
 
-### Filters
-- **Show connections:** turn kinds of lines on or off (Uses, Web requests, Background jobs and so on).
-- **Structural / Domain** (header, on maps whose architecture.json has `domains`): Domain shows what the app does for the business, one lane per flow with its steps in order. Click a step to open the part, file or endpoint behind it; Back returns.
+### Legend, View and languages
+- **Legend** (bottom left): turn kinds of lines on or off (Uses, Web requests, Background jobs and so on). With a plan, it also says what each status means.
+- **Structural / Domain** (in **View**, on maps whose architecture.json has `domains`): Domain shows what the app does for the business, one lane per flow with its steps in order. Click a step to open the part, file or endpoint behind it; Back returns.
 - **Language:** build with `--language fr` (or `es`, `de`, `ja`, `zh`, `en`) for the map's main controls and explanations in that language. It is remembered in `floorplan/config.json`. Text without a translation stays in English.
 - **Pull request walkthrough:** `node <skill>/scripts/build.mjs . --pr-walkthrough` writes a Markdown summary of what your branch adds, changes and removes on the map, plus a light and a dark diagram, into `floorplan/`. `--base <ref>` picks another base than main. It reads commits, so commit first. A renamed file counts as one deleted and one added.
 - **Explainer:** `node <skill>/scripts/build.mjs . --explainer` writes `floorplan/explainer.html`, one offline page that explains the app flow by flow, with a diagram and source excerpts from the current commit. It prints cleanly to PDF. It includes code, so check it before sharing.
-- **View as** (under Filters) sets how much the map shows, and is remembered in this browser:
+- **View as** (in **View**) sets how much the map shows, and is remembered in this browser:
   - **Overview:** the big picture, without endpoints, metrics, architecture badges or the diff overlay.
   - **Learn:** plain words, with common terms explained on hover and patterns found in the code (webhooks, sign-in checks, retries and so on) explained in the details panel.
   - **Deep Dive:** developer terms (Imports, HTTP, Queues), each file's exports, and everything else.
 - **Show technical detail:** switch to developer terms (Imports, HTTP, Queues), and show each file's exports. The details panel's **Architecture** section (folded away in the other views) opens too: for a part, a small diagram of what's inside it and how those pieces use each other (**Larger view** when it doesn't fit), its entry points (what code outside imports from it, and its endpoints), its main classes with how many methods each has, counting what it gets from its base classes, and its biggest functions; for a file, an outline of its classes, methods and functions with their signatures, lines and sizes (private names behind **Show private names**), and what it imports and what imports it, by name and line; for a class, the classes it's built from with their methods. Each row opens the code in your editor. Signatures, sizes and methods are read for Python files; other languages show their top-level names.
-- **Highlight recent work:** turn the green highlights off for a clean map.
+- **Highlight** (in **View**): turn the green recent-work marks, or the diff overlay, off for a clean map.
 
 ## Asking questions
 
@@ -164,14 +170,24 @@ Everything above describes a map of existing code, which is what most maps are. 
 
 ### Blueprint or real app
 
-A project with a plan has a **Blueprint / Real app** switch in the top bar, before and after the code exists. One side is the map you have open; the other is the comparison: how many planned files and endpoints exist, then each part with its files marked *Exists*, *Partly there*, *In another place* or *Not built yet*.
+A project with a plan has a **Blueprint / Real app** switch in the top bar, before and after the code exists. Both sides are the map, with the same cards in the same places. **Blueprint** draws what was planned and how it should connect; **Real app** draws what the code has. Only the connections, and which part a moved file sits in, change.
 
-- Click a row to go to it on the map. On a map of the code, rows not built yet have nowhere to go.
-- **Only what's missing** hides the rest.
-- **Build what's missing** copies a request for Claude Code or Codex with only what that part lacks.
-- **Built, but not in the plan**, at the end, lists files and endpoints nobody planned.
+Each card says where it stands:
 
-It's as fresh as the last update, so ask for "update the floorplan" after building something. It shows what exists, not whether it works. Shared copies leave it out.
+| On the card | Means |
+|---|---|
+| **Exists**, solid | the planned file or endpoint is there |
+| **Partly there** (or "4 of 7" on a part), amber edge | some of it is there |
+| **In another place** | it's there, in another folder; the details panel has both paths |
+| **Not built yet**, dashed | planned, and not in the code |
+| **Not in the plan**, dotted edge | in the code, and nobody planned it |
+| **Open** | the plan keeps this endpoint for some people, but it looks open to anyone |
+
+- **The details panel** starts with the same answer, and **Request what's missing** prepares a request for Claude Code or Codex with only what that part lacks. It copies text; it doesn't build anything.
+- **Progress**, the count at the bottom left, opens a list beside the map. Click a row to go to its card. Pick **Not built yet**, **Partly there**, **In another place** or **Not in the plan** to dim everything else on the map. **Only what's missing** shortens the list.
+- **Settings → Map** turns off the dashed cards on the real app, or the dotted ones on the blueprint.
+
+It's as fresh as the last update, so ask for "update the floorplan" after building something. It shows what exists, not whether it works. Exported copies and pictures leave it out.
 
 ## Right-click menus
 
