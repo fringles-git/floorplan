@@ -59,7 +59,9 @@ Next time, only read what is newer than this.
 | 32 | CHANGE | P3 | fix | "How does this reach…?" is only in the right-click menu: add it to the details panel for keyboards and phones | second review of #54 | tested | merged, our PR #56 |
 | 33 | CHANGE | P1 | feat | Readable first view: loose cards in rows, bigger words when zoomed out, a heading that folds, a lighter top bar and ask bar, smaller zoom steps | asked while using it on Cocoon | tested | merged, our PR #57 |
 | 34 | CHANGE | P1 | feat | Name and description in the breadcrumb instead of over the map; More menu with settings for a plainer map, shortcuts, what's new and about | asked while using it on Cocoon | tested | merged, our PR #58 |
-| 35 | CHANGE | P2 | feat | Export menu: the interactive copy first, naming what can go in it; an empty health check greyed out instead of missing | the choices couldn't be found on Cocoon | tested | built, 0.11.30 |
+| 35 | CHANGE | P2 | feat | Export menu: the interactive copy first, naming what can go in it; an empty health check greyed out instead of missing | the choices couldn't be found on Cocoon | tested | merged, our PR #59 |
+| 36 | ADD | P1 | feat | Blueprint / Real app switch: what the plan has that the code doesn't, and the reverse | our request | tested | built, 0.11.31 |
+| 37 | CHANGE | P1 | fix | Mapping a half-built app with `--from-code` stopped on flows that point at planned files | found while building #36 | tested | built, 0.11.31 |
 | 22 | ADD | P3 | feat | Prisma models in the ERD | our roadmap | tested | merged, our PR #53 |
 
 **CI:** GitHub Actions has been disabled for the repo since about 2026-12-25. Since #38, PRs are merged on local Windows tests alone, with the owner's OK until it's back. When it's back, run the suite on `main` first.

@@ -70,6 +70,7 @@ function exportMap(include, extraFlows = []) {
     files: on.includes('notes') ? g.files : g.files.map(({ note, ...f }) => f),
   };
   delete out.dataModel; // the database tables: the map doesn't show them, so the copy doesn't carry them
+  delete out.gap; // how far along the plan is: yours to know, not part of a copy to share
   delete out.diffOverlay; // which files are changed on this computer right now: not for a copy to share
   if (!on.includes('flows')) { delete out.autoTour; delete out.domains; } // domains are walkthroughs too // the generated tour goes with the written one
   if (!on.includes('recent')) delete out.recent;

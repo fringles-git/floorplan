@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.31 (2026-12-31)
+
+- **Blueprint / Real app: see how far the build is from the plan.** A project with a plan (`floorplan/plan.json`, drawn from your PRD) gets a switch in the top bar. It lists every planned part with its files and endpoints: there, partly there, in another place, or not built yet. It also lists what was built without being planned. It works on the blueprint and on the map of the real code.
+  - **Build what's missing** on each part copies a request for only the pieces that part still lacks.
+  - An endpoint the plan keeps for signed-in people, but that Health finds open to anyone, is called out (on the map of the real code).
+  - It compares names and addresses, so it says what exists, not whether it works. Copies you share leave it out.
+- Fixed: `refresh.mjs --from-code` stopped with errors on an app that was only half built, because flows still pointed at planned files. Those steps are now left out until the code exists.
+
 ## 0.11.30 (2026-12-27)
 
 - **The choices for an exported copy are easier to find.** **Interactive copy** (it was "Single-HTML map") now comes first in the Export menu and says what you can include: flows, recent work, the health check.

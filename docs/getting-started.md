@@ -72,7 +72,7 @@ On the map:
 - Switch the Ask bar to **Change** to shape the plan ("also plan out refunds"). The map redraws with what changed highlighted, and **Undo** puts it back.
 - Each part has **Build this with Claude** (or Codex), a ready request to build just that part.
 
-Once the code exists, ask Claude or Codex to "map the real code now", and the blueprint becomes a normal map. See [Blueprints](how-it-works.md#blueprints) for how it works.
+As you build, the **Blueprint / Real app** switch shows [what exists and what's still missing](using-the-map.md#blueprint-or-real-app). Once there's enough code to look at, finished or not, ask Claude or Codex to "map the real code now", and the blueprint becomes a normal map that still remembers the plan. See [Blueprints](how-it-works.md#blueprints) for how it works.
 
 ## Open the map yourself
 

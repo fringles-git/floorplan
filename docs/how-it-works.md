@@ -117,7 +117,17 @@ Everything above is how Floorplan maps existing code, its main job. A blueprint 
 - Ask answers from the plan and the PRD, since there's no code to read;
 - the Ask bar's **Change** switch takes requests like "also plan out refunds": the agent returns the updated plan, the map's server checks it with `plan.mjs` and `build.mjs` (sending problems back once), saves it and redraws the map with the changes highlighted, and **Undo** puts the previous plan back. Each design review item's **Resolve on the map** fills in that request for you: an open question just needs your answer. The agent stays read-only: only the server writes, and only `plan.json`, `architecture.json` and `recent-work.json`.
 
-Updating a blueprint redraws it from `plan.json`. Once the code exists, `refresh.mjs --from-code` maps the real code instead, and `plan.json` stays.
+Updating a blueprint redraws it from `plan.json`. Once there is code, `refresh.mjs --from-code` maps the real code instead, and `plan.json` stays. The app doesn't have to be finished: flow steps that point at planned files not built yet are left out until they exist.
+
+### The plan and the real app
+
+While `plan.json` is there, every build sets it against the code (`lib/plan-gap.mjs`), whichever of the two the map is drawn from. For a blueprint, `plan.mjs` also scans the project's code into `.cache/code-scan.json`.
+
+- **Files** match by path. One that isn't there counts as *in another place* when exactly one other file has its name, the name isn't a common one like `index` or `page`, and, if endpoints were planned in it, at least one of them is in that file.
+- **Endpoints** match by method and address, whatever the changing parts are called (`/orders/:id` is `/orders/{orderId}`). A file whose planned endpoints aren't all found is *partly there*.
+- **Access**: on a map of the code, an endpoint planned for some people that Health finds open is marked.
+
+It looks at names and addresses, never at what the code does, so a file that exists may still be unfinished, and something built under another name shows as not built.
 
 ## Without an agent session
 
