@@ -44,7 +44,7 @@
 .st-list label:has(:checked) { background: rgba(var(--ink), .055); }
 .st-list input { flex: none; width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--accent, var(--on)); cursor: pointer; }
 .st-list small { display: block; margin-top: 2px; font-size: 12px; color: var(--text-3); }
-#view-menu { top: 44px; right: 0; width: 320px; max-height: calc(100vh - var(--hh, 64px) - 16px); overflow: auto; overscroll-behavior: contain; padding: 12px; }
+#view-menu { overscroll-behavior: contain; padding: 12px; } /* its place is with the other menus, in viewer.html */
 #view-menu h3 { margin: 14px 0 6px; font-size: 12px; font-weight: 600; color: var(--text-3); }
 #view-menu h3:first-child { margin-top: 0; }
 #view-menu .st-seg { display: flex; }

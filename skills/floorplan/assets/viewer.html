@@ -338,7 +338,7 @@ svg.dim .edge:not(.hl) { opacity: .1; }
 .menu { position: absolute; z-index: 30; min-width: 230px; padding: 6px; border-radius: 18px; display: none; transform-origin: top right; }
 .menu.open { display: block; animation: menuIn .22s var(--ease); }
 @keyframes menuIn { from { opacity: 0; transform: translateY(-4px) scale(.97); } }
-#flowmenu { top: 44px; right: 0; width: 320px; max-height: calc(100vh - var(--hh, 64px) - 16px); overflow: auto; }
+#flowmenu, #view-menu { top: 44px; right: 0; width: 320px; max-height: calc(100vh - var(--hh, 64px) - 16px); overflow: auto; }
 #flowmenu .r { padding: 10px 12px; border-radius: 12px; cursor: pointer; transition: background .15s var(--ease); }
 #flowmenu .r:hover { background: rgba(var(--ink), .07); }
 #flowmenu .r b { font-weight: 500; display: block; }
@@ -686,7 +686,9 @@ html.wk svg.dim .node:not(.hl) foreignObject { opacity: .28; }
   #loading { left: 50%; }
   /* menus open as full-width cards under the bar */
   #flowmenu, #view-menu { left: 8px; right: 8px; width: auto; }
-  #corner { left: 8px; bottom: 76px; }
+  #corner { left: 8px; bottom: 76px; max-width: calc(100% - 16px); gap: 6px; }
+  #corner > button { padding: 0 11px 0 9px; gap: 6px; }
+  body:has(#legend.open) #btn-panel { display: none; }
   body:not(.no-panel) #corner { display: none; }
   #legend { left: 8px; right: 8px; bottom: 128px; width: auto; }
   body #btn-panel, body.no-panel #btn-panel { right: 0; top: calc(var(--hh, 56px) + 164px); z-index: 6; }
