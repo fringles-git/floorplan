@@ -258,6 +258,9 @@ body.no-recent .rw { display: none; }
 body.no-recent .card.recent, body.no-recent .card.recent-in { box-shadow: var(--shadow-card); }
 svg.lod-low .rw { font-size: 18px; padding: 6px 12px; }
 .diff-depth { flex: none; color: var(--k-http); background: color-mix(in srgb, var(--k-http) 14%, transparent); border-radius: 999px; padding: 4px 7px; font-size: 10px; font-weight: 650; line-height: 1; }
+/* a file card has no room for its size beside two marks, and the marks matter more */
+.card.file .foot:has(.gap-b + .gap-b) .meta { display: none; }
+.card.file .foot:has(.gap-b + .gap-b) { justify-content: flex-end; }
 /* the plan and the real app: what exists is solid, what doesn't yet is a dashed ghost */
 .gap-b { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 5px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1.2; white-space: nowrap; color: var(--text-2); background: rgba(var(--ink), .07); }
 .gap-b svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }

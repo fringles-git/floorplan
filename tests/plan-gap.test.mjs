@@ -218,3 +218,7 @@ test('planned files that no part claims still get a place, and never stop the ma
     assert.equal(g.gap.other.files.find((f) => f.p === 'jobs/reminders.ts').n, 'unassigned');
   } finally { cleanup(root); }
 });
+
+test('a file card with two marks gives them the room its size would take', () => {
+  assert.match(fs.readFileSync(path.join(SKILL, 'assets', 'viewer.html'), 'utf8'), /\.card\.file \.foot:has\(\.gap-b \+ \.gap-b\) \.meta \{ display: none; \}/);
+});

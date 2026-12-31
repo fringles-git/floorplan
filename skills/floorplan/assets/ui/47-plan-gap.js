@@ -36,6 +36,7 @@
 .pg-head { flex: none; padding: 14px 16px 12px; border-bottom: 1px solid var(--hair); }
 .pg-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .pg-title h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--text); }
+#progress #pg-title:focus { outline: none; } /* focus lands here for screen readers; it isn't a control */
 .pg-title .btn { width: 36px; padding: 0; justify-content: center; }
 .pg-d { margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
 .pg-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
