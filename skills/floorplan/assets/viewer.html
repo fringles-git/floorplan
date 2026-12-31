@@ -104,7 +104,7 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 .kbd { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); background: rgba(var(--ink), .06); border-radius: 6px; padding: 1px 6px; line-height: 17px; }
 
 /* ---------- top bar: brand + path left, search centered, actions right ---------- */
-header { position: fixed; inset: 0 0 auto 0; height: 64px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 0 16px; z-index: 10; pointer-events: none;
+header { position: fixed; inset: 0 0 auto 0; height: 64px; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: 12px; padding: 0 16px; z-index: 10; pointer-events: none;
   background: linear-gradient(to bottom, rgba(var(--bg-rgb), .96) 35%, rgba(var(--bg-rgb), 0)); }
 header > * { pointer-events: auto; }
 .hl { display: flex; align-items: center; gap: 4px; min-width: 0; }
@@ -137,12 +137,29 @@ header > * { pointer-events: auto; }
 #search-btn .kbd { margin-left: auto; flex: none; }
 .rel { position: relative; }
 @media (min-width: 1000px) and (max-width: 1399px) and (pointer: fine) { .hr .btn { padding: 0 10px; gap: 6px; } .hr .btn.icon { padding: 0; } #crumbs button { max-width: 160px; } }
-#more-menu { top: 44px; right: 0; min-width: 220px; }
+#more-menu { top: 44px; right: 0; min-width: 250px; max-height: calc(100vh - var(--hh, 64px) - 16px); overflow: auto; overscroll-behavior: contain; }
+.mm-group:not(:empty) ~ .mm-group:not(:empty) { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--hair); }
+header #more-menu .btn .kbd, header #more-menu .btn .badge { margin-left: auto; }
+header #more-menu .btn .badge { position: static; }
+/* something that moved in here for want of room still says it needs attention */
+#more-btn { position: relative; }
+#more-btn.has-alert::after { content: ""; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--sev-high, var(--on)); }
+#corner { position: absolute; left: 16px; bottom: 84px; z-index: 3; display: flex; flex-wrap: wrap-reverse; align-items: center; gap: 8px; max-width: calc(100% - var(--pw) - 32px); }
+#legend-btn { min-height: 36px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px 0 11px; border: 0; border-radius: 999px; font: inherit; font-size: 12.5px; color: var(--text); cursor: pointer; }
+#legend-btn:hover { background: color-mix(in srgb, var(--surface) 88%, rgb(var(--ink))); }
+#legend-btn .badge { min-width: 16px; height: 16px; border-radius: 999px; background: var(--on); color: var(--on-text); font-size: 10px; font-weight: 600; display: grid; place-items: center; padding: 0 4px; }
+#legend-btn:focus-visible, #btn-panel:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* on the details panel's own edge: a tab that stays when the panel goes */
+#btn-panel { position: fixed; top: calc(var(--hh, 64px) + 24px); right: calc(var(--panel-w) + 16px); z-index: 6; width: 26px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 13px 0 0 13px; color: var(--text-2); cursor: pointer; transition: color .15s var(--ease); }
+#btn-panel:hover { color: var(--text); background: color-mix(in srgb, var(--surface) 88%, rgb(var(--ink))); }
+#btn-panel svg { width: 16px; height: 16px; transition: transform .25s var(--ease); }
+body.no-panel #btn-panel { right: 0; }
+body.no-panel #btn-panel svg { transform: rotate(180deg); }
 header #more-menu .btn { width: 100%; height: 40px; min-width: 0; padding: 0 12px; justify-content: flex-start; gap: 12px; border-radius: 12px; color: var(--text); }
 header #more-menu .btn .bl { display: inline; }
 header #more-menu .btn:active { transform: none; }
 header #more-menu .btn:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-@media (max-width: 999px), (pointer: coarse) { header #more-menu .btn { height: 44px; } }
+@media (max-width: 999px), (pointer: coarse) { header #more-menu .btn, #legend-btn { height: 44px; } #btn-panel { width: 44px; } }
 @media (max-width: 999px), (max-width: 1279px) and (pointer: coarse) { #more-menu { position: fixed; top: calc(var(--hh, 56px) + 4px); left: auto; right: 8px; width: 240px; } }
 
 /* ---------- canvas ---------- */
@@ -174,6 +191,12 @@ header #more-menu .btn:focus-visible { outline: 2px solid var(--ring); outline-o
 /* ---------- a plainer map (More > Settings) ---------- */
 svg.cards-min .card:not(.connector) { padding: 6px 14px; justify-content: center; gap: 4px; }
 svg.cards-min .card:not(.connector) .desc, svg.cards-min .foot { display: none; }
+/* where it stands between the plan and the real app stays, as its icon (the words are in the tooltip and the panel) */
+svg.cards-min .card:has(.gap-b) { padding-right: 58px; }
+svg.cards-min .foot:has(.gap-b) { display: block; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); }
+svg.cards-min .foot .foot-badges > :not(.gap-b), svg.cards-min .foot > .meta { display: none; }
+svg.cards-min .card .gap-b { font-size: 0; gap: 0; padding: 3px; }
+svg.cards-min .card .gap-b svg { width: 14px; height: 14px; }
 svg.cards-min .card .title { font-size: 15px; line-height: 1.2; }
 svg.cards-min.lod-mid .card .title { font-size: 17px; }
 svg.cards-min.lod-low .card .title { font-size: 21px; line-height: 1.1; }
@@ -315,7 +338,7 @@ svg.dim .edge:not(.hl) { opacity: .1; }
 .menu { position: absolute; z-index: 30; min-width: 230px; padding: 6px; border-radius: 18px; display: none; transform-origin: top right; }
 .menu.open { display: block; animation: menuIn .22s var(--ease); }
 @keyframes menuIn { from { opacity: 0; transform: translateY(-4px) scale(.97); } }
-#flowmenu, #legend { top: 44px; right: 0; width: 320px; }
+#flowmenu, #view-menu { top: 44px; right: 0; width: 320px; max-height: calc(100vh - var(--hh, 64px) - 16px); overflow: auto; }
 #flowmenu .r { padding: 10px 12px; border-radius: 12px; cursor: pointer; transition: background .15s var(--ease); }
 #flowmenu .r:hover { background: rgba(var(--ink), .07); }
 #flowmenu .r b { font-weight: 500; display: block; }
@@ -335,7 +358,11 @@ svg.dim .edge:not(.hl) { opacity: .1; }
 .ff .ffa { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
 .ff .ffa .btn { height: 34px; }
 .ff .note { font-size: 12px; color: var(--text-4); padding: 8px 6px 0; }
-#legend { width: 250px; }
+#legend { left: 16px; bottom: 132px; width: 290px; max-height: min(60vh, 520px); overflow: auto; transform-origin: bottom left; z-index: 8; }
+#legend .ls { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 10px; align-items: center; padding: 6px 12px 10px; margin: 0; font-size: 12px; color: var(--text-2); }
+#legend .ls dt, #legend .ls dd { margin: 0; }
+#legend .lh + .ls { padding-top: 2px; }
+#legend .lh:not(:first-child) { border-top: 1px solid var(--hair); margin-top: 6px; padding-top: 12px; }
 #legend .lh { padding: 8px 12px 6px; font-size: 12px; color: var(--text-3); }
 #legend label { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; cursor: pointer; color: var(--text); user-select: none; transition: background .15s var(--ease); }
 #legend label:hover { background: rgba(var(--ink), .07); }
@@ -450,7 +477,7 @@ body.no-panel #panel-resize { opacity: 0; pointer-events: none; visibility: hidd
 .pp button:hover { color: var(--text); background: rgba(var(--ink), .08); }
 .actions { display: flex; gap: 6px; margin-top: 14px; flex-wrap: wrap; }
 .actions .btn { height: 34px; }
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
 .stats div { background: rgba(var(--ink), .04); border-radius: 14px; padding: 10px 12px; }
 .stats b { display: block; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 .stats span { font-size: 12px; color: var(--text-3); }
@@ -604,16 +631,17 @@ html.wk svg.dim .node:not(.hl) foreignObject { opacity: .28; }
   header .btn:focus-visible, #zoom button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   /* one flowing row that wraps to a second row, so nothing runs off the edge; buttons keep their icons and lose their words */
   header { display: flex; flex-wrap: wrap; align-items: center; height: auto; min-height: 56px; padding: 6px 12px; gap: 0 8px; }
-  .hl { flex: 1 1 240px; }
+  .hl { flex: 1 1 180px; }
+  #corner { bottom: 96px; }
+  #legend { bottom: 148px; }
   .hc { flex: 2 3 min(460px, 24vw); max-width: 460px; min-width: 44px; justify-content: stretch; }
   #search-btn { width: 100%; min-width: 44px; }
   #search-btn .st { overflow: hidden; text-overflow: ellipsis; }
   .hr { flex: 0 0 auto; flex-wrap: wrap; }
-  header .rel { position: static; } /* Flows and Filters open under the bar, inside the screen, wherever the bar wrapped */
-  #flowmenu, #legend { position: fixed; top: calc(var(--hh, 56px) + 4px); left: 8px; right: auto; width: min(320px, calc(100% - 16px)); max-height: 60vh; overflow: auto; }
-  .hr .btn { position: relative; padding: 0; justify-content: center; }
-  .hr .btn .bl { display: none; }
-  .hr .btn .badge { position: absolute; }
+  header .rel { position: static; } /* menus open under the bar, inside the screen, wherever the bar wrapped */
+  #flowmenu, #view-menu { position: fixed; top: calc(var(--hh, 56px) + 4px); left: auto; right: 8px; width: min(340px, calc(100% - 16px)); max-height: calc(100vh - var(--hh, 56px) - 16px); overflow: auto; }
+  .hr .btn { position: relative; padding: 0 12px; justify-content: center; } /* they keep their words: what doesn't fit moves into More */
+  .hr .btn.icon { padding: 0; }
 }
 @media (max-width: 999px), (pointer: coarse) {
   /* every control in the bar, and the zoom buttons, are at least 44 px */
@@ -624,10 +652,10 @@ html.wk svg.dim .node:not(.hl) foreignObject { opacity: .28; }
   #zoom button { width: 44px; height: 44px; }
 }
 @media (max-width: 999px), (max-width: 1279px) and (pointer: coarse) {
-  header .hr .btn { width: 44px; }
-  header .hr .btn .badge { top: 4px; right: 2px; }
+  header .hr .btn { min-width: 44px; }
   /* the zoom buttons move to the top of the map, left of the details panel, so the ask bar can't cover them */
   #zoom { left: auto; right: calc(var(--pw) + 16px); bottom: auto; top: calc(var(--hh, 56px) + 8px); flex-direction: column; border-radius: 26px; }
+  #btn-panel { top: calc(var(--hh, 56px) + 164px); }
 }
 @media (max-width: 700px) {
   #saved { left: auto; right: 12px; bottom: auto; top: calc(var(--hh, 56px) + 8px); max-width: 70vw; } /* phones: the Ask bar and the details sheet fill the bottom */
@@ -636,7 +664,7 @@ html.wk svg.dim .node:not(.hl) foreignObject { opacity: .28; }
   body, body.no-panel { --pw: 0px; }
   header { padding: 6px 8px; gap: 0 4px; }
   .hl { flex-basis: 120px; }
-  .hr { flex: 1 1 100%; justify-content: space-between; }
+  .hr { flex: 1 1 100%; flex-wrap: nowrap; justify-content: space-between; }
   .brand { padding-right: 0; }
   .hc { flex: 0 0 44px; }
   #search-btn { padding: 0; justify-content: center; gap: 0; }
@@ -656,9 +684,14 @@ html.wk svg.dim .node:not(.hl) foreignObject { opacity: .28; }
   #flowbar { left: 50%; width: calc(100% - 16px); }
   #toast { left: 50%; max-width: calc(100% - 16px); }
   #loading { left: 50%; }
-  header #zoom { position: static; flex: none; flex-direction: row; padding: 0; gap: 0; border-radius: 22px; } /* moved into the top row, left of the search icon */
   /* menus open as full-width cards under the bar */
-  #flowmenu, #legend { position: fixed; top: calc(var(--hh, 56px) + 4px); left: 8px; right: 8px; width: auto; max-height: 60vh; overflow: auto; }
+  #flowmenu, #view-menu { left: 8px; right: 8px; width: auto; }
+  #corner { left: 8px; bottom: 76px; max-width: calc(100% - 16px); gap: 6px; }
+  #corner > button { padding: 0 11px 0 9px; gap: 6px; }
+  body:has(#legend.open) #btn-panel { display: none; }
+  body:not(.no-panel) #corner { display: none; }
+  #legend { left: 8px; right: 8px; bottom: 128px; width: auto; }
+  body #btn-panel, body.no-panel #btn-panel { right: 0; top: calc(var(--hh, 56px) + 164px); z-index: 6; }
   body #tour, body #cloud-card { left: 8px; right: 8px; width: auto; }
 }
 @media (prefers-reduced-motion: reduce) and (max-width: 999px), (prefers-reduced-motion: reduce) and (pointer: coarse) {
@@ -676,6 +709,8 @@ html.wk svg.dim .node:not(.hl) foreignObject { opacity: .28; }
     <button id="z-fit" title="Fit to screen (F)"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <button id="z-in" title="Zoom in (+)"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
   </div>
+  <div id="corner"><button id="legend-btn" class="glass" type="button" aria-expanded="false" aria-controls="legend"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h3M4 12h3M4 18h3M11 6h9M11 12h9M11 18h9"/></svg><span>Legend</span></button></div>
+  <div id="legend" class="menu glass" role="dialog" aria-label="Legend"></div>
   <div id="saved" class="glass" hidden></div>
   <div id="flowbar" class="glass" hidden></div>
   <div id="ask">
@@ -705,14 +740,22 @@ html.wk svg.dim .node:not(.hl) foreignObject { opacity: .28; }
   </div>
   <div class="hr">
     <div id="hdr-ext" class="hr-ext"></div>
-    <div class="rel"><button class="btn" id="flows-btn" aria-label="Flows"><svg class="i" viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg><span class="bl">Flows</span></button><div id="flowmenu" class="menu glass"></div></div>
-    <div class="rel"><button class="btn icon" id="filters-btn" title="Connection types" aria-label="Connection types"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button><div id="legend" class="menu glass"></div></div>
-    <div class="rel"><button class="btn icon" id="more-btn" title="More" aria-label="More" aria-expanded="false" aria-controls="more-menu"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="19" r="1.2" fill="currentColor"/></svg></button><div id="more-menu" class="menu glass"></div></div>
-    <button class="btn icon" id="btn-panel" title="Toggle details (P)" aria-label="Toggle details" aria-expanded="true"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button>
+    <button class="btn" id="view-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="view-menu"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span class="bl">View</span></button>
+    <div class="rel"><button class="btn icon" id="more-btn" title="More" aria-label="More" aria-expanded="false" aria-controls="more-menu"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="19" r="1.2" fill="currentColor"/></svg></button>
+      <div id="more-menu" class="menu glass">
+        <div class="mm-group" data-g="bar"></div>
+        <div class="mm-group" data-g="go"><button class="btn" id="flows-btn" data-order="0" aria-label="Flows" aria-haspopup="menu"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg><span class="bl">Flows</span></button></div>
+        <div class="mm-group" data-g="explore"></div>
+        <div class="mm-group" data-g="do"></div>
+        <div class="mm-group" data-g="app"></div>
+      </div>
+      <div id="flowmenu" class="menu glass"></div>
+      <div id="view-menu" class="menu glass" role="dialog" aria-label="View"></div></div>
   </div>
 </header>
 <section id="context" class="glass" role="dialog" aria-labelledby="ctx-name" tabindex="-1" hidden></section>
 <aside id="panel"></aside>
+<button id="btn-panel" class="glass" type="button" title="Show or hide details (P)" aria-label="Details panel" aria-expanded="true" aria-controls="panel"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
 <div id="panel-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Details panel width" aria-controls="panel" title="Drag to resize, or use the arrow keys"></div>
 <div id="ctxmenu" class="menu glass" hidden></div>
 <div id="modal"><div class="box glass"></div></div>
@@ -724,7 +767,7 @@ html.wk svg.dim .node:not(.hl) foreignObject { opacity: .28; }
 </div></div>
 <!--__ELK_SCRIPT__-->
 <script>if (/AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|OPR/.test(navigator.userAgent)) document.documentElement.classList.add('wk');</script>
-<script>window.FLOORPLAN_VERSION = '__FLOORPLAN_VERSION__';</script>
+<script>window.FLOORPLAN_VERSION = '__FLOORPLAN_VERSION__'; window.FLOORPLAN_NEWS = /*__FLOORPLAN_NEWS__*/[];</script>
 <script>window.FLOORPLAN = /*__FLOORPLAN_DATA__*/null;</script>
 <script>/*__GRAPH_QUERY__*/</script>
 <script>
@@ -1291,7 +1334,7 @@ const GUTTER = 28; // room around each card for its shadow, selection ring and h
 function cardFoot(item) {
   const i = info(item);
   let size = '';
-  if (i.type === 'node' && i.n.kind !== 'external') { const sub = (kids.get(item) || []).filter((k) => k.startsWith('n:')).length; size = sub ? plural(sub, 'module') : plural(statsOf(item).files, 'file'); }
+  if (i.type === 'node' && i.n.kind !== 'external') size = plural(statsOf(item).files, NOTES ? 'note' : 'file'); // always files, so any two cards can be compared
   else if (i.type === 'dir') size = plural(statsOf(item).files, 'file');
   else if (i.type === 'module') size = 'this file';
   else if (i.type === 'file') { const nr = (routesByFile.get(i.f.p) || []).length; size = nr ? plural(nr, 'endpoint') : ''; }
@@ -1906,8 +1949,11 @@ function setLook(change) {
   look = readLook({ ...look, ...change });
   store.set('look', look);
   applyLook();
+  prefsChanged();
   if (look.cards !== cards || ghosts !== `${look.missing}${look.extras}`) { if (!parentOf.has(state.container) && !/^(root|q:)/.test(state.container)) state.container = 'root'; render(); } else fit(true);
 }
+/** The View menu and the Settings page show the same choices; this tells both that one changed. */
+const prefsChanged = () => dispatchEvent(new Event('floorplan:prefs'));
 function applyLook() {
   svg.classList.toggle('cards-min', look.cards === 'min');
   svg.classList.toggle('lines-hover', look.lines === 'hover');
@@ -2085,12 +2131,6 @@ function renderLegend(view) {
   const total = {}; for (const l of G.links) total[l.k] = (total[l.k] || 0) + 1;
   const here = {}; for (const e of view.edges) here[e.k] = (here[e.k] || 0) + 1;
   const L = $('#legend'); L.innerHTML = '<div class="lh">Show connections</div>';
-  const personaRow = () => {
-    const set = document.createElement('fieldset'); set.className = 'persona';
-    set.innerHTML = '<legend>View as</legend>' + PERSONAS.map(([id, name, hint]) => `<label><input type="radio" name="floorplan-persona" value="${id}"${id === persona ? ' checked' : ''}><span>${name}<small>${hint}</small></span></label>`).join('');
-    set.onchange = (ev) => setPersona(ev.target.value);
-    return set;
-  };
   let off = 0;
   for (const k of KINDS) {
     if (!total[k]) continue;
@@ -2101,25 +2141,10 @@ function renderLegend(view) {
     lab.querySelector('input').onchange = (ev) => { state.kinds[k] = ev.target.checked; store.set('kinds', state.kinds); render({ keepTransform: true }); };
     L.appendChild(lab);
   }
-  L.appendChild(personaRow());
-  if (recentBy.size) {
-    const lab = document.createElement('label'); lab.className = 'tech' + (recentShown ? '' : ' off');
-    lab.innerHTML = `<input type="checkbox" ${recentShown ? 'checked' : ''}><span>Highlight recent work</span><span class="tog" style="margin-left:auto"></span>`;
-    lab.querySelector('input').onchange = (ev) => { setRecentShown(ev.target.checked); lab.classList.toggle('off', !ev.target.checked); };
-    L.appendChild(lab);
-  }
-  if (diffOverlay) {
-    const lab = document.createElement('label'); lab.className = 'tech' + (diffShown ? '' : ' off');
-    const count = diffOverlay.changedFiles?.length || 0;
-    const away = persona === 'overview';
-    lab.innerHTML = `<input type="checkbox" ${diffShown ? 'checked' : ''}${away ? ' disabled' : ''}><span>Diff overlay${away ? ' (in Learn and Deep Dive)' : ''}</span><span class="n">${count || ''}</span><span class="tog"></span>`;
-    lab.querySelector('input').onchange = (ev) => { setDiffShown(ev.target.checked); lab.classList.toggle('off', !ev.target.checked); };
-    L.appendChild(lab);
-  }
-  const fb = $('#filters-btn');
+  if (GAP) L.insertAdjacentHTML('beforeend', `<div class="lh">${h(say('Plan and real app'))}</div><dl class="ls">${[['built', 'The planned file or endpoint is there'], ['partial', 'Some of it is there'], ['moved', 'There, in another folder'], ['missing', 'Planned, not in the code'], ['extra', 'In the code, not planned'], ['open', 'Meant for some people, looks open to anyone']].map(([k, what]) => `<dt><span class="gap-b ${k}">${gapIcon(k)}${h(say(k === 'open' ? 'Open' : GAP_WORDS[k]))}</span></dt><dd>${h(say(what))}</dd>`).join('')}</dl>`);
+  const fb = $('#legend-btn');
   fb.querySelector('.badge')?.remove();
-  if (off) fb.insertAdjacentHTML('beforeend', `<span class="badge">${off}</span>`);
-  fb.classList.toggle('icon', !off);
+  if (off) fb.insertAdjacentHTML('beforeend', `<span class="badge" title="${plural(off, 'kind')} of connection hidden">${off}</span>`);
 }
 
 // ======================= inspector =======================
@@ -2230,7 +2255,7 @@ function overviewPanel() {
   const tops = kids.get('root') || [];
   const undescribed = G.files.filter((f) => f.auto && !f.ghost).length + routes.filter((r) => r.auto && !r.ghost).length;
   return `<div class="sec"><div class="ph"><span class="ico" style="--c:var(--accent)">${icon('feature')}</span><span class="kind">${PLAN ? 'Blueprint' : NOTES ? 'Notes' : 'Codebase'}</span></div><h2 class="pt">${h(p.name)}</h2>${p.summary ? `<p class="pd">${h(p.summary)}</p>` : ''}
-      <div class="stats" style="margin-top:14px"><div><b>${fmt(G.meta.counts.files)}</b><span>${PLAN ? 'planned files' : NOTES ? 'notes' : 'files'}</span></div>${PLAN ? `<div><b>${fmt((G.screens || []).length)}</b><span>screens</span></div>` : NOTES ? `<div><b>${fmt(G.files.reduce((n, f) => n + (f.s || []).length, 0))}</b><span>headings</span></div>` : `<div><b>${fmt(G.meta.counts.loc)}</b><span>lines</span></div>`}${NOTES ? `<div><b>${fmt(G.meta.knowledge.links || 0)}</b><span>links</span></div>` : `<div><b>${fmt(G.meta.counts.endpoints)}</b><span>endpoints</span></div>`}</div>
+      <div class="stats" style="margin-top:14px"><div><b>${fmt(G.meta.counts.files)}</b><span>${PLAN ? 'planned files' : NOTES ? 'notes' : 'files'}</span></div>${PLAN ? `<div><b>${fmt((G.screens || []).length)}</b><span>screens</span></div>` : NOTES ? `<div><b>${fmt(G.files.reduce((n, f) => n + (f.s || []).length, 0))}</b><span>headings</span></div>` : `${(G.screens || []).length ? `<div><b>${fmt(G.screens.length)}</b><span>screens</span></div>` : ''}${technical() ? `<div><b>${fmt(G.meta.counts.loc)}</b><span>lines</span></div>` : ''}`}${NOTES ? `<div><b>${fmt(G.meta.knowledge.links || 0)}</b><span>links</span></div>` : `<div><b>${fmt(G.meta.counts.endpoints)}</b><span>endpoints</span></div>`}</div>
       ${undescribed ? `<div class="callout">${undescribed} files and endpoints still use generated names. Run the skill again to describe them.</div>` : ''}</div>
     ${systemsSection(tops)}
     ${listSec('Guided flows', G.flows.map((f) => `<a class="row" data-flow="${hk(f.id)}"><span class="dot" style="background:var(--accent)"></span><span class="rt"><div class="rn">${h(f.title)}</div>${f.description ? `<div class="rd">${h(f.description)}</div>` : ''}</span><span class="rc">${f.steps.length} steps</span></a>`))}
@@ -2552,15 +2577,26 @@ async function requestFlow(prompt) {
 const legendEl = $('#legend');
 const moreEl = $('#more-menu'), moreBtn = $('#more-btn');
 const setMore = (on) => { moreEl.classList.toggle('open', on); moreBtn.setAttribute('aria-expanded', String(on)); };
-moreBtn.onclick = (ev) => { ev.stopPropagation(); fm.classList.remove('open'); legendEl.classList.remove('open'); setMore(!moreEl.classList.contains('open')); };
+const legendBtn = $('#legend-btn'), viewEl = $('#view-menu'), viewBtn = $('#view-btn');
+const setLegend = (on) => { legendEl.classList.toggle('open', on); legendBtn.setAttribute('aria-expanded', String(on)); };
+const setView = (on) => { viewEl.classList.toggle('open', on); viewBtn.setAttribute('aria-expanded', String(on)); if (on) emit('view-menu', viewEl); };
+/** Every menu of the page, closed; `but` stays as it is. */
+const shutMenus = (but) => { if (but !== fm) fm.classList.remove('open'); if (but !== legendEl) setLegend(false); if (but !== viewEl) setView(false); if (but !== moreEl) setMore(false); };
+const anyMenu = () => [fm, legendEl, moreEl, viewEl].some((m) => m.classList.contains('open'));
+moreBtn.onclick = (ev) => { ev.stopPropagation(); shutMenus(moreEl); setMore(!moreEl.classList.contains('open')); };
+viewBtn.onclick = (ev) => { ev.stopPropagation(); const on = !viewEl.classList.contains('open'); shutMenus(); setView(on); if (on && ev.detail === 0) viewEl.querySelector('input:checked')?.focus(); };
+viewEl.addEventListener('click', (ev) => ev.stopPropagation());
+for (const [m, back, shut] of [[viewEl, () => (viewBtn.offsetParent ? viewBtn : moreBtn), () => setView(false)], [legendEl, () => legendBtn, () => setLegend(false)], [fm, () => moreBtn, () => fm.classList.remove('open')]]) m.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape') { ev.stopPropagation(); shut(); back().focus(); }
+});
 moreEl.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape') { ev.stopPropagation(); setMore(false); moreBtn.focus(); }
   else if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation(); // presses the button, not the page's "open the selected box"
 });
-$('#flows-btn').onclick = (ev) => { ev.stopPropagation(); setMore(false); legendEl.classList.remove('open'); fm.classList.toggle('open'); };
-$('#filters-btn').onclick = (ev) => { ev.stopPropagation(); setMore(false); fm.classList.remove('open'); legendEl.classList.toggle('open'); };
+$('#flows-btn').onclick = (ev) => { ev.stopPropagation(); shutMenus(); fm.classList.add('open'); if (ev.detail === 0) fm.querySelector('[data-flow], button')?.focus?.(); };
+legendBtn.onclick = (ev) => { ev.stopPropagation(); const on = !legendEl.classList.contains('open'); shutMenus(); setLegend(on); };
 legendEl.addEventListener('click', (ev) => ev.stopPropagation());
-window.addEventListener('click', () => { fm.classList.remove('open'); legendEl.classList.remove('open'); setMore(false); });
+window.addEventListener('click', () => shutMenus());
 function startFlow(id) { const f = G.flows.find((x) => x.id === id); if (!f) return; state.flow = { f, i: 0 }; flowStep(); emit('flow', state.flow); }
 function stopFlow() { state.flow = null; document.body.classList.remove('in-flow'); $('#flowbar').hidden = true; vp.querySelectorAll('.flowfx').forEach((x) => x.remove()); select(null); emit('flow', null); }
 function lcaContainer(a, b) {
@@ -3085,6 +3121,7 @@ phoneQuery.addEventListener('change', sheetRole); sheetRole();
 const setPanel = (on) => {
   const was = !document.body.classList.contains('no-panel'); document.body.classList.toggle('no-panel', !on); $('#btn-panel').setAttribute('aria-expanded', String(on));
   if (!isPhone()) store.set('panel', on);
+  prefsChanged();
   if (was !== on && !isPhone()) fit(true);
   if (was !== on && isPhone()) {
     if (on && keyboardUser) { sheetReturn = document.activeElement; panel.focus({ preventScroll: true }); }
@@ -3097,10 +3134,27 @@ $('#btn-panel').setAttribute('aria-expanded', String(!document.body.classList.co
 const headerEl = document.querySelector('header');
 const syncHeader = () => document.documentElement.style.setProperty('--hh', headerEl.offsetHeight + 'px');
 new ResizeObserver(syncHeader).observe(headerEl); syncHeader(); window.addEventListener('resize', syncHeader);
-// on a phone the zoom buttons move into the top row, beside the search icon, and back to the map on a wider screen
-const zoomEl = $('#zoom'), zoomHome = zoomEl.parentNode, zoomNext = zoomEl.nextSibling;
-const placeZoom = () => { if (isPhone()) headerEl.insertBefore(zoomEl, headerEl.querySelector('.hc')); else zoomHome.insertBefore(zoomEl, zoomNext); syncHeader(); };
-phoneQuery.addEventListener('change', placeZoom); placeZoom();
+// What doesn't fit in the bar moves into More, whole and in a fixed order (View, then Health), and comes back when there's
+// room. Nothing loses its words to make space.
+const barExt = $('#hdr-ext'), hrEl = headerEl.querySelector('.hr'), overflowEl = moreEl.querySelector('[data-g="bar"]');
+function fitBar() {
+  const health = $('#btn-health');
+  if (health) barExt.prepend(health);
+  hrEl.insertBefore(viewBtn, hrEl.lastElementChild);
+  moreBtn.classList.remove('has-alert');
+  const style = getComputedStyle(headerEl), wide = headerEl.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  // the bar's own row on a phone; beside the name, the path and the search box elsewhere
+  const room = isPhone() ? wide : wide - 170 - Math.max(44, headerEl.querySelector('.hc').offsetWidth) - 32;
+  const taken = () => { const shown = [...hrEl.children].flatMap((x) => (x === barExt ? [...x.children] : [x])).filter((x) => x.offsetWidth); return shown.reduce((n, x) => n + x.offsetWidth, 0) + (shown.length - 1) * 4; };
+  if (!isPhone() && style.display !== 'grid') { syncHeader(); return; } // a tablet's bar wraps to a second row of its own
+  for (const b of [viewBtn, health]) {
+    if (!b || taken() <= room) break;
+    overflowEl.append(b);
+    if (b === health && b.querySelector('.badge')) moreBtn.classList.add('has-alert');
+  }
+  syncHeader();
+}
+new ResizeObserver(fitBar).observe(headerEl); document.fonts?.ready.then(fitBar);
 $('#btn-panel').onclick = () => setPanel(document.body.classList.contains('no-panel'));
 Object.assign(state.kinds, store.get('kinds', {}));
 /** True when a key press belongs to a text box, so it isn't a map shortcut. */
@@ -3113,7 +3167,7 @@ window.addEventListener('keydown', (ev) => {
   else if (ev.key === 'Backspace') { ev.preventDefault(); up(); }
   else if (ev.key === 'Escape') {
     if (!$('#context').hidden) showAbout(false);
-    else if (!ctxEl.hidden || fm.classList.contains('open') || legendEl.classList.contains('open') || moreEl.classList.contains('open')) { closeMenu(); fm.classList.remove('open'); legendEl.classList.remove('open'); setMore(false); }
+    else if (!ctxEl.hidden || anyMenu()) { closeMenu(); shutMenus(); }
     else if (isPhone() && !document.body.classList.contains('no-panel')) closeSheet(); // on a phone the first Escape puts the details sheet away
     else if (state.flow) stopFlow(); else if (state.selected) select(null); else up();
   }
@@ -3133,13 +3187,13 @@ window.addEventListener('keydown', (ev) => {
 function applyPersona() { document.documentElement.dataset.persona = persona; syncDiff(); }
 function setPersona(next) {
   if (next === persona || !PERSONAS.some(([id]) => id === next)) return;
-  const hadFocus = document.activeElement?.name === 'floorplan-persona';
   persona = next;
   store.set('persona', persona);
   store.set('technical', technical());
   chainCache.clear();
   applyPersona();
-  render({ keepTransform: true, after: () => { renderPanel(); if (hadFocus) legendEl.querySelector('.persona input:checked')?.focus(); } });
+  render({ keepTransform: true, after: renderPanel });
+  prefsChanged();
   emit('technical', technical());
   emit('persona', persona);
 }
@@ -3208,7 +3262,7 @@ window.Floorplan = Object.freeze({
     const area = freeArea();
     setT({ ...state.t, x: area.x + area.w / 2 - x * state.t.k, y: area.y + area.h / 2 - y * state.t.k }, false);
   },
-  closeSheet, closeMenus: () => { closeMenu(); fm.classList.remove('open'); legendEl.classList.remove('open'); setMore(false); showAbout(false); },
+  closeSheet, closeMenus: () => { closeMenu(); shutMenus(); showAbout(false); },
   // asking
   addAskContext, ask: (text) => { closeSheet(); askInput.value = text; submitAsk(); }, askEngine: () => askState.engine,
   // a blueprint's Change mode: whether it's available here, and putting a request in the Ask bar to finish and send
@@ -3224,12 +3278,16 @@ window.Floorplan = Object.freeze({
   },
   // chrome
   // `more`: for things used now and then, a row in the More menu instead of a place in the bar ('keep' leaves the menu open)
-  addHeaderButton({ id, label = '', icon: ic, svg, title = '', more = false, onClick }) {
+  // `group` and `order`: where in that menu (go, explore, do, app); `key`: its shortcut, shown beside it
+  addHeaderButton({ id, label = '', icon: ic, svg, title = '', more = false, group = 'do', order = 9, key = '', onClick }) {
     const b = document.createElement('button');
     b.className = 'btn' + (label ? '' : ' icon'); if (id) b.id = id; b.title = title || label; if (label) b.setAttribute('aria-label', label);
     b.innerHTML = `${svg ? `<svg class="i" viewBox="0 0 24 24">${svg}</svg>` : ic ? iconI(ic) : ''}${label ? `<span class="bl">${h(label)}</span>` : ''}`;
     b.onclick = (ev) => { ev.stopPropagation(); if (more !== 'keep') setMore(false); onClick?.(ev, b); };
-    (more ? moreEl : $('#hdr-ext')).appendChild(b);
+    if (key) b.insertAdjacentHTML('beforeend', `<span class="kbd" aria-hidden="true">${h(key)}</span>`);
+    if (more) { const g = moreEl.querySelector(`[data-g="${group}"]`); b.dataset.order = order; g.insertBefore(b, [...g.children].find((x) => +x.dataset.order > order) || null); }
+    else $('#hdr-ext').appendChild(b);
+    queueMicrotask(fitBar);
     syncHeader(); // a new button can make the bar a row taller
     return b;
   },
@@ -3239,7 +3297,11 @@ window.Floorplan = Object.freeze({
   modal: showModal, toast, copy: (text, o) => copy(text, o), openWindow: (url, o) => openWindow(url, o), showAddress: (url) => showAddress(url),
   icons: P,
   look: () => ({ ...look }), setLook, LOOK, PLAIN, version: window.FLOORPLAN_VERSION || '',
-  technical, setTechnical, persona: () => persona, setPersona,
+  technical, setTechnical, persona: () => persona, setPersona, personas: PERSONAS,
+  // what is on show besides the map: null where this map has nothing of the kind
+  shown: () => ({ panel: !document.body.classList.contains('no-panel'), recent: recentBy.size ? recentShown : null, diff: diffOverlay ? diffWanted : null }),
+  setShown(what, on) { if (what === 'panel') setPanel(on); else { if (what === 'recent') setRecentShown(on); else if (what === 'diff') setDiffShown(on); prefsChanged(); } },
+  news: window.FLOORPLAN_NEWS || [],
   // bring one card of the current view to the middle, close enough to read
   spotlight(id) {
     const c = (state.layout?.children || []).find((n) => n.id === id);

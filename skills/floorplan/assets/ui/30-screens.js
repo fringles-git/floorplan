@@ -104,7 +104,7 @@
     menu.querySelector('#sc-q')?.focus();
   }
   function place() {
-    const r = btn.getBoundingClientRect();
+    const r = document.getElementById('more-btn').getBoundingClientRect(); // its own row is in the More menu
     const w = Math.min(340, innerWidth - 16); // never wider than the screen
     menu.style.top = r.bottom + 8 + 'px';
     menu.style.width = w + 'px';
@@ -113,7 +113,7 @@
   function closeMenu() { menu.classList.remove('open'); }
   const isOpen = () => menu.classList.contains('open');
 
-  btn = SC.addHeaderButton({ id: 'screens-btn', label: 'Screens', icon: 'ui', title: 'Pick a screen of the app to see everything behind it', onClick: () => (isOpen() ? closeMenu() : openMenu()) });
+  btn = SC.addHeaderButton({ id: 'screens-btn', label: 'Screens', icon: 'ui', more: true, group: 'go', order: 1, title: 'Pick a screen of the app to see everything behind it', onClick: () => (isOpen() ? closeMenu() : openMenu()) });
   window.addEventListener('pointerdown', (ev) => { if (isOpen() && !menu.contains(ev.target) && !btn.contains(ev.target)) closeMenu(); }, true);
   window.addEventListener('keydown', (ev) => {
     if (!isOpen()) return;

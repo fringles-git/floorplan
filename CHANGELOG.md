@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.33 (2026-12-31)
+
+- **A lighter top bar.** Search, the Blueprint / Real app switch, Health, **View** and **More**. Nothing else, and buttons keep their words at every size: on a narrow screen View, then Health, move into More instead.
+- **View** is one menu for how the map looks right now: Structural or Domain, View as, cards, connection lines and highlights.
+- **One Settings page** with everything you can set: Appearance, Map, Panels and About. View and Settings change the same choices, so they always agree. The page has its own address, so Back closes it. Structural or Domain is now remembered.
+- **More** holds what you use now and then: Flows, Screens, Recent work, the lens, tracer and radar, Export, Start here, Settings, shortcuts and What's new. The keys still work. The theme is under Settings, Appearance, or press **T**.
+- **A Legend on the map**, bottom left: which connections to show, and what each plan status means.
+- The details panel opens and closes from a tab on its own edge. The zoom buttons stay on the map on phones too.
+- **What's new is in the map**, and starts at the version you have. It used to leave for GitHub without saying so, and could show an older list. Links that do leave say so.
+- Cards always count files. A part with smaller parts inside counted those instead, so two cards couldn't be compared. Lines of code are in Deep Dive.
+- With names only, cards keep the icon that says where they stand in the plan.
+
 ## 0.11.32 (2026-12-31)
 
 - **Blueprint and Real app are now one map seen two ways.** The switch used to open a full-screen list over the map. Now both sides are the map, and parts stay where they are when you switch, so you see the same building filling in.

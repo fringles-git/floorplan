@@ -22,12 +22,11 @@
 #gap-toggle label:hover { color: var(--text); background: rgba(var(--ink), .06); }
 #gap-toggle label:has(input:checked) { color: var(--text); background: rgba(var(--ink), .11); }
 #gap-toggle label:has(input:focus-visible) { outline: 2px solid var(--k-http); outline-offset: 1px; }
+@media (pointer: coarse), (max-width: 999px) { #gap-toggle { padding: 0; } #gap-toggle label { min-height: 44px; } }
+@media (max-width: 700px) { #gap-toggle .i { display: none; } #gap-toggle label { padding: 0 11px; } }
 #gap-toggle input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 #gap-toggle .i { width: 15px; height: 15px; flex: none; }
-@media (max-width: 1280px) { #gap-toggle label span { display: none; } #gap-toggle label { padding: 6px 8px; } }
-/* with the Structural / Domain switch there too, that one gives up its words so the project name keeps its place */
-@media (max-width: 1600px) { header:has(#gap-toggle) #view-toggle label span { display: none; } header:has(#gap-toggle) #view-toggle label { padding: 6px 8px; } }
-#pg-chip { position: absolute; left: 16px; bottom: 84px; z-index: 3; min-height: 36px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px 0 10px; border: 0; border-radius: 999px; font: inherit; font-size: 12.5px; color: var(--text); cursor: pointer; }
+#pg-chip { min-height: 36px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px 0 10px; border: 0; border-radius: 999px; font: inherit; font-size: 12.5px; color: var(--text); cursor: pointer; }
 #pg-chip:hover { background: color-mix(in srgb, var(--surface) 88%, rgb(var(--ink))); }
 #pg-chip:focus-visible, #progress :focus-visible { outline: 2px solid var(--k-http); outline-offset: 2px; }
 #pg-chip svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -79,10 +78,8 @@ body:not(.no-panel) #pg-note { left: calc((100% - var(--pw, 0px)) / 2); max-widt
 .gs dd.mono { font-family: var(--mono); font-size: 11.5px; }
 .gs small { display: block; margin-top: 6px; font-size: 12px; color: var(--text-3); }
 @media (pointer: coarse), (max-width: 999px) { #pg-chip, .pg-chips button, .pg-only, .pg-row { min-height: 44px; } .pg-title .btn { width: 44px; height: 44px; } }
-@media (max-width: 999px) { #pg-chip { bottom: 84px; } #progress { bottom: 76px; } }
+@media (max-width: 999px) { #progress { bottom: 76px; } }
 @media (max-width: 700px) {
-  #pg-chip { left: 8px; bottom: 76px; }
-  body:not(.no-panel) #pg-chip { display: none; }
   #progress { left: 8px; right: 8px; bottom: 8px; top: auto; width: auto; height: min(62vh, 560px); z-index: 12; }
   body:not(.no-panel) #pg-note { left: 50%; max-width: calc(100vw - 32px); }
 }
@@ -231,7 +228,7 @@ body:not(.no-panel) #pg-note { left: calc((100% - var(--pw, 0px)) / 2); max-widt
   chip.setAttribute('aria-controls', 'progress');
   chip.setAttribute('aria-expanded', 'false');
   chip.innerHTML = `${icon(F.missing || F.partial ? 'partial' : 'built')}<span>${h(t('{n} of {total} planned files', { n: there, total: F.planned }))}${F.missing ? ` <small>· ${h(t('{n} missing', { n: F.missing }))}</small>` : ''}</span>`;
-  stage.appendChild(chip);
+  document.getElementById('corner').prepend(chip);
 
   const phone = () => matchMedia('(max-width: 700px)').matches;
   const picked = new Set();
