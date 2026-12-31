@@ -1,5 +1,13 @@
 [
  {
+  "version": "0.11.34",
+  "date": "2026-12-31",
+  "items": [
+   "Fixed: on a file card marked both **Open** and **Partly there**, the second mark was cut off.",
+   "Fixed: opening **Progress** drew a focus box around its title."
+  ]
+ },
+ {
   "version": "0.11.33",
   "date": "2026-12-31",
   "items": [
@@ -40,17 +48,6 @@
    "**The choices for an exported copy are easier to find.** **Interactive copy** (it was \"Single-HTML map\") now comes first in the Export menu and says what you can include: flows, recent work, the health check.",
    "An empty health check is now greyed out with \"Nothing found\" in that list. It used to be missing, which looked like a lost feature.",
    "Fixed: the list of choices had lost its layout, so names and descriptions ran together."
-  ]
- },
- {
-  "version": "0.11.29",
-  "date": "2026-12-27",
-  "items": [
-   "**The name and description moved into the breadcrumb.** They were written over the map, and again in the breadcrumb and the details panel. Now click the name of where you are (it has an arrow), or press **H**, and the description opens in a small panel. The map gets the room.",
-   "**Settings for a plainer map**, in the **More** menu: cards with names only, connection lines only for the card you point at, no dotted background, no ask bar. **Plainest map** does all four at once.",
-   "**More** also has the keyboard shortcuts, **What's new** (this changelog) and **About Floorplan**, with the version. Its button is three upright dots.",
-   "**Dialogs work from the keyboard:** Escape closes them, Tab stays inside, and you go back to where you were.",
-   "Fixed: on maps in other languages, Theme, Start here and Export lost their translation when they moved to the More menu (0.11.28)."
   ]
  }
 ]

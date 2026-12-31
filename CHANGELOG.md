@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.34 (2026-12-31)
+
+- Fixed: on a file card marked both **Open** and **Partly there**, the second mark was cut off.
+- Fixed: opening **Progress** drew a focus box around its title.
+
 ## 0.11.33 (2026-12-31)
 
 - **A lighter top bar.** Search, the Blueprint / Real app switch, Health, **View** and **More**. Nothing else, and buttons keep their words at every size: on a narrow screen View, then Health, move into More instead.
