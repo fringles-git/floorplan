@@ -7,6 +7,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { parseArgs, toPosix, mapDir, keepOutOfGit, readJsonFile } from './lib/common.mjs';
 import { planToScan } from './lib/blueprint.mjs';
 
@@ -40,6 +42,13 @@ if (errors.length) { console.log(out.join('\n')); console.log('\nFix the errors 
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
 fs.writeFileSync(outFile, JSON.stringify(scan));
 keepOutOfGit(outDir);
+// the code that exists so far, so build.mjs can set the plan against it. None yet is a normal answer; a scan that
+// fails leaves no file behind, and the blueprint is drawn without the comparison.
+const codeFile = path.join(outDir, '.cache', 'code-scan.json');
+fs.rmSync(codeFile, { force: true });
+try {
+  execFileSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'scan.mjs'), root, '--out', codeFile, '--json'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, maxBuffer: 1 << 28, env: { ...process.env, FLOORPLAN_UNATTENDED: '' } });
+} catch { fs.rmSync(codeFile, { force: true }); out.push('! the code in this project could not be scanned, so the plan is drawn without comparing the two'); }
 
 const bp = scan.blueprint;
 const byDir = new Map();

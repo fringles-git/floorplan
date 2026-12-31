@@ -75,6 +75,7 @@ Most also carry the human report as text (`report`, `summary` or `text`), which 
 | `health` | `kind` (`health`, or `design-review` for a blueprint), `high`, `medium`, `low`, and `important[]` ({ severity, kind, title }), and `checked[]` ({ check, label, checked, text, loud? }): one per check (`endpoints`, `supabase`, `firebase`, `stripe`, `secrets`), saying what it read or that it found nothing to read; `loud` marks a gap that matters, like code that runs a server with no endpoints found. `null` when there's none |
 | `screens` | how many screens were found |
 | `recentWork` | `cards` and `tasks` highlighted, and whether `recent-work.json` exists |
+| `planGap` | with a `plan.json`: `files` and `endpoints` (planned, built, moved, missing…), `notInPlan` ({ files, endpoints }) and `source` |
 | `agent`, `audience`, `blueprint`, `unattended`, `check` | how it was built |
 | `notes` | `claudeLocalMd`: what happened to `CLAUDE.local.md`, if anything (never anything in unattended mode); `git`: a warning when git already tracks files in `floorplan/` |
 | `wrote[]` | the files written in the map folder; empty when there were errors or with `--check` |

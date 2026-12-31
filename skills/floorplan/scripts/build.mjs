@@ -14,7 +14,8 @@ import { compileGlob, globProblem, parseArgs, fmtNum, mapDir, keepOutOfGit, toPo
 import { fallbackFileName, fallbackRouteName, routeKey, jargonIn } from './lib/names.mjs';
 import { buildHealth, withDismissed, dismissalFor, maskSecrets } from './lib/health.mjs';
 import { scriptJson, scriptCode, withPolicy, editorTemplate } from '../assets/page-safety.mjs';
-import { buildPlanHealth } from './lib/blueprint.mjs';
+import { buildPlanHealth, planToScan } from './lib/blueprint.mjs';
+import { comparePlan, summarizeGap } from './lib/plan-gap.mjs';
 import { buildScreens } from './lib/screens.mjs';
 import { writeClaudeMd } from './lib/claudemd.mjs';
 import { detectAgent } from './lib/agent.mjs';
@@ -167,6 +168,33 @@ for (const f of scan.files || []) {
 for (const r of scan.routes || []) scrubFields(r, ['name', 'desc', 'doc', 'who', 'publicBecause'], r.file, `${r.method} ${r.path}`);
 if (scan.blueprint) scrubFields(scan.blueprint, ['source', 'stack', 'assumptions'], 'plan.json', '');
 
+// ---------- the other side: the plan behind a code map, or the code behind a blueprint (lib/plan-gap.mjs) ----------
+// Never an error: a map is still a map when its plan is broken or its code couldn't be scanned.
+let otherSide = null;
+if (scan.blueprint) {
+  const f = path.join(path.dirname(scanFile), 'code-scan.json'); // written by plan.mjs
+  if (fs.existsSync(f)) try { otherSide = readJsonFile(f); } catch (e) { warn(`code-scan.json is not valid JSON, so the plan isn't compared with the code: ${e.message}`); }
+} else if (!scan.knowledge && fs.existsSync(path.join(outDir, 'plan.json'))) {
+  try {
+    const { scan: planned, errors: bad } = planToScan(readJsonFile(path.join(outDir, 'plan.json')), root);
+    if (bad.length) warn(`plan.json has ${bad.length} problem(s), so the code isn't compared with it: ${bad[0]}`);
+    else {
+      for (const f of planned.files) scrubFields(f, ['name', 'desc'], 'plan.json', `files["${f.path}"]`);
+      for (const r of planned.routes) scrubFields(r, ['name', 'desc', 'who', 'publicBecause'], 'plan.json', `${r.method} ${r.path}`);
+      scrubFields(planned.blueprint, ['source'], 'plan.json', '');
+      otherSide = planned;
+    }
+  } catch (e) { warn(`plan.json is not valid JSON, so the code isn't compared with it: ${e.message}`); }
+}
+// what the plan has that the code doesn't yet: flows and the tour written for the plan may still point there
+const stillPlanned = new Set(), stillPlannedRoutes = new Set();
+if (otherSide && !scan.blueprint) {
+  const have = new Set((scan.files || []).map((f) => f.path)), haveRoutes = new Set((scan.routes || []).map(routeKey));
+  for (const f of otherSide.files) if (!have.has(f.path)) stillPlanned.add(f.path);
+  for (const r of otherSide.routes) if (!haveRoutes.has(routeKey(r))) stillPlannedRoutes.add(routeKey(r));
+}
+let notBuiltYet = 0;
+
 // ---------- patterns ----------
 // Globs in paths, exclude, ignore, packages and hosts: a pattern that isn't valid (or is long or wild enough to
 // make matching slow) is a build error naming where it is, never a crash.
@@ -303,21 +331,26 @@ const matchers = nodes.filter((n) => n?.id && isStrArr(n.paths ?? [])).map((n, o
 const owner = new Map();
 let ambiguous = 0;
 const ambiguousEx = [];
-for (const f of included) {
+/** The part whose globs claim a path, and the sibling that claims it equally, if any. */
+function claim(p, hit = () => {}) {
   let best = null, bestKey = null, tie = null;
   for (const m of matchers) {
-    if (m.exclude.some((g) => g.test(f.path))) continue;
+    if (m.exclude.some((g) => g.test(p))) continue;
     let spec = -1;
-    m.paths.forEach((g, i) => { if (g.test(f.path)) { m.hits[i]++; spec = Math.max(spec, g.specificity); } });
+    m.paths.forEach((g, i) => { if (g.test(p)) { hit(m, i); spec = Math.max(spec, g.specificity); } });
     if (spec < 0) continue;
     const key = [m.depth, spec];
     if (!best || key[0] > bestKey[0] || (key[0] === bestKey[0] && key[1] > bestKey[1])) { best = m; bestKey = key; tie = null; }
     else if (key[0] === bestKey[0] && key[1] === bestKey[1]) tie = m.id;
   }
+  return { best, tie };
+}
+for (const f of included) {
+  const { best, tie } = claim(f.path, (m, i) => { m.hits[i]++; });
   if (tie) { ambiguous++; if (ambiguousEx.length < 3) ambiguousEx.push(`${f.path} (${best.id} vs ${tie})`); }
   owner.set(f.path, scan.knowledge?.community?.[f.path] || (best ? best.id : 'unassigned'));
 }
-for (const m of matchers) m.hits.forEach((h, i) => { if (!h && m.paths[i] !== NEVER) warn(`node "${m.id}" path "${m.paths[i].glob}" matches no included file`); });
+for (const m of matchers) m.hits.forEach((h, i) => { if (!h && m.paths[i] !== NEVER && ![...stillPlanned].some((p) => m.paths[i].test(p))) warn(`node "${m.id}" path "${m.paths[i].glob}" matches no included file`); });
 if (ambiguous) warn(`${ambiguous} file(s) matched two sibling nodes equally; the first declared won. Make globs more specific or add an exclude. e.g. ${ambiguousEx.join('; ')}`);
 
 // ---------- endpoints ----------
@@ -327,6 +360,7 @@ const resolveEndpoint = (ref, where) => {
   const p = ref.replace(/^file:/, '');
   if (includedSet.has(p)) return `f:${p}`;
   if (fileByPath.has(p)) { err(`${where} "${ref}" is a file that is not included (category ${fileByPath.get(p).category}); point at its node instead`); return null; }
+  if (stillPlanned.has(p)) { notBuiltYet++; return null; }
   err(`${where} "${ref}" is neither a node id nor a scanned file${didYouMean(ref, ids)}`);
   return null;
 };
@@ -392,8 +426,8 @@ flows.forEach((fl, i) => {
   const where = `flows[${i}]`;
   if (!isStr(fl?.id) || !isStr(fl?.title)) err(`${where} needs id and title`);
   if (!Array.isArray(fl?.steps) || fl.steps.length < 2) { err(`${where}.steps needs at least 2 steps`); return; }
-  const steps = fl.steps.map((s, j) => ({ ref: resolveEndpoint(s?.node, `${where}.steps[${j}].node`), note: s?.note || '' }));
-  outFlows.push({ id: fl.id, title: fl.title, description: fl.description || '', steps });
+  const steps = fl.steps.map((s, j) => ({ ref: resolveEndpoint(s?.node, `${where}.steps[${j}].node`), note: s?.note || '' })).filter((s) => s.ref);
+  if (steps.length >= 2) outFlows.push({ id: fl.id, title: fl.title, description: fl.description || '', steps });
 });
 // Flows people requested from the map (saved by serve.mjs). Steps use stable refs —
 // "route:METHOD /path" and "sym:<file>#<name>" — so they survive rebuilds; stale steps are dropped.
@@ -441,6 +475,7 @@ if (arch.domains !== undefined) {
     const resolveStepRef = (ref, where) => {
       if (!isStr(ref) || !ref.startsWith('route:')) return resolveEndpoint(ref, where);
       const i = routeAt.get(ref.slice(6));
+      if (i == null && stillPlannedRoutes.has(ref.slice(6))) { notBuiltYet++; return null; }
       if (i == null) { err(`${where} "${ref}" is not an endpoint the scan found (write it as "route:GET /api/orders")`); return null; }
       return `r:${i}`;
     };
@@ -459,12 +494,13 @@ if (arch.domains !== undefined) {
         if (!isObj(f) || !isStr(f.title)) return err(`${at}.title is required`);
         if (!Array.isArray(f.steps) || !f.steps.length) return err(`${at}.steps needs at least 1 step`);
         const steps = f.steps.map((s, k) => ({ ref: resolveStepRef(s?.node, `${at}.steps[${k}].node`), title: isStr(s?.title) ? s.title : '', note: isStr(s?.note) ? s.note : '' })).filter((s) => s.ref);
-        domainFlows.push({ title: f.title, description: isStr(f.description) ? f.description : '', steps });
+        if (steps.length) domainFlows.push({ title: f.title, description: isStr(f.description) ? f.description : '', steps });
       });
-      outDomains.push({ id: String(d.id), title: d.title, description: isStr(d.description) ? d.description : '', flows: domainFlows });
+      if (domainFlows.length) outDomains.push({ id: String(d.id), title: d.title, description: isStr(d.description) ? d.description : '', flows: domainFlows });
     });
   }
 }
+if (notBuiltYet) warn(`${notBuiltYet} step(s) or edge(s) in architecture.json point at planned files or endpoints that aren't built yet and were left out. They come back once the code exists.`);
 // "Recent work": what Claude just changed, per task, framed against what the user asked for
 // (floorplan/recent-work.json, rewritten on every make/update). Stale refs are warnings, never errors.
 let outRecent = null;
@@ -774,6 +810,22 @@ if (graph.health?.issues && fs.existsSync(dismissedFile)) {
     graph.health = withDismissed(graph.health, list);
     for (const w of secretWarnings()) { warn(w); report.push(`! ${w}`); } } catch (e) { warn(`health-dismissed.json is not valid JSON: ${e.message}`); }
 }
+// the plan and the code side by side, after Health so an endpoint it found open can be held against the plan
+if (otherSide) try {
+  const open = new Set();
+  // a check of the project's own that Health only doesn't recognise (custom-guard) isn't an open endpoint
+  for (const i of scan.blueprint ? [] : graph.health?.issues || []) {
+    if (i.kind !== 'unprotected-endpoint' || /^custom-guard:/.test(i.id) || dismissalFor(i, graph.health.dismissed)) continue;
+    for (const ref of i.items || []) if (ref.startsWith('r:')) { const r = graph.routes[+ref.slice(2)]; if (r) open.add(`${r.m} ${r.p}`); }
+  }
+  graph.gap = comparePlan({
+    plan: scan.blueprint ? scan : otherSide, code: scan.blueprint ? otherSide : scan, side: scan.blueprint ? 'plan' : 'code',
+    ownerOf: (p) => owner.get(p) || claim(p).best?.id || 'unassigned',
+    ids: new Map([...graph.files.map((f) => [f.p, `f:${f.p}`]), ...graph.routes.map((r, i) => [`${r.m} ${r.p}`, `r:${i}`])]),
+    isCode: (f) => include.includes(f.category) && !ignoreGlobs.some((g) => g.test(f.path)),
+    open,
+  });
+} catch (e) { warn(`comparing the plan with the code failed: ${e.message}`); }
 fs.mkdirSync(outDir, { recursive: true });
 const trackedWarning = keepOutOfGit(outDir);
 const configWritten = language.save();
@@ -826,7 +878,7 @@ put('index.html', html);
 // (and without the reasons on dismissed health issues, which are notes to self, or the tables, which the map doesn't show)
 const sharedHealth = graph.health?.dismissed ? { ...graph.health, dismissed: graph.health.dismissed.map(({ reason, ...d }) => d) } : graph.health;
 if (args.artifact) {
-  const { diffOverlay: _diffOverlay, dataModel: _dataModel, ...sharedGraph } = graph;
+  const { diffOverlay: _diffOverlay, dataModel: _dataModel, gap: _gap, ...sharedGraph } = graph;
   put('artifact.html', page({ ...sharedGraph, ...(sharedHealth ? { health: sharedHealth } : {}), meta: { ...graph.meta, root: null, agent: 'claude' } }));
 }
 // Self-contained helpers next to the map: ask questions through the Claude Code CLI or Codex (serve.mjs)
@@ -861,6 +913,7 @@ if (healthChecked.length) {
 // what "no open endpoints" rests on, when an app-wide check is all that protects some of them
 for (const g of graph.health?.appWide || []) report.push(`APP-WIDE CHECK  ${g.name} (${g.file}:${g.line}) is the only login check Health saw on ${g.endpoints} endpoint${g.endpoints === 1 ? '' : 's'}`);
 if (graph.screens?.length) report.push(`SCREENS  ${graph.screens.length} detected`);
+if (graph.gap) report.push(...summarizeGap(graph.gap));
 if (diffOverlay) report.push(...summarizeDiffOverlay(diffOverlay));
 report.push(graph.recent
   ? `RECENT WORK  ${graph.recent.items.length} card(s) highlighted across ${graph.recent.tasks.length} task(s)`
@@ -890,6 +943,7 @@ else {
       checked: healthChecked,
     } : null,
     screens: graph.screens?.length || 0,
+    ...(graph.gap ? { planGap: { source: graph.gap.source, files: graph.gap.files, endpoints: graph.gap.endpoints, notInPlan: { files: graph.gap.extra.fileCount, endpoints: graph.gap.extra.endpointCount } } } : {}),
     ...(diffOverlay ? { diffImpact: {
       changedFiles: diffOverlay.changedFiles.length,
       impactedFiles: diffOverlay.impactedNodes.filter((item) => item.id.startsWith('f:')).length,

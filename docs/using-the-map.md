@@ -162,6 +162,17 @@ Everything above describes a map of existing code, which is what most maps are. 
 - **Build it:** every part and file has **Build this with Claude** (or Codex), which shows a request to build just that piece the way the plan describes (its files, endpoints, what it relies on and any open questions), ready to copy into Claude Code or Codex.
 - **Ask and Change:** the Ask bar has a switch. **Ask** answers questions from the plan and the PRD. **Change** takes requests like "also plan out refunds" or "drop the admin page". It takes a few minutes; then the map redraws, the new and changed cards are highlighted as recent work, and a summary offers **Show N changes**, **Undo** and suggested next changes.
 
+### Blueprint or real app
+
+A project with a plan has a **Blueprint / Real app** switch in the top bar, before and after the code exists. One side is the map you have open; the other is the comparison: how many planned files and endpoints exist, then each part with its files marked *Exists*, *Partly there*, *In another place* or *Not built yet*.
+
+- Click a row to go to it on the map. On a map of the code, rows not built yet have nowhere to go.
+- **Only what's missing** hides the rest.
+- **Build what's missing** copies a request for Claude Code or Codex with only what that part lacks.
+- **Built, but not in the plan**, at the end, lists files and endpoints nobody planned.
+
+It's as fresh as the last update, so ask for "update the floorplan" after building something. It shows what exists, not whether it works. Shared copies leave it out.
+
 ## Right-click menus
 
 | On | You get |
