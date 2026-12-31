@@ -907,6 +907,7 @@ const page = (g) => template
   .replace(/__FLOORPLAN_LOGO__/g, () => dataUri('logo.png'))
   .replace(/__FLOORPLAN_FAVICON__/g, () => dataUri('favicon.png'))
   .replace('__FLOORPLAN_VERSION__', () => VERSION)
+  .replace('/*__FLOORPLAN_NEWS__*/[]', () => scriptJson(readJsonFile(path.join(SKILL_DIR, 'assets', 'whats-new.json'))))
   .replace('<!--__UI_EXTENSIONS__-->', () => uiScripts)
   .replace('/*__FLOORPLAN_DATA__*/null', () => scriptJson(g));
 const uiDir = path.join(SKILL_DIR, 'assets', 'ui');

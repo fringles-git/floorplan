@@ -27,27 +27,26 @@ function media(condition) {
   return out;
 }
 
-test('on phones and tablets the top bar wraps onto a second row, so nothing can run off the screen', () => {
+test('on phones and tablets the top bar wraps onto a second row, and its buttons keep their words', () => {
   const css = media('(max-width: 999px), (max-width: 1279px) and (pointer: coarse)');
   assert.match(css, /header \{[^}]*display: flex; flex-wrap: wrap;/);
   assert.match(css, /\.hr \{[^}]*flex-wrap: wrap;/);
-  assert.match(css, /\.hr \.btn \.bl \{ display: none; \}/);
+  assert.doesNotMatch(html, /\.hr \.btn \.bl \{ display: none/);
+  assert.doesNotMatch(html, /#gap-toggle label span \{ display: none/);
 });
 
-test('a mouse at 1000 px and wider keeps exactly the old top bar: every change to the bar sits inside a phone/tablet rule', () => {
-  assert.match(html, /header \{ position: fixed; inset: 0 0 auto 0; height: 64px; display: grid; grid-template-columns: 1fr auto 1fr;/);
+test('on a computer the bar is one line: the name gives way first, never the buttons', () => {
+  assert.match(html, /header \{ position: fixed; inset: 0 0 auto 0; height: 64px; display: grid; grid-template-columns: minmax\(0, 1fr\) auto minmax\(max-content, 1fr\);/);
   const outside = html.replace(/@media [^{]*\{(?:[^{}]|\{[^{}]*\})*\}/g, '');
-  assert.doesNotMatch(outside, /header \{[^}]*flex-wrap/);
-  assert.doesNotMatch(outside, /\.hr \.btn \.bl \{ display: none/);
+  assert.doesNotMatch(outside, /\nheader \{[^}]*flex-wrap/);
   assert.doesNotMatch(outside, /#btn-up, \.brand \{ flex: none; \}/); // the Up arrow and logo are not changed on a computer
-  assert.doesNotMatch(outside, /header \.btn:focus-visible/);
 });
 
 test('every control in the bar has a name that survives when its words are hidden', () => {
   const header = html.match(/<header>[\s\S]*?<\/header>/)[0];
   const buttons = [...header.matchAll(/<button\b[^>]*>/g)].map((m) => m[0]);
   assert.ok(buttons.length >= 5);
-  for (const b of buttons) assert.match(b, /aria-label="[^"]+"/, `${b} has an aria-label`);
+  for (const b of buttons.filter((x) => !/id="view-btn"/.test(x))) assert.match(b, /aria-label="[^"]+"/, `${b} has an aria-label`); // View always shows its word
   // buttons added by the extra pieces get their words as the name, and Health says how many things need a look
   assert.match(html, /if \(label\) b\.setAttribute\('aria-label', label\)/);
   assert.match(html, /btn\.setAttribute\('aria-label', btn\.title\)/);
@@ -115,12 +114,12 @@ test('opening the details sheet on a phone does not re-fit the map', () => {
   assert.match(html, /if \(was !== on && !isPhone\(\)\) fit\(true\);/);
 });
 
-test('Flows and Filters open inside the screen wherever the bar wrapped', () => {
-  assert.match(media('(max-width: 999px), (max-width: 1279px) and (pointer: coarse)'), /header \.rel \{ position: static; \}[^\n]*\n  #flowmenu, #legend \{ position: fixed;/);
+test('Flows and View open inside the screen wherever the bar wrapped', () => {
+  assert.match(media('(max-width: 999px), (max-width: 1279px) and (pointer: coarse)'), /header \.rel \{ position: static; \}[^\n]*\n  #flowmenu, #view-menu \{ position: fixed;/);
 });
 
 test('the zoom buttons move out from under the ask bar on tablets and phones', () => {
-  assert.match(html, /@media \(max-width: 999px\), \(max-width: 1279px\) and \(pointer: coarse\) \{\n  header \.hr \.btn \{ width: 44px; \}[\s\S]*?#zoom \{ left: auto; right: calc\(var\(--pw\) \+ 16px\); bottom: auto; top: calc\(var\(--hh, 56px\) \+ 8px\);/);
+  assert.match(html, /@media \(max-width: 999px\), \(max-width: 1279px\) and \(pointer: coarse\) \{\n  header \.hr \.btn \{ min-width: 44px; \}[\s\S]*?#zoom \{ left: auto; right: calc\(var\(--pw\) \+ 16px\); bottom: auto; top: calc\(var\(--hh, 56px\) \+ 8px\);/);
 });
 
 test('the phone sheet is reachable and closable by keyboard: Escape closes it, closed it is hidden from tab and screen readers, focus moves in and back', () => {
@@ -144,9 +143,8 @@ test('on a phone the warning about connecting an AI tool shows only while the as
   assert.match(html, /const on = isPhone\(\) && askInput\.disabled && !warn\.hidden; if \(on\) \{ askForm\.tabIndex = 0;/); // keyboard users can reach the note when the input is switched off
 });
 
-test('on a phone the zoom buttons sit side by side in the top row, beside the search icon', () => {
-  assert.match(media('(max-width: 700px)'), /header #zoom \{ position: static; flex: none; flex-direction: row;/);
-  assert.match(html, /if \(isPhone\(\)\) headerEl\.insertBefore\(zoomEl, headerEl\.querySelector\('\.hc'\)\); else zoomHome\.insertBefore\(zoomEl, zoomNext\);/);
+test('the zoom buttons are on the map at every size, so a phone’s top row has room for words', () => {
+  assert.doesNotMatch(html, /header #zoom|headerEl\.insertBefore\(zoomEl/);
   assert.match(media('(max-width: 700px)'), /#crumbs button:not\(\.cur\), #crumbs \.sep \{ display: none; \}/); // the path shows where you are, so the row fits at 360 px
 });
 

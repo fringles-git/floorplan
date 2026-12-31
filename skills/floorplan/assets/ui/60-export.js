@@ -16,6 +16,9 @@
     label: 'Export',
     icon: 'export',
     more: true,
+    group: 'do',
+    order: 0,
+    key: 'E',
     title: 'Export this map (E)',
     onClick: () => (menu.hidden ? openMenu() : closeMenu(true)),
   });

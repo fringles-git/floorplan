@@ -38,8 +38,12 @@ test('the name and description are in the breadcrumb, not over the map a second 
   assert.match(viewer, /<h1 class="sr" id="view-name">/);
 });
 
-test('the More menu has settings, shortcuts, what is new and about, and its links open safely', () => {
-  for (const label of ['Settings', 'Keyboard shortcuts', 'What’s new', 'About Floorplan']) assert.ok(more.includes(`'${label}'`), label);
-  assert.match(more, /target="_blank" rel="noopener"/);
-  assert.match(more, /haydenschmitty\/floorplan/);
+test('settings, shortcuts, what is new and about are in the More menu, and links out say so and open safely', () => {
+  const settings = asset('ui', '65-settings.js');
+  for (const label of ['Settings', 'What’s new', 'About Floorplan']) assert.ok(settings.includes(`'${label}'`), label);
+  assert.ok(more.includes("'Keyboard shortcuts'"));
+  assert.match(settings, /target="_blank" rel="noopener"/);
+  for (const link of ['Source code on GitHub', 'The original on GitHub', 'Every release, on GitHub']) assert.ok(settings.includes(link), link);
+  assert.match(settings, /haydenschmitty\/floorplan/);
+  assert.doesNotMatch(settings, /openWindow/); // What's new is on the page
 });

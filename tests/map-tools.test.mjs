@@ -29,7 +29,7 @@ function core() {
 }
 
 test('viewer exposes Semantic Lens, Route/Reach, Radar, two styles and light/dark shortcuts', () => {
-  for (const id of ['btn-explore', 'map-tools-menu', 'map-lens', 'map-tracer', 'map-radar']) {
+  for (const id of ['tool-lens', 'tool-tracer', 'tool-radar', 'map-lens', 'map-tracer', 'map-radar']) {
     assert.ok(page.includes(`id="${id}"`) || toolsSource.includes(id), `viewer includes ${id}`);
   }
   for (const key of ['l', 'r', 'm', 's', 't']) assert.ok(toolsSource.includes(`key === '${key}'`), `${key.toUpperCase()} handler exists`);
@@ -37,12 +37,11 @@ test('viewer exposes Semantic Lens, Route/Reach, Radar, two styles and light/dar
   for (const fallback of ["name = 'signal';", "SC.store.get('mapStyle', 'signal')", ": 'signal', false);"]) assert.ok(toolsSource.includes(fallback), `Signal is the default: ${fallback}`);
   for (const style of ['classic', 'signal']) {
     assert.ok(toolsSource.includes(style), `${style} style is available`);
-    assert.ok(page.includes(`data-style-option="\${name}"`), `${style} is included in the built style picker`);
+    assert.ok(page.includes(`['${style}', '${style === 'signal' ? 'Signal' : 'Classic'}']`), `${style} is on the Settings page`);
   }
   for (const mode of ['route', 'upstream', 'downstream']) assert.ok(page.includes(`data-trace-mode="${mode}"`));
   assert.ok(page.includes('rect.dataset.radarId'));
   assert.match(page, /panTo\(x, y\)/);
-  assert.ok(themeSource.includes("aria-keyshortcuts', 'T'"));
   assert.ok(themeSource.includes("T.set(next)"));
 });
 
@@ -105,7 +104,7 @@ test('Route and Reach Share Cards consume the interactive tracer without claimin
   assert.ok(page.includes('Active Diff overlay or authored reach'));
 });
 // viewer.html hides every .menu until it also has .open, so `hidden = false` alone shows nothing
-for (const file of ['52-map-tools.js', '60-export.js']) test(`${file} opens its .menu with the class that makes it visible`, async () => {
+for (const file of ['60-export.js']) test(`${file} opens its .menu with the class that makes it visible`, async () => {
   const src = (await import('node:fs')).readFileSync(new URL(`../skills/floorplan/assets/ui/${file}`, import.meta.url), 'utf8');
   assert.match(src, /menu\.hidden = false;\s+menu\.classList\.add\('open'\)/);
   assert.match(src, /menu\.hidden = true;\s+menu\.classList\.remove\('open'\)/);

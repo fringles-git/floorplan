@@ -51,7 +51,7 @@
     });
   }
 
-  const btn = SC.addHeaderButton({ id: 'btn-recent', label: 'Recent work', icon: 'recent', title: 'What was just worked on, on one board', onClick: () => showRecent() });
+  const btn = SC.addHeaderButton({ id: 'btn-recent', label: 'Recent work', icon: 'recent', more: true, group: 'go', order: 2, title: 'What was just worked on, on one board', onClick: () => showRecent() });
   const b = document.createElement('span');
   b.className = 'badge';
   b.textContent = String(items.length);

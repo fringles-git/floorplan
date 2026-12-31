@@ -1,0 +1,56 @@
+[
+ {
+  "version": "0.11.33",
+  "date": "2026-12-31",
+  "items": [
+   "**A lighter top bar.** Search, the Blueprint / Real app switch, Health, **View** and **More**. Nothing else, and buttons keep their words at every size: on a narrow screen View, then Health, move into More instead.",
+   "**View** is one menu for how the map looks right now: Structural or Domain, View as, cards, connection lines and highlights.",
+   "**One Settings page** with everything you can set: Appearance, Map, Panels and About. View and Settings change the same choices, so they always agree. The page has its own address, so Back closes it. Structural or Domain is now remembered.",
+   "**More** holds what you use now and then: Flows, Screens, Recent work, the lens, tracer and radar, Export, Start here, Settings, shortcuts and What's new. The keys still work. The theme is under Settings, Appearance, or press **T**.",
+   "**A Legend on the map**, bottom left: which connections to show, and what each plan status means.",
+   "The details panel opens and closes from a tab on its own edge. The zoom buttons stay on the map on phones too.",
+   "**What's new is in the map**, and starts at the version you have. It used to leave for GitHub without saying so, and could show an older list. Links that do leave say so.",
+   "Cards always count files. A part with smaller parts inside counted those instead, so two cards couldn't be compared. Lines of code are in Deep Dive.",
+   "With names only, cards keep the icon that says where they stand in the plan."
+  ]
+ },
+ {
+  "version": "0.11.32",
+  "date": "2026-12-31",
+  "items": [
+   "**Blueprint and Real app are now one map seen two ways.** The switch used to open a full-screen list over the map. Now both sides are the map, and parts stay where they are when you switch, so you see the same building filling in.",
+   "**Progress**, a list beside the map, replaces the full-screen page. Open it from the count at the bottom left. Click a row to go to its card, or pick a kind to dim everything else. Files and endpoints are counted apart, under the same systems as the map, and the outside services left out are named.",
+   "Fixed: clicking an endpoint in the comparison no longer switches sides. The side is in the address, so Back and shared links keep it.",
+   "Fixed: on a blueprint, Review no longer has an Architecture tab saying nothing was found. A plan has no imports, so nothing had been checked.",
+   "Exported copies and pictures still leave the comparison out."
+  ]
+ },
+ {
+  "version": "0.11.31",
+  "date": "2026-12-31",
+  "items": [
+   "**Blueprint / Real app: see how far the build is from the plan.** A project with a plan (`floorplan/plan.json`, drawn from your PRD) gets a switch in the top bar. It lists every planned part with its files and endpoints: there, partly there, in another place, or not built yet. It also lists what was built without being planned. It works on the blueprint and on the map of the real code.",
+   "Fixed: `refresh.mjs --from-code` stopped with errors on an app that was only half built, because flows still pointed at planned files. Those steps are now left out until the code exists."
+  ]
+ },
+ {
+  "version": "0.11.30",
+  "date": "2026-12-27",
+  "items": [
+   "**The choices for an exported copy are easier to find.** **Interactive copy** (it was \"Single-HTML map\") now comes first in the Export menu and says what you can include: flows, recent work, the health check.",
+   "An empty health check is now greyed out with \"Nothing found\" in that list. It used to be missing, which looked like a lost feature.",
+   "Fixed: the list of choices had lost its layout, so names and descriptions ran together."
+  ]
+ },
+ {
+  "version": "0.11.29",
+  "date": "2026-12-27",
+  "items": [
+   "**The name and description moved into the breadcrumb.** They were written over the map, and again in the breadcrumb and the details panel. Now click the name of where you are (it has an arrow), or press **H**, and the description opens in a small panel. The map gets the room.",
+   "**Settings for a plainer map**, in the **More** menu: cards with names only, connection lines only for the card you point at, no dotted background, no ask bar. **Plainest map** does all four at once.",
+   "**More** also has the keyboard shortcuts, **What's new** (this changelog) and **About Floorplan**, with the version. Its button is three upright dots.",
+   "**Dialogs work from the keyboard:** Escape closes them, Tab stays inside, and you go back to where you were.",
+   "Fixed: on maps in other languages, Theme, Start here and Export lost their translation when they moved to the More menu (0.11.28)."
+  ]
+ }
+]
