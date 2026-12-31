@@ -60,7 +60,8 @@
     sec.className = 'sec cc-sec';
     sec.innerHTML = '<h3>Concepts here <span class="c">' + found.size + '</span></h3><div class="cc-list">' + [...found].map(([c, where]) =>
       '<div class="cc"><b>' + h(CATALOG[c][0]) + '</b><p>' + h(CATALOG[c][1]) + '</p><small>' + where.slice(0, 3).map(h).join('<br>') + (where.length > 3 ? '<br>and ' + (where.length - 3) + ' more' : '') + '</small></div>').join('') + '</div>';
-    const first = panel.querySelector('.sec');
+    // after the header, and after where the part stands between the plan and the real app (47-plan-gap.js)
+    const first = panel.querySelector('.sec.gs')?.closest('[data-ext]') || panel.querySelector('.sec');
     if (first?.nextSibling) first.parentNode.insertBefore(sec, first.nextSibling); else panel.appendChild(sec);
   });
 })();

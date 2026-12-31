@@ -35,7 +35,9 @@
     ['lines', 'Connection lines', 'On hover shows the ones that touch the card you point at or select', [['all', 'Always'], ['hover', 'On hover'], ['none', 'Hidden']]],
     ['dots', 'Dotted background', '', [[true, 'On'], [false, 'Off']]],
     ['ask', 'Ask bar', 'It comes back when you choose “Ask about this”', [[true, 'Shown'], [false, 'Hidden']]],
-  ].filter(([key]) => key !== 'ask' || !SC.exported);
+    ['missing', 'What’s missing, on the real app', 'Planned parts that don’t exist yet, as dashed cards', [[true, 'Shown'], [false, 'Hidden']]],
+    ['extras', 'What wasn’t planned, on the blueprint', 'Files that exist without being in the plan, as dotted cards', [[true, 'Shown'], [false, 'Hidden']]],
+  ].filter(([key]) => (key !== 'ask' || !SC.exported) && (!['missing', 'extras'].includes(key) || SC.gap));
 
   function settings() {
     const now = SC.look();

@@ -62,6 +62,8 @@ Next time, only read what is newer than this.
 | 35 | CHANGE | P2 | feat | Export menu: the interactive copy first, naming what can go in it; an empty health check greyed out instead of missing | the choices couldn't be found on Cocoon | tested | merged, our PR #59 |
 | 36 | ADD | P1 | feat | Blueprint / Real app switch: what the plan has that the code doesn't, and the reverse | our request | tested | built, 0.11.31 |
 | 37 | CHANGE | P1 | fix | Mapping a half-built app with `--from-code` stopped on flows that point at planned files | found while building #36 | tested | built, 0.11.31 |
+| 38 | CHANGE | P1 | feat | Blueprint / Real app as two lenses on one map, status on every card, a Progress list beside it | our request | tested | built, 0.11.32 |
+| 39 | CHANGE | P1 | feat | A lighter header, one View menu, one Settings page | our request | read | next |
 | 22 | ADD | P3 | feat | Prisma models in the ERD | our roadmap | tested | merged, our PR #53 |
 
 **CI:** GitHub Actions has been disabled for the repo since about 2026-12-25. Since #38, PRs are merged on local Windows tests alone, with the owner's OK until it's back. When it's back, run the suite on `main` first.

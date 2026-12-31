@@ -162,5 +162,23 @@ export function checkGraph(graph) {
       });
     }
   }
+  // the plan and the code: every row, connection and step names a card on one of the two sides
+  if (graph.gap !== undefined) {
+    const gap = graph.gap, other = gap?.other;
+    if (!Array.isArray(gap?.parts) || !Array.isArray(other?.files) || !Array.isArray(other.routes) || !Array.isArray(other.links)) bad('gap needs parts and the other side (files, routes, links)');
+    else {
+      for (const n of Array.isArray(gap.nodes) ? gap.nodes : []) nodeIds.add(n?.id);
+      const allFiles = new Set([...files, ...other.files.map((f) => f?.p)]);
+      const allRoutes = new Set([...Array(routeCount).keys(), ...other.routes.map((r) => r?.i)]);
+      const card = (ref) => typeof ref === 'string' && ((ref.startsWith('n:') && nodeIds.has(ref.slice(2))) || (ref.startsWith('f:') && allFiles.has(ref.slice(2))) || (/^r:\d+$/.test(ref) && allRoutes.has(Number(ref.slice(2)))));
+      const need = (ref, where) => { if (!card(ref)) bad(`${where} "${ref}" is on neither side`); };
+      other.files.forEach((f, i) => { if (!nodeIds.has(f?.n)) bad(`gap.other.files[${i}].n "${f?.n}" does not exist`); });
+      other.routes.forEach((r, i) => { if (!Number.isInteger(r?.i)) bad(`gap.other.routes[${i}].i is required`); need(`f:${r?.f}`, `gap.other.routes[${i}].f`); });
+      other.links.forEach((l, i) => { need(l?.a, `gap.other.links[${i}].a`); need(l?.b, `gap.other.links[${i}].b`); for (const c of l?.calls || []) if (c[0] != null) need(`r:${c[0]}`, `gap.other.links[${i}].calls`); });
+      gap.parts.forEach((p, i) => (p.files || []).forEach((f, j) => { if (f.ref) need(f.ref, `gap.parts[${i}].files[${j}].ref`); (f.eps || []).forEach((e, k) => { if (e.ref) need(e.ref, `gap.parts[${i}].files[${j}].eps[${k}].ref`); }); }));
+      (gap.flows || []).forEach((f, i) => f.steps.forEach((st, j) => need(st.ref, `gap.flows[${i}].steps[${j}].ref`)));
+      (gap.tour || []).forEach((st, i) => need(st.ref, `gap.tour[${i}].ref`));
+    }
+  }
   return problems;
 }

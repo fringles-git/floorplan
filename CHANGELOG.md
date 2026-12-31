@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.32 (2026-12-31)
+
+- **Blueprint and Real app are now one map seen two ways.** The switch used to open a full-screen list over the map. Now both sides are the map, and parts stay where they are when you switch, so you see the same building filling in.
+  - **Every card says where it stands:** exists, partly there, in another place, not built yet, or not in the plan. What isn't built yet is a dashed card on the real app; what nobody planned is a dotted card on the blueprint. Each can be turned off in Settings.
+  - **Open endpoints** the plan keeps for some people are marked on their card, their file and their part, on both sides.
+  - **The details panel** starts with the same answer, with the planned and the real path, and **Request what's missing**. It was called "Build what's missing", but it prepares a request to copy; it doesn't build.
+- **Progress**, a list beside the map, replaces the full-screen page. Open it from the count at the bottom left. Click a row to go to its card, or pick a kind to dim everything else. Files and endpoints are counted apart, under the same systems as the map, and the outside services left out are named.
+- Fixed: clicking an endpoint in the comparison no longer switches sides. The side is in the address, so Back and shared links keep it.
+- Fixed: on a blueprint, Review no longer has an Architecture tab saying nothing was found. A plan has no imports, so nothing had been checked.
+- Exported copies and pictures still leave the comparison out.
+
 ## 0.11.31 (2026-12-31)
 
 - **Blueprint / Real app: see how far the build is from the plan.** A project with a plan (`floorplan/plan.json`, drawn from your PRD) gets a switch in the top bar. It lists every planned part with its files and endpoints: there, partly there, in another place, or not built yet. It also lists what was built without being planned. It works on the blueprint and on the map of the real code.

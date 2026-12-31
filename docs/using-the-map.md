@@ -164,14 +164,24 @@ Everything above describes a map of existing code, which is what most maps are. 
 
 ### Blueprint or real app
 
-A project with a plan has a **Blueprint / Real app** switch in the top bar, before and after the code exists. One side is the map you have open; the other is the comparison: how many planned files and endpoints exist, then each part with its files marked *Exists*, *Partly there*, *In another place* or *Not built yet*.
+A project with a plan has a **Blueprint / Real app** switch in the top bar, before and after the code exists. Both sides are the map, with the same cards in the same places. **Blueprint** draws what was planned and how it should connect; **Real app** draws what the code has. Only the connections, and which part a moved file sits in, change.
 
-- Click a row to go to it on the map. On a map of the code, rows not built yet have nowhere to go.
-- **Only what's missing** hides the rest.
-- **Build what's missing** copies a request for Claude Code or Codex with only what that part lacks.
-- **Built, but not in the plan**, at the end, lists files and endpoints nobody planned.
+Each card says where it stands:
 
-It's as fresh as the last update, so ask for "update the floorplan" after building something. It shows what exists, not whether it works. Shared copies leave it out.
+| On the card | Means |
+|---|---|
+| **Exists**, solid | the planned file or endpoint is there |
+| **Partly there** (or "4 of 7" on a part), amber edge | some of it is there |
+| **In another place** | it's there, in another folder; the details panel has both paths |
+| **Not built yet**, dashed | planned, and not in the code |
+| **Not in the plan**, dotted edge | in the code, and nobody planned it |
+| **Open** | the plan keeps this endpoint for some people, but it looks open to anyone |
+
+- **The details panel** starts with the same answer, and **Request what's missing** prepares a request for Claude Code or Codex with only what that part lacks. It copies text; it doesn't build anything.
+- **Progress**, the count at the bottom left, opens a list beside the map. Click a row to go to its card. Pick **Not built yet**, **Partly there**, **In another place** or **Not in the plan** to dim everything else on the map. **Only what's missing** shortens the list.
+- **More → Settings** turns off the dashed cards on the real app, or the dotted ones on the blueprint.
+
+It's as fresh as the last update, so ask for "update the floorplan" after building something. It shows what exists, not whether it works. Exported copies and pictures leave it out.
 
 ## Right-click menus
 

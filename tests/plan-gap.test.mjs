@@ -58,10 +58,14 @@ test('a half-built app gives the same answer on the blueprint and on the map of 
       assert.deepEqual(booking.eps.map((e) => `${e.m} ${e.p} ${e.s}`), ['POST /api/bookings built', 'GET /api/bookings built', 'POST /api/bookings/:id/cancel missing']);
       assert.deepEqual(gap.extra.files.map((f) => f.p), ['api/src/auth.ts', 'web/app/gift/page.tsx']);
     }
-    // only what is on the map can be opened from the comparison
-    assert.equal(fileOf(onCode, 'jobs/reminders.ts').ref, undefined);
-    assert.equal(fileOf(onPlan, 'jobs/reminders.ts').ref, 'f:jobs/reminders.ts');
+    // every row has a card on the map, whichever side has the thing itself
+    for (const gap of [onPlan, onCode]) for (const f of [...gap.parts.flatMap((p) => p.files), ...gap.extra.files]) assert.ok(f.ref, f.p);
+    assert.equal(fileOf(onCode, 'jobs/reminders.ts').ref, 'f:jobs/reminders.ts');
+    // a moved file is one card, known by the path of the side the map was drawn from
     assert.equal(fileOf(onCode, 'web/components/WalkerCard.tsx').ref, 'f:web/shared/WalkerCard.tsx');
+    assert.equal(fileOf(onPlan, 'web/components/WalkerCard.tsx').ref, 'f:web/components/WalkerCard.tsx');
+    assert.equal(onCode.endpoints.open, 1);
+    assert.equal(onPlan.endpoints.open, 1);
   } finally { cleanup(root); }
 });
 
@@ -121,7 +125,7 @@ test('copies to share leave the comparison out', () => {
 });
 
 const scanOf = (files, routes = []) => ({ files: files.map((p) => ({ path: p, category: 'code' })), routes: routes.map(([method, p, file]) => ({ method, path: p, file })) });
-const compare = (plan, code) => comparePlan({ plan, code, side: 'code', ownerOf: () => 'a' });
+const compare = (plan, code) => comparePlan({ plan, code, side: 'code', ownerOf: () => 'a' }).gap;
 
 test('a file counts as moved only when there is one candidate and its name says something', () => {
   const at = (planned, found) => compare(scanOf(planned), scanOf(found)).parts[0].files[0].at;
@@ -153,4 +157,64 @@ test('tests are not listed as unplanned, and a map without a plan has no compari
     assert.ok(!('gap' in readGraph(root)));
   } finally { cleanup(root); }
   assert.match(fs.readFileSync(path.join(SKILL, 'assets', 'ui', '47-plan-gap.js'), 'utf8'), /if \(!gap \|\|/);
+});
+
+test('the other side is a whole map: its files, endpoints and connections, under ids the map already uses', () => {
+  const root = project();
+  try {
+    drawPlan(root);
+    const plan = readGraph(root);
+    run('refresh.mjs', root, '--from-code');
+    const code = readGraph(root);
+    for (const g of [plan, code]) {
+      const { other } = g.gap, own = new Set(g.files.map((f) => f.p));
+      const files = new Set([...own, ...other.files.map((f) => f.p)]);
+      // 21 planned, and the 2 nobody planned; the moved file isn't counted twice
+      assert.equal(files.size, 23);
+      const numbers = new Set([...g.routes.keys(), ...other.routes.map((r) => r.i)]);
+      assert.equal(numbers.size, 11);
+      for (const l of other.links) for (const id of [l.a, l.b]) assert.ok(id.startsWith('n:') || files.has(id.slice(2)), id);
+      // the graph itself is only its own side: refresh, Health, Ask and shared copies read these
+      assert.ok(!g.files.some((f) => f.ghost));
+    }
+    assert.equal(plan.files.length, 21);
+    assert.equal(code.files.length, 6);
+    // the plan's connections are there for the Blueprint lens of a map of the code: a planned page calls the server
+    assert.ok(code.gap.other.links.some((l) => l.k === 'http' && l.a.startsWith('f:web/app/bookings')));
+    // and flows are whole there, with steps that aren't built yet
+    assert.equal(code.gap.flows[0].steps.length, 5);
+    assert.ok((code.flows[0]?.steps.length || 0) < 5);
+  } finally { cleanup(root); }
+});
+
+test('refreshing a half-built map again reports no phantom changes from the plan', () => {
+  const root = project();
+  try {
+    drawPlan(root);
+    run('refresh.mjs', root, '--from-code');
+    assert.match(run('refresh.mjs', root), /files {3}\+0 new · −0 deleted · 0 moved\/renamed/);
+  } finally { cleanup(root); }
+});
+
+test('the map has two lenses and no full-screen list; pictures leave the comparison out', () => {
+  const ui = (n) => fs.readFileSync(path.join(SKILL, 'assets', 'ui', n), 'utf8');
+  const viewer = fs.readFileSync(path.join(SKILL, 'assets', 'viewer.html'), 'utf8');
+  assert.match(ui('47-plan-gap.js'), /SC\.setLens\(ev\.target\.value\)/);
+  assert.doesNotMatch(ui('47-plan-gap.js'), /plan-gap'|#plan-gap/);
+  assert.match(viewer, /if \(GAP && lens !== GAP\.side\) p\.set\('lens', lens\);/);
+  assert.match(ui('60-export.js'), /'\.gap-b, \.node\[data-ghost\]'/);
+});
+
+test('planned files that no part claims still get a place, and never stop the map of the code', () => {
+  const root = project();
+  try {
+    drawPlan(root);
+    writeJson(path.join(root, 'floorplan', 'architecture.json'), { project: { name: 'P', summary: 'A shop.' }, nodes: [{ id: 'api', label: 'Main server', kind: 'service', summary: 'It.', paths: ['api/**', 'web/**'] }] });
+    run('refresh.mjs', root, '--from-code');
+    const g = readGraph(root);
+    assert.ok(!g.meta.blueprint, 'the map is of the code');
+    assert.ok(!g.nodes.some((n) => n.id === 'unassigned'), 'its own parts are unchanged');
+    assert.deepEqual(g.gap.nodes.map((n) => n.id), ['unassigned']);
+    assert.equal(g.gap.other.files.find((f) => f.p === 'jobs/reminders.ts').n, 'unassigned');
+  } finally { cleanup(root); }
 });
