@@ -11,7 +11,7 @@
 
 Floorplan draws a map of your app in plain English: every part, screen, file and web request, and how they connect. It shows what your plan still lacks, what your AI just changed, and what a stranger could reach. You don't need to read the code.
 
-[![Version](https://img.shields.io/badge/version-0.11.34-111?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.11.35-111?style=flat-square)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111?style=flat-square)](LICENSE)
 [![Node 18+](https://img.shields.io/badge/node-%E2%89%A518-111?style=flat-square)](https://nodejs.org)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-0-111?style=flat-square)](#how-it-works)
@@ -195,7 +195,7 @@ Plain Node scripts do the mechanical work, with no dependencies: reading the cod
 - Your AI reads the code through your own account, as it already does. Questions on the map can read your code but not change it.
 - Health never stores or shows a secret's value, only where it is.
 - It writes a `floorplan/` folder that keeps itself out of git and, in Claude Code if you say yes, a short note in `CLAUDE.local.md`. Your code and `.gitignore` are never touched.
-- No analytics. One thing can leave your computer: the map may ask if you'd like an email about **Floorplan Cloud**. That's the original project's waitlist, not ours. Nothing is sent unless you sign up, and then your email and "just me" or "with my team" go to Hayden Smith's service.
+- No analytics, no sign-ups, and Floorplan itself sends nothing to the internet.
 
 [Is it safe to install?](docs/is-it-safe.md) lists every program it runs and how to check your copy. [Privacy and security](docs/privacy-and-security.md) has the rest.
 

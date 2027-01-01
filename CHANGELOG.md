@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.35 (2026-12-31)
+
+- **The Floorplan Cloud sign-up card is gone.** After two minutes, the map used to ask for your email for the original project's waitlist. Floorplan now makes no outside requests at all, and a test keeps it that way. Update a map you already have to remove the card from it.
+
 ## 0.11.34 (2026-12-31)
 
 - Fixed: on a file card marked both **Open** and **Partly there**, the second mark was cut off.

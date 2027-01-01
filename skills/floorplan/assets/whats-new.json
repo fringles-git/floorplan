@@ -1,5 +1,12 @@
 [
  {
+  "version": "0.11.35",
+  "date": "2026-12-31",
+  "items": [
+   "**The Floorplan Cloud sign-up card is gone.** After two minutes, the map used to ask for your email for the original project's waitlist. Floorplan now makes no outside requests at all, and a test keeps it that way. Update a map you already have to remove the card from it."
+  ]
+ },
+ {
   "version": "0.11.34",
   "date": "2026-12-31",
   "items": [
@@ -39,15 +46,6 @@
   "items": [
    "**Blueprint / Real app: see how far the build is from the plan.** A project with a plan (`floorplan/plan.json`, drawn from your PRD) gets a switch in the top bar. It lists every planned part with its files and endpoints: there, partly there, in another place, or not built yet. It also lists what was built without being planned. It works on the blueprint and on the map of the real code.",
    "Fixed: `refresh.mjs --from-code` stopped with errors on an app that was only half built, because flows still pointed at planned files. Those steps are now left out until the code exists."
-  ]
- },
- {
-  "version": "0.11.30",
-  "date": "2026-12-27",
-  "items": [
-   "**The choices for an exported copy are easier to find.** **Interactive copy** (it was \"Single-HTML map\") now comes first in the Export menu and says what you can include: flows, recent work, the health check.",
-   "An empty health check is now greyed out with \"Nothing found\" in that list. It used to be missing, which looked like a lost feature.",
-   "Fixed: the list of choices had lost its layout, so names and descriptions ran together."
   ]
  }
 ]

@@ -64,19 +64,20 @@ Next time, only read what is newer than this.
 | 37 | CHANGE | P1 | fix | Mapping a half-built app with `--from-code` stopped on flows that point at planned files | found while building #36 | tested | merged, our PR #60 |
 | 38 | CHANGE | P1 | feat | Blueprint / Real app as two lenses on one map, status on every card, a Progress list beside it | our request | tested | merged, our PR #62 |
 | 39 | CHANGE | P1 | feat | A lighter header, one View menu, one Settings page, a legend on the map | our request | tested | merged, our PR #63 |
-| 40 | CHANGE | P1 | docs | README rewritten around what this version does, with our own screenshots | our request | tested | built, our PR #61 |
+| 40 | CHANGE | P1 | docs | README rewritten around what this version does, with our own screenshots | our request | tested | merged, our PR #61 |
+| 41 | REMOVE | P1 | chore | The Floorplan Cloud sign-up card and its requests (launch step L2) | launch plan | tested | built |
 | 22 | ADD | P3 | feat | Prisma models in the ERD | our roadmap | tested | merged, our PR #53 |
 
 **CI:** GitHub paused workflows on this fork after 2026-12-20: its Actions page says they aren't being run "due to the scale of GitHub Actions usage" and that a maintainer can re-enable them there. It isn't a fault in the workflow files. Since #38, PRs are merged on local Windows tests alone, with the owner's OK until it's back. When it's back, run the suite on `main` first.
 
 ## Launching on our own
 
-Going from a fork to our own project. Nothing here is done yet. **It starts with the name**: the repository, the install commands, the skill, the logo and the demo all carry it.
+Going from a fork to our own project. Only L2 is done so far. **The rest starts with the name**: the repository, the install commands, the skill, the logo and the demo all carry it.
 
 | # | Step | Who | Done when |
 |---|---|---|---|
 | L1 | **Choose a name.** The MIT licence covers the code; it says nothing about the name or the logo, so don't assume "Floorplan" can come along. It also clashes today: both plugins install a skill called `floorplan`. Short, easy to say, free on GitHub and npm, and no similar developer tool in a web and trademark search | owner | a name is written here |
-| L2 | **Take the Floorplan Cloud waitlist out.** `ui/50-cloud.js` and `serve.mjs` send sign-ups to Hayden Smith's service. Our users shouldn't be asked to join someone else's list. Needs no name, so it can go first | us | the only outside request is gone, and `is-it-safe.md`, the privacy page, the README and the tests say so |
+| L2 | **Take the Floorplan Cloud waitlist out.** `ui/50-cloud.js` and `serve.mjs` send sign-ups to Hayden Smith's service. Our users shouldn't be asked to join someone else's list. Needs no name, so it can go first | us | **done in 0.11.35.** The only outside request is gone, and `is-it-safe.md`, the privacy page, the README and the tests say so |
 | L3 | **Own look:** logo, icons (three `icon.png`, `favicon.png`, `logo.png`) and accent colour | owner picks, us | no upstream artwork left |
 | L4 | **Rename** the plugin, skill, marketplace, manifests, docs and page titles. Keep reading existing `floorplan/` folders, so nobody loses a map | us, after L1 | an old map opens and refreshes under the new name |
 | L5 | **New repository, full history.** Create an empty one and push `main` and the tags to it | owner creates, us | it isn't marked as a fork, and `git log` still shows every author |
@@ -112,4 +113,4 @@ Ours, not in the original's 0.11.0. Don't lose these when taking its changes: ar
 
 ## Remove
 
-Nothing so far.
+The Floorplan Cloud waitlist, out in 0.11.35. Don't bring it back when taking the original's changes.
