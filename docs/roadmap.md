@@ -8,7 +8,7 @@ Next time, only read what is newer than this.
 
 | Source | Checked up to | Date |
 |---|---|---|
-| Floorplan (the original, our baseline) | 0.11.0, commit `94f81b4`, issues and PRs up to #257 | 2026-12-27 |
+| Floorplan (the original, our baseline) | 0.11.0, commit `94f81b4`, issues and PRs up to #257 | 2027-01-01 |
 | Archify (ideas only) | v3.4.0 | 2026-12-27 |
 | Understand Anything (ideas only) | v2.10.6 | 2026-12-27 |
 
@@ -65,7 +65,9 @@ Next time, only read what is newer than this.
 | 38 | CHANGE | P1 | feat | Blueprint / Real app as two lenses on one map, status on every card, a Progress list beside it | our request | tested | merged, our PR #62 |
 | 39 | CHANGE | P1 | feat | A lighter header, one View menu, one Settings page, a legend on the map | our request | tested | merged, our PR #63 |
 | 40 | CHANGE | P1 | docs | README rewritten around what this version does, with our own screenshots | our request | tested | merged, our PR #61 |
-| 41 | REMOVE | P1 | chore | The Floorplan Cloud sign-up card and its requests (launch step L2) | launch plan | tested | built |
+| 41 | REMOVE | P1 | chore | The Floorplan Cloud sign-up card and its requests (launch step L2) | launch plan | tested | merged, our PR #65 |
+| 42 | CHANGE | P1 | fix | When git can't read a repo: a refresh keeps the map, status says it couldn't compare | PR #146, PR #139 | reproduced | built |
+| 43 | CHANGE | P2 | fix | Recent work misses files with accents or quotes in their name | PR #141 | reproduced | built |
 | 22 | ADD | P3 | feat | Prisma models in the ERD | our roadmap | tested | merged, our PR #53 |
 
 **CI:** GitHub paused workflows on this fork after 2026-12-20: its Actions page says they aren't being run "due to the scale of GitHub Actions usage" and that a maintainer can re-enable them there. It isn't a fault in the workflow files. Since #38, PRs are merged on local Windows tests alone, with the owner's OK until it's back. When it's back, run the suite on `main` first.
@@ -101,7 +103,7 @@ Going from a fork to our own project. Only L2 is done so far. **The rest starts 
 | DEFER | feat | Excalidraw and PowerPoint export, editing on the map | Archify 3.4.0 | Large; exports cover sharing for now |
 | DEFER | feat | More agents (OpenCode, Antigravity, Pi, Kiro, omp, Kilo) | #145, #150, #151, #159, #173, #209 | Nobody has asked for them here |
 | DEFER | feat | Portuguese, right to left | #171, #232 | Same |
-| DEFER | fix | Backspace in the "Not a problem" note, refresh conflicts on `recent-work.json`, TS barrel imports, FastAPI `obj.authenticate`, JSON-RPC, SNS/SQS, AJAX helpers, Bun route maps, FastAPI prefix, map kept when git fails, Next.js Axios proxies, Razor views, Android screens | #216, #220, #223, #225, #203, #201, #196, #135, #161, #146, #157, #197, #180 | Unchecked: reproduce, then rank |
+| DEFER | fix | Backspace in the "Not a problem" note, refresh conflicts on `recent-work.json`, TS barrel imports, FastAPI `obj.authenticate`, JSON-RPC, SNS/SQS, AJAX helpers, Bun route maps, FastAPI prefix, Next.js Axios proxies, Razor views, Android screens | #216, #220, #223, #225, #203, #201, #196, #135, #161, #157, #197, #180 | Unchecked: reproduce, then rank |
 
 A private security report was announced in #218 with no details, so whether it affects us is unknown. Look again at each check.
 

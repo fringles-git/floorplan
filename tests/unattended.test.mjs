@@ -799,3 +799,97 @@ test("workflow.json's answer schemas use only the keywords it promises, and acce
   assert.notDeepEqual(validate(WORKFLOW.schemas.descriptions, { files: { 'a.js': { name: 'A' } } }), []);
   assert.notDeepEqual(validate(WORKFLOW.schemas.recent_work, { tasks: [{ title: 'T', summary: 'S', items: [{ ref: 'a.js', change: 'moved', note: 'n' }] }] }), []);
 });
+
+test('status does not report zero changes when the previous map commit is unavailable', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'floorplan-status-'));
+  try {
+    execFileSync('git', ['init', '-q', root]);
+    fs.writeFileSync(path.join(root, 'hello.js'), 'console.log("hello");\n');
+    execFileSync('git', ['-C', root, 'add', 'hello.js']);
+    execFileSync('git', ['-C', root, '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+      '-c', 'commit.gpgsign=false', 'commit', '-qm', 'initial']);
+    fs.mkdirSync(path.join(root, 'floorplan'));
+    fs.writeFileSync(path.join(root, 'floorplan', 'graph.json'), JSON.stringify({
+      meta: { generatedAt: '2026-01-01', counts: { files: 1 },
+        repos: [{ path: '.', head: 'a'.repeat(40) }] },
+      nodes: [],
+    }));
+    const result = JSON.parse(execFileSync(process.execPath, [
+      path.join(SKILL, 'scripts', 'status.mjs'), root, '--json',
+    ], { encoding: 'utf8' }));
+    assert.equal(result.state, 'map');
+    assert.equal(result.repos[0].compared, false);
+    assert.equal(result.repos[0].changedFiles, undefined);
+    assert.match(result.text, /previous map commit is unavailable/i);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('recent work resolves exact Git paths for renamed and untracked files', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'floorplan-recent-'));
+  try {
+    const renamed = 'café menu.js';
+    const untracked = 'mañana.js';
+    execFileSync('git', ['init', '-q', root]);
+    fs.writeFileSync(path.join(root, 'menu.js'), 'console.log("menu");\n');
+    commitAll(root, 'initial menu');
+    execFileSync('git', ['-C', root, 'mv', 'menu.js', renamed]);
+    fs.writeFileSync(path.join(root, untracked), 'console.log("new");\n');
+    fs.mkdirSync(path.join(root, 'floorplan'));
+    fs.writeFileSync(path.join(root, 'floorplan', '.gitignore'), '*\n');
+    writeJson(path.join(root, 'floorplan', 'graph.json'), {
+      project: { name: 'Menus' },
+      meta: { generatedAt: '2026-01-01', rootName: 'Menus', repos: [{ path: '.' }] },
+      nodes: [{ id: 'menu', label: 'Menu' }],
+      files: [{ p: renamed, n: 'menu', name: 'Menu' }, { p: untracked, n: 'menu', name: 'Specials' }],
+      routes: [],
+    });
+    const { json } = unattended('recent.mjs', root);
+    assert.deepEqual(json.repos[0].uncommitted.map(({ status, path, card }) => [status, path, card?.name]), [
+      ['R', renamed, 'Menu'], ['??', untracked, 'Specials'],
+    ]);
+  } finally {
+    cleanup(root);
+  }
+});
+test('refresh preserves the map and descriptions when Git cannot list one repository', () => {
+  const p = shopApp();
+  try {
+    const map = path.join(p, 'floorplan');
+    const description = path.join(map, 'descriptions', 'shop-web.json');
+    fs.mkdirSync(path.dirname(description), { recursive: true });
+    writeJson(description, { files: { 'shop-web/src/App.jsx': { name: 'Shop page', description: 'Shows products.' } } });
+    run('scan.mjs', p); run('build.mjs', p, '--no-claude-md');
+    const saved = [description, path.join(map, 'graph.json'), path.join(map, '.cache', 'scan.json')];
+    const contents = saved.map((name) => fs.readFileSync(name, 'utf8'));
+    breakRepo(path.join(p, 'shop-web'));
+
+    const plain = exec('refresh.mjs', p);
+    assert.equal(plain.code, 1);
+    assert.match(plain.out, /shop-web adds no files to the map/);
+    const result = exec('refresh.mjs', p, ['--json']);
+    assert.equal(result.code, 1);
+    assert.equal(result.json.ok, false);
+    assert.deepEqual(result.json.next.map((n) => n.code), ['fix_scan']);
+    assert.deepEqual(saved.map((name) => fs.readFileSync(name, 'utf8')), contents);
+  } finally { cleanup(p); }
+});
+
+
+test('recent work finds the card of a committed file whose name has accents', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'floorplan-recent-'));
+  try {
+    execFileSync('git', ['init', '-q', root]);
+    fs.writeFileSync(path.join(root, 'café.js'), 'console.log("menu");\n');
+    commitAll(root, 'menu');
+    fs.mkdirSync(path.join(root, 'floorplan'));
+    fs.writeFileSync(path.join(root, 'floorplan', '.gitignore'), '*\n');
+    writeJson(path.join(root, 'floorplan', 'graph.json'), {
+      project: { name: 'Menus' }, meta: { generatedAt: '2026-01-01', rootName: 'Menus', repos: [{ path: '.' }] },
+      nodes: [{ id: 'menu', label: 'Menu' }], files: [{ p: 'café.js', n: 'menu', name: 'Menu' }], routes: [],
+    });
+    const { json } = unattended('recent.mjs', root);
+    assert.deepEqual(json.repos[0].commits[0].files.map((f) => [f.path, f.card?.name]), [['café.js', 'Menu']]);
+  } finally { cleanup(root); }
+});
