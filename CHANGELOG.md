@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.36 (2027-01-01)
+
+- **A refresh no longer loses part of your map:** when git can't read one of the repos, the refresh says which one and stops. The map and its descriptions stay as they were. It used to treat that repo's files as deleted (upstream #146 by @rudycelekli).
+- **Map status is honest when it can't compare:** if the commit the map was made from is no longer there, it says so instead of "0 files changed" (upstream #139 by @rudycelekli).
+- **Recent work finds files with accents, spaces or quotes in their name,** and renamed ones, so they link to their card (upstream #141 by @rudycelekli). Files in past commits are covered for accents too.
+
 ## 0.11.35 (2026-12-31)
 
 - **The Floorplan Cloud sign-up card is gone.** After two minutes, the map used to ask for your email for the original project's waitlist. Floorplan now makes no outside requests at all, and a test keeps it that way. Update a map you already have to remove the card from it.

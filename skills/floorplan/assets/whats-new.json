@@ -1,5 +1,14 @@
 [
  {
+  "version": "0.11.36",
+  "date": "2027-01-01",
+  "items": [
+   "**A refresh no longer loses part of your map:** when git can't read one of the repos, the refresh says which one and stops. The map and its descriptions stay as they were. It used to treat that repo's files as deleted (upstream #146 by @rudycelekli).",
+   "**Map status is honest when it can't compare:** if the commit the map was made from is no longer there, it says so instead of \"0 files changed\" (upstream #139 by @rudycelekli).",
+   "**Recent work finds files with accents, spaces or quotes in their name,** and renamed ones, so they link to their card (upstream #141 by @rudycelekli). Files in past commits are covered for accents too."
+  ]
+ },
+ {
   "version": "0.11.35",
   "date": "2026-12-31",
   "items": [
@@ -38,14 +47,6 @@
    "Fixed: clicking an endpoint in the comparison no longer switches sides. The side is in the address, so Back and shared links keep it.",
    "Fixed: on a blueprint, Review no longer has an Architecture tab saying nothing was found. A plan has no imports, so nothing had been checked.",
    "Exported copies and pictures still leave the comparison out."
-  ]
- },
- {
-  "version": "0.11.31",
-  "date": "2026-12-31",
-  "items": [
-   "**Blueprint / Real app: see how far the build is from the plan.** A project with a plan (`floorplan/plan.json`, drawn from your PRD) gets a switch in the top bar. It lists every planned part with its files and endpoints: there, partly there, in another place, or not built yet. It also lists what was built without being planned. It works on the blueprint and on the map of the real code.",
-   "Fixed: `refresh.mjs --from-code` stopped with errors on an app that was only half built, because flows still pointed at planned files. Those steps are now left out until the code exists."
   ]
  }
 ]

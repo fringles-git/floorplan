@@ -7,8 +7,8 @@
 // usage: node refresh.mjs [root] [--from-code] [--max-file-kb <n>] [--json] [--unattended]
 //
 // --json prints one JSON object (floorplan/refresh-result@1): the change counts, the build's own --json
-// result, and NEXT as items with stable codes. In unattended mode (FLOORPLAN_UNATTENDED=1 or --unattended)
-// it exits 1 when there's no map, the scan fails, or the build fails; otherwise those exit 0 as before.
+// result, and NEXT as items with stable codes. A failed scan exits 1 and leaves the map as it was. In
+// unattended mode (FLOORPLAN_UNATTENDED=1 or --unattended) it also exits 1 when there's no map or the build fails.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -80,9 +80,11 @@ let maxFileKb = Number(args['max-file-kb']) || 0;
 if (!maxFileKb) try { maxFileKb = Number(readJsonFile(path.join(outDir, '.cache', 'scan.json')).maxFileKb) || 0; } catch {}
 let scanResult = null;
 try {
-  scanResult = JSON.parse(execFileSync(node, [path.join(HERE, 'scan.mjs'), root, '--json', ...(maxFileKb ? ['--max-file-kb', String(maxFileKb)] : [])], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }));
+  // Files missing from the scan count as deleted, so a partial scan can't replace the last one: the scan
+  // is strict here even when someone is at the keyboard.
+  scanResult = JSON.parse(execFileSync(node, [path.join(HERE, 'scan.mjs'), root, '--json', '--unattended', ...(maxFileKb ? ['--max-file-kb', String(maxFileKb)] : [])], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }));
 } catch (e) {
-  // only unattended mode fails a scan on purpose (a repo git can't list, or no files at all)
+  // a repo git can't list, or no files at all
   let failed = null;
   try { failed = JSON.parse(String(e.stdout || '')); } catch {}
   if (!failed) throw e;
