@@ -104,6 +104,9 @@ const STR_LITERAL = /(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g;
 const IGNORED_HOST = /^(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$|\.(test|example|invalid|local|localhost|internal)(:\d+)?$|(^|\.)example\.(com|org|net)$/;
 const FILE_EXT_TAIL = /\.(png|jpe?g|gif|svg|ico|webp|css|js|mjs|ts|tsx|json|html?|txt|md|pdf|csv|xml|woff2?|ttf|map)$/i;
 
+// what a host can look like: no quotes, spaces or backslashes, so a broken address in a string isn't one
+const HOST = /^[\p{L}\p{N}_-]+(\.[\p{L}\p{N}_-]+)*(:\d+)?$/u;
+
 function normalizeCallLiteral(raw) {
   let s = raw.trim();
   let host = null;
@@ -112,7 +115,8 @@ function normalizeCallLiteral(raw) {
   const fn = /^https?:\/\/[^/\s]*\.cloudfunctions\.net(\/.*)$/i.exec(s);
   if (fn) s = fn[1];
   const abs = /^https?:\/\/([^/${}\s]+)(.*)$/i.exec(s);
-  if (abs) { host = abs[1].toLowerCase(); s = abs[2] || '/'; }
+  // without a sign-in written into it (user:password@), or the colon left by a port filled in at run time
+  if (abs) { host = abs[1].toLowerCase().replace(/^.*@/, '').replace(/:$/, ''); s = abs[2] || '/'; }
   // leading interpolations: ${API_BASE}/x, {BASE_URL}/x
   s = s.replace(/^(?:\$\{[^}]*\}|\{[^}]*\})+/, '');
   if (!s.startsWith('/')) return null;
@@ -201,7 +205,7 @@ function extractCalls(src, at, { skip } = {}) {
       const n = normalizeCallLiteral(m[2]);
       if (!n) continue;
       const lineNo = at(lineStart);
-      if (n.host && !IGNORED_HOST.test(n.host) &&!n.host.includes('${') && !n.host.includes('{')) hosts.push({ host: n.host, line: lineNo });
+      if (n.host && HOST.test(n.host) && !IGNORED_HOST.test(n.host)) hosts.push({ host: n.host, line: lineNo });
       if (n.path && !n.host) calls.push({ path: n.path, method, line: lineNo });
     }
   }

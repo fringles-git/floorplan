@@ -21,7 +21,7 @@ import { findIssues } from './lib/health.mjs';
 import { findScreens } from './lib/screens.mjs';
 import { findTables } from './lib/data-model.mjs';
 import { createResolver, applyGlobalUsings } from './lib/resolve.mjs';
-import { resolveRoutes, matchCalls, matchWayfinder, inertiaLinks } from './lib/routes.mjs';
+import { isTestFile, resolveRoutes, matchCalls, matchWayfinder, inertiaLinks } from './lib/routes.mjs';
 import { nuxtAutoImports } from './lib/nuxt.mjs';
 import { serverlessRoutes } from './lib/serverless.mjs';
 import { edgeFunctionRoutes } from './lib/supabase-functions.mjs';
@@ -241,8 +241,9 @@ const inertia = inertiaLinks(files, routes);
 http.push(...wayfinderLinks, ...inertia.http);
 const fileAt = new Map(files.map((f) => [f.path, f]));
 for (const { file, hint } of inertia.hints) { const f = fileAt.get(file); if (f) f.screens = [...(f.screens || []), hint]; }
+// the addresses in tests are sample data, not services the app relies on
 const hosts = [];
-for (const f of files) for (const h of f.hosts || []) hosts.push({ from: f.path, host: h.host, line: h.line });
+for (const f of files) if (!isTestFile(f.path)) for (const h of f.hosts || []) hosts.push({ from: f.path, host: h.host, line: h.line });
 
 // ---------- 5. write scan.json ----------
 // config files too big to be real ones (a tsconfig.json padded to megabytes) are noted, not read
