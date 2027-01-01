@@ -901,6 +901,7 @@ const graphQuery = fs.readFileSync(path.join(SKILL_DIR, 'assets', 'graph-query.j
 const page = (g) => template
   .replace('<html lang="en">', () => `<html lang="${lang}">`)
   .replace('/*__GRAPH_QUERY__*/', () => scriptCode(graphQuery))
+  .replace('/*__BRAND_ICONS__*/', () => scriptCode(fs.readFileSync(path.join(SKILL_DIR, 'assets', 'brand-icons.js'), 'utf8')))
   .replace('<!--__ELK_SCRIPT__-->', () => elkTag)
   .replace('/*__FONTS__*/', () => fontCss)
   .replace(/__FLOORPLAN_TITLE__/g, () => escapeHtml(`${arch.project.name} map`))
