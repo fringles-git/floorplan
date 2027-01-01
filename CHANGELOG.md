@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.38 (2027-01-01)
+
+- **Outside services are the ones your app really calls:** addresses written in tests, and broken ones in strings, no longer show up as services (upstream #223, reported there). A password written inside an address is never kept in the map.
+
 ## 0.11.37 (2027-01-01)
 
 - **Choosing who answers works on an open map:** opening a map again with `--engine codex` (or `claude`) now switches the Ask bar to it, at the same address. It used to keep the one it started with (upstream #147 by @rudycelekli).

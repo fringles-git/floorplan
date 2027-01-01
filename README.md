@@ -11,7 +11,7 @@
 
 Floorplan draws a map of your app in plain English: every part, screen, file and web request, and how they connect. It shows what your plan still lacks, what your AI just changed, and what a stranger could reach. You don't need to read the code.
 
-[![Version](https://img.shields.io/badge/version-0.11.37-111?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.11.38-111?style=flat-square)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111?style=flat-square)](LICENSE)
 [![Node 18+](https://img.shields.io/badge/node-%E2%89%A518-111?style=flat-square)](https://nodejs.org)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-0-111?style=flat-square)](#how-it-works)
