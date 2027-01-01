@@ -1,5 +1,13 @@
 [
  {
+  "version": "0.11.39",
+  "date": "2027-01-01",
+  "items": [
+   "**Cards say what they are:** a file shows the logo of its language (TypeScript, React, Python…), and Stripe, Supabase and PostgreSQL show theirs. Logos take the card's own colour, so the map stays calm in light and dark.",
+   "**A game is no longer a wall of cubes:** parts named for a game, a simulation, drawing, sound, content or a milestone (\"Lot 2\", \"Phase 1\") get their own icon, in English or French."
+  ]
+ },
+ {
   "version": "0.11.38",
   "date": "2027-01-01",
   "items": [
@@ -27,14 +35,6 @@
   "date": "2026-12-31",
   "items": [
    "**The Floorplan Cloud sign-up card is gone.** After two minutes, the map used to ask for your email for the original project's waitlist. Floorplan now makes no outside requests at all, and a test keeps it that way. Update a map you already have to remove the card from it."
-  ]
- },
- {
-  "version": "0.11.34",
-  "date": "2026-12-31",
-  "items": [
-   "Fixed: on a file card marked both **Open** and **Partly there**, the second mark was cut off.",
-   "Fixed: opening **Progress** drew a focus box around its title."
   ]
  }
 ]

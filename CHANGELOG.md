@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.39 (2027-01-01)
+
+- **Cards say what they are:** a file shows the logo of its language (TypeScript, React, Python…), and Stripe, Supabase and PostgreSQL show theirs. Logos take the card's own colour, so the map stays calm in light and dark.
+- **A game is no longer a wall of cubes:** parts named for a game, a simulation, drawing, sound, content or a milestone ("Lot 2", "Phase 1") get their own icon, in English or French.
+
 ## 0.11.38 (2027-01-01)
 
 - **Outside services are the ones your app really calls:** addresses written in tests, and broken ones in strings, no longer show up as services (upstream #223, reported there). A password written inside an address is never kept in the map.

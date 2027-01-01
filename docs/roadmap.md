@@ -69,7 +69,8 @@ Next time, only read what is newer than this.
 | 42 | CHANGE | P1 | fix | When git can't read a repo: a refresh keeps the map, status says it couldn't compare | PR #146, PR #139 | reproduced | merged, our PR #66 |
 | 43 | CHANGE | P2 | fix | Recent work misses files with accents or quotes in their name | PR #141 | reproduced | merged, our PR #66 |
 | 44 | CHANGE | P2 | fix | Opening a map again with another `--engine` kept the first one | PR #147 | reproduced | merged, our PR #67 |
-| 45 | CHANGE | P2 | fix | Addresses in tests and broken strings listed as outside services. Its other half, imports that stop at an index file, stays deferred | #223 | reproduced on one of our apps | built |
+| 45 | CHANGE | P2 | fix | Addresses in tests and broken strings listed as outside services. Its other half, imports that stop at an index file, stays deferred | #223 | reproduced on one of our apps | merged, our PR #68 |
+| 46 | CHANGE | P2 | feat | Cards too alike: language logos on files, and icons for the parts of a game. A calmer take on our PR #11 | asked while using it on a game | tested | built |
 | 22 | ADD | P3 | feat | Prisma models in the ERD | our roadmap | tested | merged, our PR #53 |
 
 **CI:** GitHub paused workflows on this fork after 2026-12-20: its Actions page says they aren't being run "due to the scale of GitHub Actions usage" and that a maintainer can re-enable them there. It isn't a fault in the workflow files. Since #38, PRs are merged on local Windows tests alone, with the owner's OK until it's back. When it's back, run the suite on `main` first.
