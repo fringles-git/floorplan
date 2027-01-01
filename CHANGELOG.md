@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.37 (2027-01-01)
+
+- **Choosing who answers works on an open map:** opening a map again with `--engine codex` (or `claude`) now switches the Ask bar to it, at the same address. It used to keep the one it started with (upstream #147 by @rudycelekli).
+
 ## 0.11.36 (2027-01-01)
 
 - **A refresh no longer loses part of your map:** when git can't read one of the repos, the refresh says which one and stops. The map and its descriptions stay as they were. It used to treat that repo's files as deleted (upstream #146 by @rudycelekli).
